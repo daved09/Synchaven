@@ -103,6 +103,8 @@
   "tasks.own_subtask": "A task cannot be its own subtask",
   "tasks.parent_missing": "The parent task does not exist",
   "tasks.parent_with_subtasks": "A task with subtasks cannot become a subtask",
+  "tasks.recurring_subtask": "Subtasks cannot recur",
+  "tasks.recurring_without_due": "A recurring task needs a due date",
   "tasks.sort_by": "Unknown sort order",
   "validation.color_format": "Color must be given in the format #RRGGBB",
   "validation.name_length": "The name must be 1–100 characters long",

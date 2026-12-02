@@ -10,10 +10,13 @@ import de.dave.synchaven.data.model.Task
 import de.dave.synchaven.data.model.TaskList
 import de.dave.synchaven.toUiText
 import de.dave.synchaven.uiText
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /** Prefix of the IDs under which tasks appear in the calendar (separate from event IDs) */
 const val TASK_PREFIX = "task:"
@@ -53,6 +56,34 @@ fun Task.toViewEvent(color: String, zone: ZoneId = deviceZone()): ViewEvent? {
     return ViewEvent(occ, start, end, color, task = this)
 }
 
+/** Recurring: checking off moves the task to its next due date instead of completing it */
+val Task.isRecurring: Boolean get() = !rrule.isNullOrBlank() && due != null && parentId == null
+
+/**
+ * Next due date and remaining rule of a recurring task checked off at [now] – like `next_task_due` in
+ * backend/src/recurrence.rs: the first occurrence after the old due date that is still ahead (timed: after [now],
+ * all-day: after today in the task's time zone); COUNT is reduced by the occurrences used up.
+ * `null` if the task doesn't recur or the series has ended.
+ */
+fun Task.nextOccurrence(now: Instant = Instant.now()): Pair<String, String>? {
+    if (!isRecurring) return null
+    val rule = rrule!!
+    val start = runCatching { parseInstant(due!!) }.getOrNull() ?: return null
+    val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneOffset.UTC)
+    val threshold = if (allDay) maxOf(start, now.atZone(zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant()) else maxOf(start, now)
+    val all = RRuleExpander.occurrences(
+        start, start, zone, allDay, rule, emptySet(), start, threshold.plus(Duration.ofDays(366L * 30)),
+    )
+    val index = all.indexOfFirst { it > threshold }.takeIf { it >= 0 } ?: return null
+    val left = rule.split(';').joinToString(";") { part ->
+        if (part.substringBefore('=').trim().equals("COUNT", ignoreCase = true)) {
+            "COUNT=" + ((part.substringAfter('=').trim().toIntOrNull() ?: 1) - index).coerceAtLeast(1)
+        } else part
+    }
+    val next = all[index]
+    return (if (allDay) localToAllDay(next.atZone(ZoneOffset.UTC).toLocalDate()) else next.toString()) to left
+}
+
 /** Tasks with a due date from visible lists – for the calendar views */
 fun calendarTasks(lists: List<TaskList>, tasks: List<Task>, zone: ZoneId = deviceZone()): List<ViewEvent> {
     val visible = lists.filter { it.visible }.associateBy { it.id }
@@ -86,6 +117,16 @@ fun Task.isOverdue(now: LocalDateTime = LocalDateTime.now(), zone: ZoneId = devi
     if (completed) return false
     val d = dueLocal(zone) ?: return false
     return if (allDay) d.toLocalDate() < now.toLocalDate() else d < now
+}
+
+/** Feedback after checking off ([completed]) or reopening: a recurring task that stayed open says when it is due next */
+fun completedMessage(completed: Boolean, saved: Task): UiText {
+    val next = saved.dueText().takeIf { completed && !saved.completed }
+    return when {
+        next != null -> uiText(R.string.msg_task_done_next, next)
+        completed -> uiText(R.string.msg_task_done)
+        else -> uiText(R.string.msg_task_reopened)
+    }
 }
 
 /** Short due date for lists: "Today", "Tomorrow", "Yesterday" or "Tue, Nov 24", with the time if set */

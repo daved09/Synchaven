@@ -31,10 +31,13 @@ watchEffect(() => {
   <v-app>
     <router-view />
     <ConfirmDialog />
-    <v-snackbar v-model="notify.show" :color="notify.error ? 'error' : undefined" timeout="4000" location="bottom">
+    <v-snackbar
+      v-model="notify.show" :color="notify.error ? 'error' : undefined" :timeout="notify.action ? 6000 : 4000" location="bottom"
+    >
       {{ notify.text }}
       <template #actions>
-        <v-btn variant="text" @click="notify.show = false">OK</v-btn>
+        <v-btn v-if="notify.action" variant="text" color="inverse-primary" @click="notify.runAction()">{{ notify.action.label }}</v-btn>
+        <v-btn v-else variant="text" @click="notify.show = false">OK</v-btn>
       </template>
     </v-snackbar>
   </v-app>

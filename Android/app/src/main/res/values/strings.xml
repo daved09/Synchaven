@@ -9,6 +9,7 @@
     <string name="action_save">Save</string>
     <string name="action_delete">Delete</string>
     <string name="action_done">Done</string>
+    <string name="action_undo">Undo</string>
     <string name="action_retry">Try again</string>
     <string name="action_edit">Edit</string>
     <string name="action_more">More</string>
@@ -529,6 +530,8 @@
     <string name="task_completed_at">Completed on %1$s</string>
     <string name="task_mark_done">Mark as completed</string>
     <string name="task_mark_open">Mark as not completed</string>
+    <string name="task_recurring">Recurring task</string>
+    <string name="task_recurring_hint">Checking it off keeps the task open and moves it to the next date.</string>
     <string name="task_lists_header">Tasks</string>
     <string name="task_list_new">New task list</string>
     <string name="task_list_edit">Edit task list</string>
@@ -557,6 +560,8 @@
     <string name="msg_task_deleted">Task deleted</string>
     <string name="msg_task_done">Task completed</string>
     <string name="msg_task_reopened">Task reopened</string>
+    <string name="msg_task_done_next">Done – due again %1$s</string>
+    <string name="msg_task_undone">Undone</string>
     <string name="msg_task_moved">Task moved</string>
     <string name="msg_task_list_created">Task list created</string>
     <string name="msg_task_list_saved">Task list saved</string>
@@ -593,6 +598,8 @@
     <string name="api_tasks_not_sibling">The task can only be moved among the tasks of the same level</string>
     <string name="api_tasks_sort_by">Unknown sort order</string>
     <string name="api_tasks_parent_with_subtasks">A task with subtasks cannot become a subtask</string>
+    <string name="api_tasks_recurring_subtask">Subtasks cannot recur</string>
+    <string name="api_tasks_recurring_without_due">A recurring task needs a due date</string>
     <string name="api_tasks_invalid_due">Invalid due date</string>
     <string name="api_calendar_birthdays_not_deletable">The birthday calendar cannot be deleted, but it can be hidden</string>
     <string name="api_calendar_birthdays_read_only">The birthday calendar is generated automatically from contacts</string>

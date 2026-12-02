@@ -333,6 +333,8 @@ pub struct TaskRow {
     pub all_day: bool,
     pub completed_at: Option<String>,
     pub position: i64,
+    pub rrule: Option<String>,
+    pub timezone: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -352,6 +354,11 @@ pub struct Task {
     pub completed_at: Option<DateTime<Utc>>,
     /// Manual order among the tasks with the same list and parent task (smaller first)
     pub position: i64,
+    /// Recurrence (RFC 5545 RRULE without `RRULE:`); `null` = one-off. Checking off moves the due date to the next
+    /// occurrence instead of completing the task.
+    pub rrule: Option<String>,
+    /// Time zone the recurrence is computed in
+    pub timezone: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -369,6 +376,8 @@ impl From<TaskRow> for Task {
             completed: r.completed_at.is_some(),
             completed_at: r.completed_at.as_deref().map(from_db),
             position: r.position,
+            rrule: r.rrule,
+            timezone: r.timezone,
             created_at: from_db(&r.created_at),
             updated_at: from_db(&r.updated_at),
         }
@@ -390,6 +399,12 @@ pub struct TaskInput {
     /// `null` turns a subtask into a top-level task.
     #[serde(default, deserialize_with = "present")]
     pub parent_id: Option<Option<String>>,
+    /// Recurrence (needs a due date, not for subtasks). If the field is missing, it is kept (new tasks: one-off);
+    /// `null` or `""` ends the recurrence.
+    #[serde(default, deserialize_with = "present")]
+    pub rrule: Option<Option<String>>,
+    /// IANA time zone for the recurrence; if missing, it is kept (new tasks: UTC)
+    pub timezone: Option<String>,
 }
 
 fn default_true() -> bool {

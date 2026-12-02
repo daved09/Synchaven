@@ -17,7 +17,7 @@ use crate::{
     auth::AuthUser,
     error::{AppError, AppResult},
     models::{Task, TaskInput, TaskList, TaskListInput, TaskListRow, TaskRow},
-    time, AppState,
+    recurrence, time, AppState,
 };
 
 pub const DEFAULT_LIST_COLOR: &str = "#1A73E8";
@@ -193,6 +193,9 @@ struct TaskData {
     all_day: bool,
     completed: Option<bool>,
     parent_id: Option<Option<String>>,
+    /// As in [`TaskInput::rrule`]: `None` = keep, `Some(None)` = end the recurrence
+    rrule: Option<Option<String>>,
+    timezone: Option<chrono_tz::Tz>,
 }
 
 fn validate_task(input: TaskInput) -> AppResult<TaskData> {
@@ -203,6 +206,13 @@ fn validate_task(input: TaskInput) -> AppResult<TaskData> {
     // Without a date there is no time
     let all_day = input.all_day || input.due.is_none();
     let due = input.due.map(|d| if all_day { time::midnight_utc(d.date_naive()) } else { d });
+    let timezone = match input.timezone.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        Some(name) => {
+            Some(time::parse_tz(name).ok_or_else(|| AppError::BadRequest(tr!("event.unknown_time_zone", tz = name)))?)
+        }
+        None => None,
+    };
+    let rrule = input.rrule.map(|r| r.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()));
     Ok(TaskData {
         list_id: input.list_id,
         title,
@@ -211,7 +221,38 @@ fn validate_task(input: TaskInput) -> AppResult<TaskData> {
         all_day,
         completed: input.completed,
         parent_id: input.parent_id,
+        rrule,
+        timezone,
     })
+}
+
+/// Recurrence and time zone after saving. A rule given now needs a due date and a top-level task; a rule that is
+/// only kept is dropped when the task loses its date or becomes a subtask.
+fn resolve_recurrence(
+    existing: Option<&TaskRow>,
+    data: &TaskData,
+    parent_id: Option<&str>,
+) -> AppResult<(Option<String>, String)> {
+    let tz = data
+        .timezone
+        .or_else(|| existing.and_then(|t| time::parse_tz(&t.timezone)))
+        .unwrap_or(chrono_tz::UTC);
+    let (rule, explicit) = match &data.rrule {
+        Some(r) => (r.clone(), true),
+        None => (existing.and_then(|t| t.rrule.clone()), false),
+    };
+    let Some(rule) = rule else { return Ok((None, tz.name().to_string())) };
+    let due = data.due.as_deref().map(time::from_db);
+    let problem = match (due, parent_id) {
+        (None, _) => Some(tr!("tasks.recurring_without_due")),
+        (_, Some(_)) => Some(tr!("tasks.recurring_subtask")),
+        (Some(_), None) => None,
+    };
+    if let Some(msg) = problem {
+        return if explicit { Err(AppError::BadRequest(msg)) } else { Ok((None, tz.name().to_string())) };
+    }
+    let rule = recurrence::normalize(&rule, due.unwrap(), tz, data.all_day).map_err(AppError::BadRequest)?;
+    Ok((Some(rule), tz.name().to_string()))
 }
 
 async fn owned_task(state: &AppState, user_id: &str, id: &str) -> AppResult<TaskRow> {
@@ -295,6 +336,35 @@ async fn cascade_completed(state: &AppState, task: &TaskRow) -> AppResult<()> {
     Ok(())
 }
 
+/// After a task was checked off or reopened: a recurring task that was just checked off moves on to its next due
+/// date and stays open, with its subtasks open again; otherwise the consequences of [`cascade_completed`] apply.
+/// Returns the task as stored afterwards.
+async fn after_completion(state: &AppState, user_id: &str, task: TaskRow) -> AppResult<TaskRow> {
+    if task.completed_at.is_some() {
+        if let (Some(rule), Some(due)) = (task.rrule.as_deref(), task.due_at.as_deref()) {
+            let tz = time::parse_tz(&task.timezone).unwrap_or(chrono_tz::UTC);
+            if let Some((next, rule)) = recurrence::next_task_due(rule, time::from_db(due), tz, task.all_day, time::now()) {
+                let now = time::to_db(time::now());
+                sqlx::query("UPDATE tasks SET due_at = ?, rrule = ?, completed_at = NULL, updated_at = ? WHERE id = ?")
+                    .bind(time::to_db(next))
+                    .bind(&rule)
+                    .bind(&now)
+                    .bind(&task.id)
+                    .execute(&state.db)
+                    .await?;
+                sqlx::query("UPDATE tasks SET completed_at = NULL, updated_at = ? WHERE parent_id = ? AND completed_at IS NOT NULL")
+                    .bind(&now)
+                    .bind(&task.id)
+                    .execute(&state.db)
+                    .await?;
+                return owned_task(state, user_id, &task.id).await;
+            }
+        }
+    }
+    cascade_completed(state, &task).await?;
+    Ok(task)
+}
+
 #[derive(Deserialize)]
 pub struct TaskQuery {
     /// Only tasks of this list (optional)
@@ -332,12 +402,13 @@ pub async fn create(
     let data = validate_task(input)?;
     owned_list(&state, &auth.id, &data.list_id).await?;
     let parent_id = resolve_parent(&state, &auth.id, None, &data).await?;
+    let (rrule, timezone) = resolve_recurrence(None, &data, parent_id.as_deref())?;
     let position = new_position(&state, &data.list_id, parent_id.as_deref()).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = time::to_db(time::now());
     sqlx::query(
-        "INSERT INTO tasks (id, list_id, parent_id, title, notes, due_at, all_day, completed_at, position, created_at,
-         updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tasks (id, list_id, parent_id, title, notes, due_at, all_day, completed_at, position, rrule, timezone,
+         created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&data.list_id)
@@ -348,13 +419,15 @@ pub async fn create(
     .bind(data.all_day)
     .bind(data.completed.unwrap_or(false).then(|| now.clone()))
     .bind(position)
+    .bind(&rrule)
+    .bind(&timezone)
     .bind(&now)
     .bind(&now)
     .execute(&state.db)
     .await?;
-    let row = owned_task(&state, &auth.id, &id).await?;
+    let mut row = owned_task(&state, &auth.id, &id).await?;
     if data.completed.is_some() {
-        cascade_completed(&state, &row).await?;
+        row = after_completion(&state, &auth.id, row).await?;
     }
     Ok((StatusCode::CREATED, Json(row.into())))
 }
@@ -378,6 +451,7 @@ pub async fn update(
     let data = validate_task(input)?;
     owned_list(&state, &auth.id, &data.list_id).await?;
     let parent_id = resolve_parent(&state, &auth.id, Some(&existing), &data).await?;
+    let (rrule, timezone) = resolve_recurrence(Some(&existing), &data, parent_id.as_deref())?;
     // In another list or under another parent task, it gets a place among its new siblings
     let position = if data.list_id != existing.list_id || parent_id != existing.parent_id {
         new_position(&state, &data.list_id, parent_id.as_deref()).await?
@@ -387,7 +461,7 @@ pub async fn update(
     let now = time::to_db(time::now());
     sqlx::query(
         "UPDATE tasks SET list_id = ?, parent_id = ?, title = ?, notes = ?, due_at = ?, all_day = ?, completed_at = ?,
-         position = ?, updated_at = ? WHERE id = ?",
+         position = ?, rrule = ?, timezone = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&data.list_id)
     .bind(&parent_id)
@@ -397,6 +471,8 @@ pub async fn update(
     .bind(data.all_day)
     .bind(completed_at(&existing, data.completed))
     .bind(position)
+    .bind(&rrule)
+    .bind(&timezone)
     .bind(&now)
     .bind(&id)
     .execute(&state.db)
@@ -410,9 +486,9 @@ pub async fn update(
             .execute(&state.db)
             .await?;
     }
-    let row = owned_task(&state, &auth.id, &id).await?;
+    let mut row = owned_task(&state, &auth.id, &id).await?;
     if row.completed_at.is_some() != existing.completed_at.is_some() {
-        cascade_completed(&state, &row).await?;
+        row = after_completion(&state, &auth.id, row).await?;
     }
     Ok(Json(row.into()))
 }
@@ -422,7 +498,7 @@ pub struct CompletedInput {
     completed: bool,
 }
 
-/// Checks off a task or reopens it.
+/// Checks off a task or reopens it. A recurring task moves on to its next due date instead (see [`after_completion`]).
 pub async fn set_completed(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -437,7 +513,13 @@ pub async fn set_completed(
         .execute(&state.db)
         .await?;
     let row = owned_task(&state, &auth.id, &id).await?;
-    cascade_completed(&state, &row).await?;
+    // Checking off an already completed task again doesn't move a recurrence on
+    let row = if row.completed_at.is_some() && existing.completed_at.is_some() {
+        cascade_completed(&state, &row).await?;
+        row
+    } else {
+        after_completion(&state, &auth.id, row).await?
+    };
     Ok(Json(row.into()))
 }
 

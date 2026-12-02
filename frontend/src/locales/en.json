@@ -88,7 +88,8 @@
     "deletesNamed": "“{name}” will be deleted.",
     "menu": "Menu",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "undo": "Undo"
   },
   "errors": {
     "network": "Server unreachable",
@@ -302,7 +303,10 @@
     "new": "New task",
     "dueOn": "Due on",
     "timeOptional": "Time (optional)",
-    "list": "List"
+    "list": "List",
+    "recurring": "Recurring task",
+    "nextDue": "Done – due again {date}",
+    "undone": "Undone"
   },
   "auth": {
     "loginFailed": "Sign-in failed",
@@ -341,7 +345,8 @@
     "subtaskBecomesMain": "In another list, the subtask becomes a main task.",
     "subtasksMove": "The subtask is moved along. | The {n} subtasks are moved along.",
     "noDateHint": "Without a date, the task only appears in the task list.",
-    "allDayHint": "All day – no time"
+    "allDayHint": "All day – no time",
+    "recurrenceHint": "Checking it off keeps the task open and moves it to the next date."
   },
   "tasks": {
     "completedDeleted": "1 completed task deleted | {n} completed tasks deleted",

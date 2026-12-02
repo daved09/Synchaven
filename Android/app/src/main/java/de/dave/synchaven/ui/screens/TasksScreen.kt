@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
@@ -106,6 +107,7 @@ import de.dave.synchaven.ui.viewmodels.TasksUiState
 import de.dave.synchaven.ui.viewmodels.TasksViewModel
 import de.dave.synchaven.util.dueText
 import de.dave.synchaven.util.isOverdue
+import de.dave.synchaven.util.isRecurring
 import de.dave.synchaven.ui.common.MainTab
 import de.dave.synchaven.ui.common.MainBottomBar
 import androidx.compose.material.icons.outlined.Settings
@@ -407,6 +409,9 @@ private fun TaskRow(
                         onClick = { onOpen(task) },
                         label = { Text(due.asString(), style = MaterialTheme.typography.labelSmall) },
                         leadingIcon = { Icon(Icons.Outlined.Event, null, Modifier.size(14.dp)) },
+                        trailingIcon = if (task.isRecurring) {
+                            { Icon(Icons.Outlined.Repeat, stringResource(R.string.task_recurring), Modifier.size(14.dp)) }
+                        } else null,
                         colors = if (overdue) AssistChipDefaults.assistChipColors(
                             labelColor = MaterialTheme.colorScheme.error,
                             leadingIconContentColor = MaterialTheme.colorScheme.error,

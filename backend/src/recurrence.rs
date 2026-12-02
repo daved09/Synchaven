@@ -107,6 +107,48 @@ pub fn occurrences(ev: &Event, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Da
         .collect()
 }
 
+/// Upper bound when searching a task's next occurrence (a daily rule reaches ~270 years).
+const MAX_TASK_STEPS: usize = 100_000;
+
+/// Next due date of a recurring task that is checked off at `now`, with the rule to keep (COUNT reduced by the
+/// occurrences used up, so the series still ends where it did). `None` if the series has ended or the rule is invalid.
+///
+/// The next due date is the first occurrence after the old due date that is still ahead: after `now` for timed
+/// tasks, after today (in `tz`) for all-day ones. A task done early moves one step, an overdue one jumps to the
+/// next date to come, keeping the rhythm of the rule.
+pub fn next_task_due(
+    rule: &str,
+    due: DateTime<Utc>,
+    tz: chrono_tz::Tz,
+    all_day: bool,
+    now: DateTime<Utc>,
+) -> Option<(DateTime<Utc>, String)> {
+    let set = build(rule, due, tz, all_day).ok()?;
+    let threshold = if all_day {
+        due.max(time::midnight_utc(now.with_timezone(&tz).date_naive()))
+    } else {
+        due.max(now)
+    };
+    let (index, next) = set
+        .into_iter()
+        .take(MAX_TASK_STEPS)
+        .map(|d| d.with_timezone(&Utc))
+        .enumerate()
+        .find(|(_, d)| *d > threshold)?;
+    let rule = rule
+        .split(';')
+        .map(|part| match part.split_once('=') {
+            Some((k, v)) if k.eq_ignore_ascii_case("COUNT") => {
+                let left = v.trim().parse::<usize>().unwrap_or(1).saturating_sub(index).max(1);
+                format!("COUNT={left}")
+            }
+            _ => part.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    Some((next, rule))
+}
+
 #[cfg(test)]
 #[path = "../test/recurrence.rs"]
 mod tests;

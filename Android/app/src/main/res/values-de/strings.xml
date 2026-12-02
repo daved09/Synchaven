@@ -7,6 +7,7 @@
     <string name="action_save">Speichern</string>
     <string name="action_delete">Löschen</string>
     <string name="action_done">Fertig</string>
+    <string name="action_undo">Rückgängig</string>
     <string name="action_retry">Erneut versuchen</string>
     <string name="action_edit">Bearbeiten</string>
     <string name="action_more">Mehr</string>
@@ -524,6 +525,8 @@
     <string name="task_completed_at">Erledigt am %1$s</string>
     <string name="task_mark_done">Als erledigt markieren</string>
     <string name="task_mark_open">Als offen markieren</string>
+    <string name="task_recurring">Wiederkehrende Aufgabe</string>
+    <string name="task_recurring_hint">Beim Abhaken bleibt die Aufgabe offen und rückt auf den nächsten Termin vor.</string>
     <string name="task_lists_header">Aufgaben</string>
     <string name="task_list_new">Neue Aufgabenliste</string>
     <string name="task_list_edit">Aufgabenliste bearbeiten</string>
@@ -552,6 +555,8 @@
     <string name="msg_task_deleted">Aufgabe gelöscht</string>
     <string name="msg_task_done">Aufgabe erledigt</string>
     <string name="msg_task_reopened">Aufgabe wieder offen</string>
+    <string name="msg_task_done_next">Erledigt – wieder fällig %1$s</string>
+    <string name="msg_task_undone">Rückgängig gemacht</string>
     <string name="msg_task_moved">Aufgabe verschoben</string>
     <string name="msg_task_list_created">Aufgabenliste angelegt</string>
     <string name="msg_task_list_saved">Aufgabenliste gespeichert</string>
@@ -588,6 +593,8 @@
     <string name="api_tasks_not_sibling">Die Aufgabe kann nur zwischen Aufgaben derselben Ebene verschoben werden</string>
     <string name="api_tasks_sort_by">Unbekannte Sortierung</string>
     <string name="api_tasks_parent_with_subtasks">Eine Aufgabe mit Unteraufgaben kann keine Unteraufgabe werden</string>
+    <string name="api_tasks_recurring_subtask">Unteraufgaben können sich nicht wiederholen</string>
+    <string name="api_tasks_recurring_without_due">Eine wiederkehrende Aufgabe braucht ein Fälligkeitsdatum</string>
     <string name="api_tasks_invalid_due">Ungültige Fälligkeit</string>
     <string name="api_calendar_birthdays_not_deletable">Der Geburtstagskalender kann nicht gelöscht, aber ausgeblendet werden</string>
     <string name="api_calendar_birthdays_read_only">Der Geburtstagskalender wird automatisch aus den Kontakten erstellt</string>

@@ -5,7 +5,9 @@ import { useDisplay } from 'vuetify'
 import type { Task, TaskInput } from '@/api/types'
 import { useNotifyStore } from '@/stores/notify'
 import { taskDueDate, useTasksStore } from '@/stores/tasks'
-import { combine, dayKey, timeKey } from '@/utils/date'
+import { browserTimeZone, combine, dayKey, parseDayKey, timeKey } from '@/utils/date'
+import { buildRRule, describeRRule, emptyForm, parseRRule, type RecurrenceForm } from '@/utils/rrule'
+import RecurrenceEditor from './RecurrenceEditor.vue'
 
 export interface TaskPreset {
   /** Due date; if not given, the task has no date */
@@ -28,6 +30,16 @@ const notes = ref('')
 const listId = ref('')
 const date = ref('')
 const time = ref('')
+const rec = ref<RecurrenceForm>(emptyForm(new Date()))
+const recurrenceMenu = ref(false)
+/** Subtasks don't recur */
+const isSubtask = computed(() => !!props.task?.parent_id)
+/** Start of the recurrence: the due day (local) */
+const recStart = computed(() => (date.value && parseDayKey(date.value)) || new Date())
+const recurrenceLabel = computed(() => {
+  if (rec.value.freq === 'CUSTOM') return tr('event.recurrenceCustom')
+  return describeRRule(buildRRule(rec.value, recStart.value), recStart.value) || tr('recurrence.freq.NONE')
+})
 
 watch(open, async (v) => {
   if (!v) return
@@ -40,6 +52,7 @@ watch(open, async (v) => {
   listId.value = t?.list_id ?? p.listId ?? tasks.lists[0]?.id ?? ''
   date.value = due ? dayKey(due) : ''
   time.value = due && !allDay ? timeKey(due) : ''
+  rec.value = parseRRule(t?.rrule ?? null, due ?? new Date())
   await nextTick()
   formRef.value?.resetValidation()
 })
@@ -69,6 +82,10 @@ async function save() {
     // All-day like events: midnight UTC of the day
     due: !date.value ? null : allDay ? `${date.value}T00:00:00Z` : combine(date.value, time.value).toISOString(),
     all_day: allDay,
+  }
+  if (!isSubtask.value) {
+    input.rrule = date.value ? buildRRule(rec.value, recStart.value) : null
+    input.timezone = browserTimeZone()
   }
   saving.value = true
   try {
@@ -124,6 +141,22 @@ function setToday() {
                 </template>
                 <template v-else-if="!time">{{ $t('taskDialog.allDayHint') }}</template>
               </div>
+              <div v-if="date && !isSubtask">
+                <v-menu v-model="recurrenceMenu" :close-on-content-click="false" location="bottom start">
+                  <template #activator="{ props: p }">
+                    <v-btn v-bind="p" variant="outlined" size="small" prepend-icon="mdi-repeat" class="text-none recurrence-btn">
+                      <span class="text-truncate">{{ recurrenceLabel }}</span>
+                    </v-btn>
+                  </template>
+                  <v-card color="surface-container-highest" width="420" max-width="calc(100vw - 32px)" class="pa-4">
+                    <RecurrenceEditor v-model="rec" :start="recStart" />
+                    <div class="text-body-small text-medium-emphasis mt-3">{{ $t('taskDialog.recurrenceHint') }}</div>
+                    <div class="d-flex justify-end mt-3">
+                      <v-btn variant="text" @click="recurrenceMenu = false">{{ $t('common.done') }}</v-btn>
+                    </div>
+                  </v-card>
+                </v-menu>
+              </div>
             </div>
           </div>
 
@@ -167,4 +200,5 @@ function setToday() {
 .row { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 16px; align-items: start; margin-bottom: 12px; }
 .row-icon { margin-top: 8px; opacity: .7; }
 .time { flex: 0 0 140px; }
+.recurrence-btn { max-width: 100%; }
 </style>

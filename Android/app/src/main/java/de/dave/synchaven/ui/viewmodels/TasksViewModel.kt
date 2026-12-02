@@ -13,6 +13,7 @@ import de.dave.synchaven.data.userMessage
 import de.dave.synchaven.pluralText
 import de.dave.synchaven.ui.common.UiMessages
 import de.dave.synchaven.uiText
+import de.dave.synchaven.util.completedMessage
 import de.dave.synchaven.util.completedTasks
 import de.dave.synchaven.util.openSubtasks
 import de.dave.synchaven.util.openTasks
@@ -112,8 +113,20 @@ class TasksViewModel(private val repo: TaskRepository) : ViewModel() {
     }
 
     fun setCompleted(task: Task, completed: Boolean) = launchAction {
-        repo.setCompleted(task, completed)
-        messages.send(uiText(if (completed) R.string.msg_task_done else R.string.msg_task_reopened))
+        // Snapshot for "Undo" – the only way back for a recurring task, which has already moved on to its next date
+        val before = repo.task(task.id) ?: task
+        val subtasksBefore = repo.tasks.value.orEmpty().filter { it.parentId == before.id }
+        val saved = repo.setCompleted(before, completed)
+        if (completed) {
+            messages.send(completedMessage(true, saved), uiText(R.string.action_undo)) {
+                launchAction {
+                    repo.restore(before, subtasksBefore)
+                    messages.send(uiText(R.string.msg_task_undone))
+                }
+            }
+        } else {
+            messages.send(completedMessage(false, saved))
+        }
     }
 
     fun delete(task: Task) = launchAction {

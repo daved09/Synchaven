@@ -44,6 +44,8 @@ import de.dave.synchaven.data.TaskOrder
 import de.dave.synchaven.data.withTaskCompleted
 import de.dave.synchaven.data.withTaskMoved
 import de.dave.synchaven.data.withTaskSaved
+import de.dave.synchaven.data.withRecurrenceAdvanced
+import de.dave.synchaven.util.nextOccurrence
 import de.dave.synchaven.data.withoutCompleted
 import de.dave.synchaven.data.withoutTask
 import de.dave.synchaven.data.offline.withCompleted
@@ -209,6 +211,7 @@ class LocalApi(
         edit { d ->
             taskList(d, t.listId)
             validateParent(d, null, body)
+            validateRecurrence(body)
             d.copy(tasks = d.tasks.orEmpty().withTaskSaved(t, place = true) { x, done -> x.withCompleted(done, ts) }).recount()
         }
         return task(data(), t.id)
@@ -221,6 +224,7 @@ class LocalApi(
             taskList(d, body.listId)
             val ts = now()
             validateParent(d, old, body)
+            validateRecurrence(body, old)
             val t = body.toLocalTask(id, base = old, createdAt = ts).copy(updatedAt = ts)
             d.copy(
                 tasks = d.tasks.orEmpty().withTaskSaved(t, place = true) { x, done -> x.withCompleted(done, ts).copy(updatedAt = ts) },
@@ -229,14 +233,16 @@ class LocalApi(
         return task(data(), id)
     }
 
+    /** Like the server: a recurring task moves on to its next due date instead of being completed. */
     override suspend fun setTaskCompleted(id: String, body: CompletedRequest): Task {
         edit { d ->
             val ts = now()
-            task(d, id)
+            val old = task(d, id)
+            val set = { t: Task, done: Boolean -> t.withCompleted(done, ts).copy(updatedAt = ts) }
+            val next = if (body.completed && !old.completed) old.nextOccurrence() else null
             d.copy(
-                tasks = d.tasks.orEmpty().withTaskCompleted(id, body.completed, ts) { t, done ->
-                    t.withCompleted(done, ts).copy(updatedAt = ts)
-                },
+                tasks = if (next != null) d.tasks.orEmpty().withRecurrenceAdvanced(id, next.first, next.second, set)
+                else d.tasks.orEmpty().withTaskCompleted(id, body.completed, ts, set),
             ).recount()
         }
         return task(data(), id)
@@ -289,6 +295,15 @@ class LocalApi(
         if (parent.listId == input.listId && existing != null && d.tasks.orEmpty().any { it.parentId == existing.id }) {
             bad(R.string.api_tasks_parent_with_subtasks)
         }
+    }
+
+    /** Like `resolve_recurrence` in the backend: a rule needs a due date and a top-level task, and must be computable. */
+    private fun validateRecurrence(input: TaskInput, existing: Task? = null) {
+        val rule = input.rrule?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (input.due == null) bad(R.string.api_tasks_recurring_without_due)
+        if ((input.parentId ?: existing?.parentId) != null) bad(R.string.api_tasks_recurring_subtask)
+        input.timezone?.let { tz -> if (runCatching { ZoneId.of(tz) }.isFailure) bad(R.string.api_event_unknown_time_zone, tz) }
+        normalizeRrule(rule, ZoneOffset.UTC, input.allDay)
     }
 
     private fun validateTask(input: TaskInput) {

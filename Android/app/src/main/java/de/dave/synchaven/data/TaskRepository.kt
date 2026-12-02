@@ -17,6 +17,7 @@ import de.dave.synchaven.data.offline.isOfflineError
 import de.dave.synchaven.data.offline.newLocalId
 import de.dave.synchaven.data.offline.toLocalTask
 import de.dave.synchaven.data.offline.withCompleted
+import de.dave.synchaven.util.nextOccurrence
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CoroutineScope
@@ -142,8 +143,13 @@ class TaskRepository(
         offline = { d -> d.tasks?.firstOrNull { it.id == d.resolve(id) } ?: input.toLocalTask(d.resolve(id)) },
     )
 
-    /** Check off or reopen – visible immediately, reverted on error (as in the web UI). */
+    /**
+     * Check off or reopen – visible immediately, reverted on error (as in the web UI). A recurring task stays open
+     * and moves to its next due date instead, see [advance].
+     */
     suspend fun setCompleted(task: Task, completed: Boolean): Task {
+        val current = task(task.id) ?: task
+        if (completed && !current.completed) current.nextOccurrence()?.let { (due, rule) -> return advance(current, due, rule) }
         val at = now()
         val before = store.data.value.tasks
         sync.mergeServer { d -> d.copy(tasks = d.tasks?.withTaskCompleted(task.id, completed, at) { t, done -> t.withCompleted(done, at) }) }
@@ -159,6 +165,32 @@ class TaskRepository(
             sync.mergeServer { d -> d.copy(tasks = d.tasks?.map { ids[it.id] ?: it }) }
             throw e
         }
+    }
+
+    /**
+     * Undoes checking off: puts the task back as it was in [before] (for a recurring task that moved on: the old due
+     * date and rule) and its subtasks back to their state in [subtasksBefore] – like `restore` in the web UI.
+     */
+    suspend fun restore(before: Task, subtasksBefore: List<Task>) {
+        val cur = task(before.id) ?: return
+        if (cur.due != before.due || cur.rrule != before.rrule || cur.allDay != before.allDay) {
+            updateTask(cur.id, before.toInput())
+        }
+        task(before.id)?.let { if (it.completed != before.completed) setCompleted(it, before.completed) }
+        for (s in subtasksBefore) {
+            task(s.id)?.let { if (it.completed != s.completed) setCompleted(it, s.completed) }
+        }
+    }
+
+    /**
+     * Checking off a recurring task: computed on the device and saved as an edit (new due date, remaining rule), so
+     * it works the same online, offline and in local mode, and checking off twice offline moves on twice. Completed
+     * subtasks are reopened, as the server does.
+     */
+    private suspend fun advance(task: Task, due: String, rule: String): Task {
+        val saved = updateTask(task.id, task.toInput().copy(due = due, rrule = rule))
+        store.data.value.tasks.orEmpty().filter { it.parentId == saved.id && it.completed }.forEach { setCompleted(it, false) }
+        return saved
     }
 
     suspend fun deleteTask(id: String) {

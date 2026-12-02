@@ -19,7 +19,11 @@ test.describe('tasks', () => {
     await panel.getByLabel('New subtask').press('Enter')
     await expect(panel.getByText('Oat milk')).toBeVisible()
 
-    // Completing the parent completes the subtask too
+    // Completing the parent completes the subtask too – "Undo" reopens both
+    await panel.locator('.task', { hasText: 'Buy milk' }).getByTitle('Mark as done').first().click()
+    await expect(panel.getByText('No open tasks')).toBeVisible()
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(panel.getByText('Oat milk')).toBeVisible()
     await panel.locator('.task', { hasText: 'Buy milk' }).getByTitle('Mark as done').first().click()
     await expect(panel.getByText('No open tasks')).toBeVisible()
 
@@ -103,5 +107,44 @@ test.describe('tasks', () => {
     await item.getByTitle('Mark as done').click()
     await expect(page.getByText('Task completed')).toBeVisible()
     await expect(item.getByTitle('Mark as open')).toBeVisible()
+  })
+
+  test('a recurring task moves to its next date when checked off', async ({ page, user }) => {
+    void user
+    await openCalendar(page)
+    await page.getByRole('button', { name: /Create/ }).click()
+    await page.locator('.v-menu').getByText('Task', { exact: true }).click()
+
+    const dialog = page.getByRole('dialog').filter({ hasText: 'New task' })
+    await dialog.getByLabel('Title').fill('Water plants')
+    await dialog.getByRole('button', { name: 'Does not repeat' }).click()
+    await page.locator('.v-overlay__content', { hasText: 'Checking it off' }).locator('.v-select').click()
+    await page.getByRole('option', { name: 'Daily' }).click()
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: 'Daily', exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Task created')).toBeVisible()
+
+    // Checking it off keeps it open with the next date
+    await page.getByTitle('Tasks', { exact: true }).click()
+    const panel = page.locator('.v-navigation-drawer--right')
+    const task = panel.locator('.block > .task', { hasText: 'Water plants' })
+    await expect(task.getByText('Today')).toBeVisible()
+    await task.getByTitle('Mark as done').click()
+    await expect(page.getByText(/Done – due again/)).toBeVisible()
+    await expect(task.getByText('Tomorrow')).toBeVisible()
+    await expect(panel.getByText('No open tasks')).toBeHidden()
+
+    // Checked off by mistake: "Undo" brings back the old date, also after reloading
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(page.getByText('Undone')).toBeVisible()
+    await expect(task.getByText('Today')).toBeVisible()
+    await page.reload()
+    await page.getByTitle('Tasks', { exact: true }).click()
+    await expect(task.getByText('Today')).toBeVisible()
+
+    // The details show the recurrence
+    await task.locator('.name').click()
+    await expect(page.getByRole('dialog').getByText('Daily')).toBeVisible()
   })
 })

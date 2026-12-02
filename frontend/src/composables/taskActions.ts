@@ -2,7 +2,16 @@ import { t as tr } from '@/i18n'
 import type { Task } from '@/api/types'
 import { useConfirmStore } from '@/stores/confirm'
 import { useNotifyStore } from '@/stores/notify'
-import { useTasksStore } from '@/stores/tasks'
+import { isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
+import { fmt, fmtTime } from '@/utils/date'
+
+/** Feedback after checking off a recurring task: when it is due next (or that the series has ended) */
+export function recurringDoneText(t: Task): string {
+  const d = taskDueDate(t)
+  if (t.completed || !d) return tr('calendarView.taskDone')
+  const day = fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })
+  return tr('task.nextDue', { date: t.all_day ? day : `${day}, ${fmtTime(d)}` })
+}
 
 /** Task actions with confirmation and feedback */
 export function useTaskActions() {
@@ -10,11 +19,28 @@ export function useTaskActions() {
   const notify = useNotifyStore()
   const confirm = useConfirmStore()
 
+  /** Check off or reopen. Checking off offers "Undo" – the only way back for a recurring task, which has already
+   *  moved on to its next date. */
   async function toggle(t: Task) {
     try {
       const done = !t.completed
-      await tasks.setCompleted(t, done)
-      notify.info(done ? tr('calendarView.taskDone') : tr('calendarView.taskReopened'))
+      if (!done) {
+        await tasks.setCompleted(t, false)
+        notify.info(tr('calendarView.taskReopened'))
+        return
+      }
+      const before = tasks.tasks.find((x) => x.id === t.id) ?? t
+      const subsBefore = tasks.subtasksOf(t.id)
+      const saved = await tasks.setCompleted(before, true)
+      const undo = async () => {
+        try {
+          await tasks.restore(before, subsBefore)
+          notify.info(tr('task.undone'))
+        } catch (e) {
+          notify.fail(e)
+        }
+      }
+      notify.info(isRecurring(before) ? recurringDoneText(saved) : tr('calendarView.taskDone'), { label: tr('common.undo'), run: undo })
     } catch (e) {
       notify.fail(e)
     }

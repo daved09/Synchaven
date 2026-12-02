@@ -88,7 +88,8 @@
     "deletesNamed": "„{name}“ wird gelöscht.",
     "menu": "Menü",
     "previous": "Zurück",
-    "next": "Weiter"
+    "next": "Weiter",
+    "undo": "Rückgängig"
   },
   "errors": {
     "network": "Server nicht erreichbar",
@@ -302,7 +303,10 @@
     "new": "Neue Aufgabe",
     "dueOn": "Fällig am",
     "timeOptional": "Uhrzeit (optional)",
-    "list": "Liste"
+    "list": "Liste",
+    "recurring": "Wiederkehrende Aufgabe",
+    "nextDue": "Erledigt – wieder fällig {date}",
+    "undone": "Rückgängig gemacht"
   },
   "auth": {
     "loginFailed": "Anmeldung fehlgeschlagen",
@@ -341,7 +345,8 @@
     "subtaskBecomesMain": "In einer anderen Liste wird die Unteraufgabe zur Hauptaufgabe.",
     "subtasksMove": "Die Unteraufgabe wird mit verschoben. | Die {n} Unteraufgaben werden mit verschoben.",
     "noDateHint": "Ohne Datum erscheint die Aufgabe nur in der Aufgabenliste.",
-    "allDayHint": "Ganztägig – ohne Uhrzeit"
+    "allDayHint": "Ganztägig – ohne Uhrzeit",
+    "recurrenceHint": "Beim Abhaken bleibt die Aufgabe offen und rückt auf den nächsten Termin vor."
   },
   "tasks": {
     "completedDeleted": "1 erledigte Aufgabe gelöscht | {n} erledigte Aufgaben gelöscht",

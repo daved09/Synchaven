@@ -29,6 +29,7 @@ import de.dave.synchaven.util.DateRange
 import de.dave.synchaven.util.FMT_DATE_SHORT
 import de.dave.synchaven.util.ViewEvent
 import de.dave.synchaven.util.calendarTasks
+import de.dave.synchaven.util.completedMessage
 import de.dave.synchaven.util.deviceZone
 import de.dave.synchaven.util.localToAllDay
 import de.dave.synchaven.util.startInstant
@@ -331,8 +332,20 @@ class CalendarViewModel(
     }
 
     fun setTaskCompleted(task: Task, completed: Boolean) = launchAction {
-        taskRepo.setCompleted(task, completed)
-        messages.send(uiText(if (completed) R.string.msg_task_done else R.string.msg_task_reopened))
+        // Snapshot for "Undo" – the only way back for a recurring task, which has already moved on to its next date
+        val before = taskRepo.task(task.id) ?: task
+        val subtasksBefore = taskRepo.tasks.value.orEmpty().filter { it.parentId == before.id }
+        val saved = taskRepo.setCompleted(before, completed)
+        if (completed) {
+            messages.send(completedMessage(true, saved), uiText(R.string.action_undo)) {
+                launchAction {
+                    taskRepo.restore(before, subtasksBefore)
+                    messages.send(uiText(R.string.msg_task_undone))
+                }
+            }
+        } else {
+            messages.send(completedMessage(false, saved))
+        }
     }
 
     fun deleteTask(task: Task) = launchAction {

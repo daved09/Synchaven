@@ -103,6 +103,8 @@
   "tasks.own_subtask": "Eine Aufgabe kann nicht ihre eigene Unteraufgabe sein",
   "tasks.parent_missing": "Die übergeordnete Aufgabe gibt es nicht",
   "tasks.parent_with_subtasks": "Eine Aufgabe mit Unteraufgaben kann keine Unteraufgabe werden",
+  "tasks.recurring_subtask": "Unteraufgaben können sich nicht wiederholen",
+  "tasks.recurring_without_due": "Eine wiederkehrende Aufgabe braucht ein Fälligkeitsdatum",
   "tasks.sort_by": "Unbekannte Sortierung",
   "validation.color_format": "Farbe muss im Format #RRGGBB angegeben werden",
   "validation.name_length": "Der Name muss 1–100 Zeichen lang sein",

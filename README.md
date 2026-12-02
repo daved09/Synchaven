@@ -24,8 +24,9 @@ Material 3 design** (Vuetify), a **REST API** for custom clients such as an Andr
 * **Tasks** like in Google Calendar: multiple colored task lists, tasks with a due date (all-day or with a
   time) appear in the calendar and can be checked off and moved via drag & drop there; task panel with
   quick entry, also for tasks without a date; **subtasks** (one level deep; completing a parent task also checks
-  off its subtasks); **own order** by drag & drop (or `Alt`+`↑`/`↓`), or sorted by date per list; open tasks remind
-  when due (all-day ones at 09:00)
+  off its subtasks); **own order** by drag & drop (or `Alt`+`↑`/`↓`), or sorted by date per list; **recurring
+  tasks** (daily, weekly, monthly, yearly or any RRULE – checking one off moves it to its next date and reopens its
+  subtasks; *Undo* in the message after checking off brings back the old state); open tasks remind when due (all-day ones at 09:00)
 * **Contacts:** multiple address books, search, phone/email/addresses/websites with types and custom labels,
   birthday (also without year), notes, categories (for filtering, renamable; contact groups in DAVx⁵), photos from imported or synced contacts
 * **Birthday calendar:** birthdays of all contacts automatically appear as yearly events in a separate
@@ -261,7 +262,8 @@ struck through); tapping opens the details with *Mark as completed*, in the even
 directly, and in the time grid they can be moved by long-pressing. Task lists are shown and hidden, edited
 and created in the drawer; *All tasks* opens the task panel with quick entry and a completed
 section, and the create button offers *Event* or *Task*. In the task panel, tasks and subtasks are put in order by
-long-pressing and dragging (or sorted by date, chosen per list in the menu). Also available in local
+long-pressing and dragging (or sorted by date, chosen per list in the menu). Tasks with a date can recur; checking
+one off moves it to its next date (the app computes it itself, so this also works offline). Also available in local
 mode.
 
 **Sync with Android (replaces DAVx⁵):** the app creates an Android account "Synchaven" and itself writes calendars

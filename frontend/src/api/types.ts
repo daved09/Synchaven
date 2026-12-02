@@ -272,6 +272,10 @@ export interface Task {
   completed_at: string | null
   /** Manual order among the tasks with the same list and parent task (smaller first) */
   position: number
+  /** Recurrence (RRULE without `RRULE:`), `null` = one-off. Checking off moves the due date to the next occurrence. */
+  rrule: string | null
+  /** Time zone the recurrence is computed in */
+  timezone: string
   created_at: string
   updated_at: string
 }
@@ -286,6 +290,10 @@ export interface TaskInput {
   completed?: boolean
   /** Parent task; `null` = top-level task; if the field is missing, the assignment is kept */
   parent_id?: string | null
+  /** Recurrence (needs a due date, not for subtasks); `null` ends it; if the field is missing, it is kept */
+  rrule?: string | null
+  /** IANA time zone for the recurrence; if the field is missing, it is kept */
+  timezone?: string
 }
 
 export interface ServerInfo {

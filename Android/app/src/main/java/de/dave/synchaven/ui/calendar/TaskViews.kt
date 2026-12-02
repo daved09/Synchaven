@@ -12,8 +12,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.outlined.Repeat
 import de.dave.synchaven.data.subtasksOf
+import de.dave.synchaven.ui.event.RecurrenceEditor
+import de.dave.synchaven.util.buildRRule
+import de.dave.synchaven.util.describeRRule
+import de.dave.synchaven.util.deviceZone
 import de.dave.synchaven.util.dueText
+import de.dave.synchaven.util.isRecurring
+import de.dave.synchaven.util.parseRRule
+import java.time.DayOfWeek
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -174,6 +182,9 @@ fun TaskDetailsSheet(
                     }
                 }
             }
+            if (task.isRecurring) {
+                task.dueLocal()?.let { DetailLine(Icons.Outlined.Repeat, describeRRule(task.rrule, it.toLocalDate()).asString()) }
+            }
             if (task.notes.isNotBlank()) DetailLine(Icons.AutoMirrored.Outlined.Notes, task.notes)
             list?.let { DetailLine(Icons.Outlined.Checklist, it.name) }
             if (task.parentId == null) SubtaskSection(subtasks, color, onOpen, onToggleSubtask, onAddSubtask)
@@ -283,6 +294,8 @@ fun TaskEditDialog(
     onDismiss: () -> Unit,
     /** Number of subtasks of [task] – for the hint when changing the list */
     subtaskCount: Int = 0,
+    /** First day of the week, for the weekday choice of the recurrence */
+    weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     val initialDue = task?.dueLocal()
     var title by rememberSaveable { mutableStateOf(task?.title.orEmpty()) }
@@ -293,6 +306,10 @@ fun TaskEditDialog(
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var listMenu by remember { mutableStateOf(false) }
+    // Recurrence: only for top-level tasks with a date
+    val canRecur = task?.parentId == null
+    var recurrence by remember { mutableStateOf(parseRRule(task?.rrule, initialDue?.toLocalDate() ?: LocalDate.now())) }
+    var editRecurrence by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -335,6 +352,20 @@ fun TaskEditDialog(
                         }
                     }
                 }
+                val recDate = date
+                if (canRecur && recDate != null) {
+                    val rule = buildRRule(recurrence, recDate)
+                    AssistChip(
+                        onClick = { editRecurrence = true },
+                        label = {
+                            Text(
+                                rule?.let { describeRRule(it, recDate).asString() } ?: stringResource(R.string.freq_none),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Repeat, null, Modifier.size(18.dp)) },
+                    )
+                }
                 if (lists.size > 1) {
                     val selected = lists.firstOrNull { it.id == listId }
                     Box {
@@ -370,13 +401,37 @@ fun TaskEditDialog(
             TextButton(
                 enabled = title.isNotBlank() && listId.isNotEmpty(),
                 onClick = {
-                    onSave(TaskInput(listId, title.trim(), notes.trimEnd(), taskDue(date, time), allDay = time == null))
+                    val d = date
+                    onSave(
+                        TaskInput(
+                            listId, title.trim(), notes.trimEnd(), taskDue(d, time), allDay = time == null,
+                            rrule = if (canRecur && d != null) buildRRule(recurrence, d) else null,
+                            timezone = deviceZone().id,
+                        ),
+                    )
                     onDismiss()
                 },
             ) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+    val recDate = date
+    if (editRecurrence && recDate != null) {
+        AlertDialog(
+            onDismissRequest = { editRecurrence = false },
+            title = { Text(stringResource(R.string.recurrence_label)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RecurrenceEditor(recurrence, recDate, weekStart) { recurrence = it }
+                    Text(
+                        stringResource(R.string.task_recurring_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { editRecurrence = false }) { Text(stringResource(R.string.action_done)) } },
+        )
+    }
     if (pickDate) DatePickerModal(date ?: LocalDate.now(), onPick = { date = it }, onDismiss = { pickDate = false })
     if (pickTime) {
         TimePickerModal(time ?: LocalTime.of(9, 0), onPick = { time = it }, onDismiss = { pickTime = false })

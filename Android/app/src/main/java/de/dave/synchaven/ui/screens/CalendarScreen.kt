@@ -305,6 +305,7 @@ fun CalendarScreen(
             onSave = { vm.saveTask(edit.task?.id, it) },
             onDismiss = { taskEdit = null },
             subtaskCount = edit.task?.let { t -> s.tasks.count { it.parentId == t.id } } ?: 0,
+            weekStart = s.settings.weekStart,
         )
     }
     taskListDialog?.let { list ->

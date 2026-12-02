@@ -15,6 +15,11 @@ export function taskDueDate(t: Task): Date | null {
   return t.all_day ? allDayToLocal(t.due) : new Date(t.due)
 }
 
+/** Recurring: checking off moves the task to its next due date instead of completing it */
+export function isRecurring(t: Task): boolean {
+  return !!t.rrule && !!t.due && !t.parent_id
+}
+
 /** Input for saving an existing task with changed fields */
 export function taskInput(t: Task, patch: Partial<TaskInput> = {}): TaskInput {
   return { list_id: t.list_id, title: t.title, notes: t.notes, due: t.due, all_day: t.all_day, ...patch }
@@ -185,16 +190,39 @@ export const useTasksStore = defineStore('tasks', () => {
       : x,
     )
   }
-  /** Check off or reopen – visible immediately, reverted on error */
+  /** Check off or reopen – visible immediately, reverted on error. A recurring task stays open: the server moves it
+   *  to its next due date and reopens its subtasks (it is not shown as completed in between). */
   async function setCompleted(task: Task, completed: boolean) {
     const snapshot = tasks.value
     const before = tasks.value.find((t) => t.id === task.id) ?? task
+    if (completed && !before.completed && isRecurring(before)) {
+      const t = put(await api.setTaskCompleted(task.id, true))
+      if (!t.completed) {
+        tasks.value = tasks.value.map((x) => (x.parent_id === t.id && x.completed ? { ...x, completed: false, completed_at: null } : x))
+      } else applyCompleted(t)
+      return t
+    }
     applyCompleted(put({ ...before, completed, completed_at: completed ? new Date().toISOString() : null }))
     try {
       return put(await api.setTaskCompleted(task.id, completed))
     } catch (e) {
       tasks.value = snapshot
       throw e
+    }
+  }
+  /** Undoes checking off: puts the task back as it was in `before` (for a recurring task: the old due date and
+   *  rule) and its subtasks back to their state in `subsBefore`. */
+  async function restore(before: Task, subsBefore: Task[]) {
+    const cur = tasks.value.find((t) => t.id === before.id)
+    if (!cur) return
+    if (cur.due !== before.due || cur.rrule !== before.rrule || cur.all_day !== before.all_day) {
+      await update(before.id, taskInput(before, { rrule: before.rrule, timezone: before.timezone }))
+    }
+    const now = tasks.value.find((t) => t.id === before.id)
+    if (now && now.completed !== before.completed) await setCompleted(now, before.completed)
+    for (const s of subsBefore) {
+      const c = tasks.value.find((t) => t.id === s.id)
+      if (c && c.completed !== s.completed) await setCompleted(c, s.completed)
     }
   }
   /** Moves a task behind `after` among the tasks with the same list and parent task (`null` = first).
@@ -238,7 +266,7 @@ export const useTasksStore = defineStore('tasks', () => {
   return {
     lists, tasks, listById, visibleListIds, calendarEvents, openCount, openOf, subtasksOf, completedOf,
     load, createList, updateList, removeList, toggleListVisible, setSortBy, clearCompleted,
-    create, createSubtask, update, remove, setCompleted, reorder, move, reset,
+    create, createSubtask, update, remove, setCompleted, restore, reorder, move, reset,
   }
 })
 

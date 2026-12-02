@@ -235,10 +235,11 @@ fun TaskInput.toLocalTask(id: String, base: Task? = null, createdAt: String = ""
         else parseOrNull(d)?.atOffset(ZoneOffset.UTC)?.toLocalDate()?.let { "${it}T00:00:00Z" } ?: d
     }
     val done = completed ?: base?.completed ?: false
+    val parent = parentId ?: base?.parentId
     return Task(
         id = id,
         listId = listId,
-        parentId = parentId ?: base?.parentId,
+        parentId = parent,
         title = title.trim(),
         notes = notes.trimEnd(),
         due = dueAt,
@@ -248,6 +249,9 @@ fun TaskInput.toLocalTask(id: String, base: Task? = null, createdAt: String = ""
         createdAt = base?.createdAt ?: createdAt,
         updatedAt = base?.updatedAt ?: createdAt,
         position = base?.position ?: 0,
+        // Like the server: no recurrence without a date or for a subtask
+        rrule = rrule?.trim()?.uppercase()?.removePrefix("RRULE:")?.takeIf { it.isNotEmpty() && dueAt != null && parent == null },
+        timezone = timezone ?: base?.timezone ?: "UTC",
     )
 }
 

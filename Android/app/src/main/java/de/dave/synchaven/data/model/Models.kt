@@ -377,9 +377,13 @@ data class Task(
     @SerialName("parent_id") val parentId: String? = null,
     /** Own order among the tasks with the same list and parent task (smaller first) */
     val position: Long = 0,
+    /** Recurrence (RRULE without `RRULE:`); `null` = one-off. Checking off moves the due date to the next occurrence. */
+    val rrule: String? = null,
+    /** Time zone the recurrence is computed in */
+    val timezone: String = "UTC",
 ) {
     /** Input for saving with unchanged status (`completed` missing) */
-    fun toInput() = TaskInput(listId, title, notes, due, allDay, parentId = parentId)
+    fun toInput() = TaskInput(listId, title, notes, due, allDay, parentId = parentId, rrule = rrule, timezone = timezone)
 }
 
 @Serializable
@@ -398,6 +402,14 @@ data class TaskInput(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("parent_id") val parentId: String? = null,
+    /**
+     * Recurrence (needs a due date, not for subtasks). Always sent: `null` ends it. Servers before 1.7 ignore it.
+     */
+    val rrule: String? = null,
+    /** IANA time zone for the recurrence; `null` is not sent and keeps it (new tasks: UTC) */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val timezone: String? = null,
 )
 
 @Serializable

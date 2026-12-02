@@ -381,7 +381,8 @@ Deletes all completed tasks of the list.
 All of the user's tasks: open before completed, then by due date (without date last).
 ```json
 [{ "id": "…", "list_id": "…", "parent_id": null, "title": "File taxes", "notes": "", "due": "2026-11-25T00:00:00Z",
-   "all_day": true, "completed": false, "completed_at": null, "position": 0, "created_at": "…", "updated_at": "…" }]
+   "all_day": true, "completed": false, "completed_at": null, "position": 0, "rrule": null, "timezone": "UTC",
+   "created_at": "…", "updated_at": "…" }]
 ```
 `due` follows the events' time model: all-day as midnight UTC of the day, otherwise a point in time in UTC;
 `null` = without date (then `all_day` is always `true`).
@@ -392,6 +393,11 @@ only one level deep and only within one list.
 `position`: own order among the tasks with the same list and parent task (smaller first; ties by `created_at`).
 New top-level tasks come first, new subtasks last; a task moved to another list or parent task likewise.
 
+`rrule`: **recurrence** as an RFC 5545 RRULE without `RRULE:` (like events), `null` = one-off; only top-level tasks
+with a due date recur. `timezone`: IANA time zone the rule is computed in (keeps the local time of timed tasks
+across DST changes and decides what "today" is for all-day ones). Checking off a recurring task does not complete
+it: see `PUT /tasks/{id}/completed`.
+
 ### `POST /tasks` → `201 Task`  ·  `PUT /tasks/{id}` → `Task`
 ```json
 { "list_id": "…", "title": "Call the dentist", "notes": "Make an appointment",
@@ -400,6 +406,10 @@ New top-level tasks come first, new subtasks last; a task moved to another list 
 `list_id` and `title` (1–500 characters) are required. `all_day` defaults to `true`. If `completed` is missing,
 the status is kept (new tasks are open). With `list_id` a task can be moved to another list;
 its subtasks move along.
+
+`rrule` sets or changes the recurrence (normalized like for events), `null` or `""` ends it; if the field is missing,
+it is kept. `timezone` likewise (new tasks: `UTC`). `400` if a rule is given for a task without due date or for a
+subtask; a kept rule is dropped silently when the task loses its date or becomes a subtask.
 
 `parent_id` makes the task a subtask of a top-level task in the same list, `null` makes it a top-level task
 again; if the field is missing, the assignment is kept. `400` if the parent task is itself a
@@ -411,6 +421,11 @@ Body `{ "completed": true }` – check off or reopen. `completed_at` is kept as 
 stays completed. Completing a parent task also checks off its open subtasks; reopening a
 subtask also reopens its parent task. The response only contains the given task – clients apply these
 rules themselves or reload the tasks. The same applies when `completed` changes via `PUT /tasks/{id}`.
+
+**Recurring tasks** stay open when checked off: `due` moves to the first occurrence after the old due date that is
+still ahead (timed: after now, all-day: after today in `timezone`), COUNT in `rrule` is reduced by the occurrences
+used up, and completed subtasks are reopened. Only when the series has ended is the task completed. Clients see this
+in the response (`completed: false`, new `due`).
 
 ### `PUT /tasks/{id}/position` → `Task[]`
 Body `{ "after": "…" }` – moves the task behind `after` among the tasks with the same list and parent task;

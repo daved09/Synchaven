@@ -3,8 +3,9 @@ import { t as tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import type { Task } from '@/api/types'
 import { useNotifyStore } from '@/stores/notify'
-import { taskDueDate, useTasksStore } from '@/stores/tasks'
+import { isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
 import { fmt, fmtTime } from '@/utils/date'
+import { describeRRule } from '@/utils/rrule'
 
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ taskId: string | null }>()
@@ -21,6 +22,11 @@ const due = computed(() => {
   if (!t || !d) return tr('task.noDate')
   const day = fmt(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   return t.all_day ? day : `${day} · ${fmtTime(d)}`
+})
+const recurrence = computed(() => {
+  const t = task.value
+  const d = t && taskDueDate(t)
+  return t && d && isRecurring(t) ? describeRRule(t.rrule, d) : ''
 })
 const parent = computed(() =>
   task.value?.parent_id ? tasks.tasks.find((t) => t.id === task.value!.parent_id) ?? null : null,
@@ -84,6 +90,9 @@ const completedAt = computed(() => {
             </button>
             <div class="text-headline-small title" :class="{ done: task.completed }">{{ task.title }}</div>
             <div class="text-body-medium text-medium-emphasis mt-1">{{ due }}</div>
+            <div v-if="recurrence" class="text-body-medium text-medium-emphasis d-flex align-center ga-1">
+              <v-icon icon="mdi-repeat" size="16" /> {{ recurrence }}
+            </div>
             <div v-if="task.completed" class="text-body-medium text-medium-emphasis">{{ $t('task.completedOn', { date: completedAt }) }}</div>
           </div>
         </div>

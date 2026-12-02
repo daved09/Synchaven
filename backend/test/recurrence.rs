@@ -56,3 +56,60 @@ fn until_date_is_normalized() {
     assert_eq!(r, "FREQ=DAILY;UNTIL=20260105T225959Z");
     assert!(normalize("FREQ=SOMETIMES", start, chrono_tz::UTC, false).is_err());
 }
+
+fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(y, m, d, h, min, 0).unwrap()
+}
+
+#[test]
+fn task_done_early_moves_one_step() {
+    let due = utc(2026, 12, 1, 0, 0);
+    let (next, rule) = next_task_due("FREQ=MONTHLY;BYMONTHDAY=1", due, chrono_tz::UTC, true, utc(2026, 11, 28, 10, 0)).unwrap();
+    assert_eq!(next, utc(2027, 1, 1, 0, 0));
+    assert_eq!(rule, "FREQ=MONTHLY;BYMONTHDAY=1");
+}
+
+#[test]
+fn overdue_all_day_task_jumps_past_today() {
+    // Daily, due four days ago: next is tomorrow, not today or a day in the past
+    let due = utc(2026, 11, 25, 0, 0);
+    let now = utc(2026, 11, 29, 10, 0);
+    let (next, _) = next_task_due("FREQ=DAILY", due, chrono_tz::UTC, true, now).unwrap();
+    assert_eq!(next, utc(2026, 11, 30, 0, 0));
+    // Weekly on Mondays, done on Wednesday: next Monday
+    let (next, _) = next_task_due("FREQ=WEEKLY;BYDAY=MO", utc(2026, 11, 23, 0, 0), chrono_tz::UTC, true, utc(2026, 11, 25, 9, 0)).unwrap();
+    assert_eq!(next, utc(2026, 11, 30, 0, 0));
+}
+
+#[test]
+fn all_day_today_follows_the_time_zone() {
+    // 00:30 in Berlin on Nov 30 is still Nov 29 in UTC – "today" is Nov 30 there, so the next date is Dec 1
+    let tz: chrono_tz::Tz = "Europe/Berlin".parse().unwrap();
+    let (next, _) = next_task_due("FREQ=DAILY", utc(2026, 11, 29, 0, 0), tz, true, utc(2026, 11, 29, 23, 30)).unwrap();
+    assert_eq!(next, utc(2026, 12, 1, 0, 0));
+}
+
+#[test]
+fn timed_task_keeps_local_time_and_next_is_after_now() {
+    let tz: chrono_tz::Tz = "Europe/Berlin".parse().unwrap();
+    // Daily 08:00 Berlin, due yesterday, done today at 07:00 Berlin: today's 08:00 is still ahead
+    let due = utc(2026, 11, 28, 7, 0);
+    let (next, _) = next_task_due("FREQ=DAILY", due, tz, false, utc(2026, 11, 29, 6, 0)).unwrap();
+    assert_eq!(next, utc(2026, 11, 29, 7, 0));
+    // Across the change to summer time, 08:00 Berlin stays 08:00 (06:00 UTC)
+    let (next, _) = next_task_due("FREQ=WEEKLY", utc(2027, 3, 22, 7, 0), tz, false, utc(2027, 3, 20, 0, 0)).unwrap();
+    assert_eq!(next, utc(2027, 3, 29, 6, 0));
+}
+
+#[test]
+fn count_is_reduced_and_series_ends() {
+    let due = utc(2026, 11, 2, 0, 0);
+    // Weekly, 3 times; done late on Nov 12 skips the occurrence on Nov 9: one left
+    let (next, rule) = next_task_due("FREQ=WEEKLY;COUNT=3", due, chrono_tz::UTC, true, utc(2026, 11, 12, 0, 0)).unwrap();
+    assert_eq!(next, utc(2026, 11, 16, 0, 0));
+    assert_eq!(rule, "FREQ=WEEKLY;COUNT=1");
+    assert!(next_task_due(&rule, next, chrono_tz::UTC, true, utc(2026, 11, 16, 9, 0)).is_none());
+    // UNTIL: no occurrence left
+    assert!(next_task_due("FREQ=DAILY;UNTIL=20261130T235959Z", utc(2026, 11, 30, 0, 0), chrono_tz::UTC, true, utc(2026, 11, 30, 8, 0)).is_none());
+    assert!(next_task_due("FREQ=NEVER", due, chrono_tz::UTC, true, due).is_none());
+}

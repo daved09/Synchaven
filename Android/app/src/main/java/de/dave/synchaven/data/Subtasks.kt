@@ -75,6 +75,18 @@ fun List<Task>.withTaskSaved(saved: Task, place: Boolean = false, set: (Task, Bo
     return list
 }
 
+/**
+ * A recurring task checked off: it stays open with its next due date [due] and the remaining rule [rrule]
+ * (see [de.dave.synchaven.util.nextOccurrence]); its completed subtasks are open again – like the server.
+ */
+fun List<Task>.withRecurrenceAdvanced(id: String, due: String, rrule: String, set: (Task, Boolean) -> Task): List<Task> = map {
+    when {
+        it.id == id -> set(it, false).copy(due = due, rrule = rrule)
+        it.parentId == id && it.completed -> set(it, false)
+        else -> it
+    }
+}
+
 /** Removes a task including its subtasks */
 fun List<Task>.withoutTask(id: String): List<Task> = filterNot { it.id == id || it.parentId == id }
 

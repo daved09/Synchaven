@@ -3,7 +3,8 @@ import { t as tr } from '@/i18n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Task, TaskSortBy } from '@/api/types'
 import { useNotifyStore } from '@/stores/notify'
-import { taskDueDate, useTasksStore } from '@/stores/tasks'
+import { isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
+import { useTaskActions } from '@/composables/taskActions'
 import { addDays, fmt, fmtTime, isSameDay, startOfDay } from '@/utils/date'
 
 /** Selected list (shared with the calendar, e.g. for "New task") */
@@ -81,13 +82,7 @@ async function addSubtask(parent: Task) {
 function parentTitle(t: Task) {
   return t.parent_id ? tasks.tasks.find((x) => x.id === t.parent_id)?.title : undefined
 }
-async function toggle(t: Task) {
-  try {
-    await tasks.setCompleted(t, !t.completed)
-  } catch (e) {
-    notify.fail(e)
-  }
-}
+const { toggle } = useTaskActions()
 async function setSortBy(sortBy: TaskSortBy) {
   if (!list.value || list.value.sort_by === sortBy) return
   try {
@@ -312,7 +307,8 @@ async function clearCompleted() {
               <div v-if="t.notes" class="text-body-small text-medium-emphasis notes">{{ t.notes }}</div>
               <v-chip
                 v-if="t.due" size="x-small" variant="outlined" class="mt-1" :color="overdue(t) ? 'error' : undefined"
-                prepend-icon="mdi-calendar-outline"
+                prepend-icon="mdi-calendar-outline" :append-icon="isRecurring(t) ? 'mdi-repeat' : undefined"
+                :title="isRecurring(t) ? $t('task.recurring') : undefined"
               >
                 {{ dueText(t) }}
               </v-chip>

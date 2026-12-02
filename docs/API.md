@@ -62,6 +62,15 @@ This also applies when an administrator has disabled the account, signed it out 
 `setup_required` is `true` as long as no account exists: the first account (the administrator) is then created with
 `setup_token` in `POST /auth/register`. `allow_registration` is `false` during the setup.
 
+### `GET /changes`
+```json
+{ "rev": 42 }
+```
+Change counter of the signed-in user's data. It increases with every change to their calendars, events, address
+books, contacts, task lists and tasks, whichever way it is made (REST API, CardDAV, subscribed calendars, birthday
+calendar). Only compare it for equality: when it differs from the last value, reload the data. The web UI asks for it
+every 15 seconds while it is visible, so changes from other devices show up without reloading the page.
+
 ## Account
 
 ### `POST /auth/register` → `201`

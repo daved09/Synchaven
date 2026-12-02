@@ -23,6 +23,10 @@ export function setToken(t: string | null) {
   else localStorage.removeItem(TOKEN_KEY)
 }
 export const getToken = () => token
+
+/** Number of changing requests (anything but GET) still waiting for an answer */
+let writesInFlight = 0
+export const writesPending = () => writesInFlight > 0
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn
 }
@@ -63,10 +67,14 @@ async function request<T>(method: string, path: string, opts: Options = {}): Pro
   }
 
   let res: Response
+  const writes = method !== 'GET'
+  if (writes) writesInFlight++
   try {
     res = await fetch(url, { method, headers, body })
   } catch {
     throw new ApiError(0, 'network', t('errors.network'))
+  } finally {
+    if (writes) writesInFlight--
   }
 
   if (!res.ok) {
@@ -90,6 +98,8 @@ function base64Utf8(text: string): string {
 
 export const api = {
   info: () => request<ServerInfo>('GET', '/info'),
+  /** Change counter of the user's data: increases with every change, also from other devices */
+  changes: () => request<{ rev: number }>('GET', '/changes'),
 
   /** `code`: code of the authenticator app or a recovery code, for accounts with two-factor authentication */
   login: (email: string, password: string, code?: string) =>

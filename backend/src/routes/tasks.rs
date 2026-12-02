@@ -555,7 +555,7 @@ pub async fn move_task(
     Json(input): Json<MoveInput>,
 ) -> AppResult<Json<Vec<Task>>> {
     let task = owned_task(&state, &auth.id, &id).await?;
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     let siblings: Vec<(String,)> = sqlx::query_as(
         "SELECT id FROM tasks WHERE list_id = ? AND parent_id IS ? AND id != ? ORDER BY position, created_at, id",
     )

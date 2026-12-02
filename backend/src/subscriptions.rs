@@ -413,7 +413,7 @@ pub async fn refresh(state: &AppState, calendar_id: &str, lang: Lang) -> AppResu
     };
     let now = time::to_db(time::now());
     let _guard = state.subscriptions.apply_lock.lock().await;
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     let error = match result {
         Ok(events) => {
             let (changed, removed) = apply(&mut tx, calendar_id, &events).await?;

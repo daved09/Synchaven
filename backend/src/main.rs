@@ -67,6 +67,13 @@ pub struct AppState {
     pub subscriptions: Arc<subscriptions::Fetcher>,
 }
 
+/// Starts a transaction that writes. It takes the write lock right away (`BEGIN IMMEDIATE`) and waits for it with
+/// the busy timeout; a plain (deferred) transaction that reads first and then writes fails at once with
+/// "database is locked" when another connection has written in between.
+pub async fn begin_write(db: &SqlitePool) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
+    db.begin_with("BEGIN IMMEDIATE").await
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();

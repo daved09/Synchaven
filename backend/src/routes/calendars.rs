@@ -81,7 +81,7 @@ async fn create_subscription(state: &AppState, user_id: &str, input: &CalendarIn
     let id = uuid::Uuid::new_v4().to_string();
     let events = subscriptions::events_of(&feed, &id).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?;
     let now = time::to_db(time::now());
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     sqlx::query(
         "INSERT INTO calendars (id, user_id, name, color, description, visible, kind, default_reminders,
          default_all_day_reminders, source_url, synced_at, sync_attempted_at, created_at, updated_at)
@@ -206,7 +206,7 @@ pub async fn update(
         .await?;
     if let Some((url, events)) = new_source {
         let now = time::to_db(time::now());
-        let mut tx = state.db.begin().await?;
+        let mut tx = crate::begin_write(&state.db).await?;
         subscriptions::apply(&mut tx, &id, &events).await?;
         sqlx::query(
             "UPDATE calendars SET source_url = ?, synced_at = ?, sync_attempted_at = ?, sync_error = NULL WHERE id = ?",

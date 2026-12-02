@@ -72,7 +72,7 @@ impl SettingsStore {
         allow_registration: Option<bool>,
         token_ttl_days: Option<i64>,
     ) -> anyhow::Result<Settings> {
-        let mut tx = db.begin().await?;
+        let mut tx = crate::begin_write(db).await?;
         let upsert = "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
         if let Some(v) = allow_registration {
             sqlx::query(upsert).bind(KEY_ALLOW_REGISTRATION).bind(v.to_string()).execute(&mut *tx).await?;

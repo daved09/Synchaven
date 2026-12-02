@@ -11,6 +11,7 @@ import ContactList from '@/components/contacts/ContactList.vue'
 import ContactsSidebar from '@/components/contacts/ContactsSidebar.vue'
 import { isVcard, useContactImport } from '@/composables/contactImport'
 import { useContactRoute } from '@/composables/contactRoute'
+import { useLiveSync } from '@/composables/liveSync'
 import { useShortcuts } from '@/composables/shortcuts'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmStore } from '@/stores/confirm'
@@ -42,6 +43,8 @@ const mobileDetails = computed({
   set: (v) => !v && select(null),
 })
 
+// Changes from other devices show up without reloading the page
+useLiveSync(() => contacts.load())
 onMounted(async () => {
   try {
     await Promise.all([auth.fetchMe(), contacts.load()])

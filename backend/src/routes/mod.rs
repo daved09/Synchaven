@@ -31,6 +31,7 @@ pub fn api_router() -> Router<AppState> {
         .route("/auth/totp/recovery-codes", post(security::regenerate_recovery_codes))
         .route("/auth/app-passwords", get(security::list_app_passwords).post(security::create_app_password))
         .route("/auth/app-passwords/{id}", axum::routing::delete(security::delete_app_password))
+        .route("/changes", get(changes))
         .route("/calendars", get(calendars::list).post(calendars::create))
         .route(
             "/calendars/{id}",
@@ -73,6 +74,19 @@ pub fn api_router() -> Router<AppState> {
         .fallback(|| async { AppError::NotFound })
 }
 
+/// Change counter of the signed-in user's data (see migration 0007): the web UI polls it and reloads its data
+/// when it has changed, so changes from other devices show up without reloading the page.
+async fn changes(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    user: crate::auth::AuthUser,
+) -> Result<Json<Value>, AppError> {
+    let rev: i64 = sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?")
+        .bind(&user.id)
+        .fetch_one(&state.db)
+        .await?;
+    Ok(Json(json!({ "rev": rev })))
+}
+
 async fn info(axum::extract::State(state): axum::extract::State<AppState>) -> Result<Json<Value>, AppError> {
     Ok(Json(json!({
         "name": "Synchaven",
@@ -83,3 +97,7 @@ async fn info(axum::extract::State(state): axum::extract::State<AppState>) -> Re
         "setup_required": crate::setup::pending(&state.db).await?,
     })))
 }
+
+#[cfg(test)]
+#[path = "../../test/routes/changes.rs"]
+mod tests;

@@ -176,7 +176,7 @@ pub(super) async fn create_user(
     let hash = tokio::task::spawn_blocking(move || hash_password(&password)).await.map_err(anyhow::Error::from)??;
     let id = uuid::Uuid::new_v4().to_string();
     let now = time::to_db(time::now());
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     // Initial setup: the first account becomes administrator. The check is part of the INSERT itself,
     // so two concurrent registrations don't both become administrator.
     sqlx::query(
@@ -317,7 +317,7 @@ pub async fn update_me(
     }
 
     let language_changed = language.is_some_and(|l| l.code() != user.language);
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     sqlx::query(
         "UPDATE users SET name = ?, email = ?, password_hash = ?, default_view = ?, language = ?, updated_at = ?, \
          tokens_valid_after = CASE WHEN ? THEN ? ELSE tokens_valid_after END WHERE id = ?",

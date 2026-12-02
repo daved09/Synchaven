@@ -14,6 +14,7 @@ import CalendarPager from '@/components/calendar/CalendarPager.vue'
 import TaskListList from '@/components/calendar/TaskListList.vue'
 import ViewModeMenu from '@/components/calendar/ViewModeMenu.vue'
 import { useEventActions } from '@/composables/eventActions'
+import { useLiveSync } from '@/composables/liveSync'
 import { useShortcuts } from '@/composables/shortcuts'
 import { useTaskActions } from '@/composables/taskActions'
 import { useAuthStore } from '@/stores/auth'
@@ -102,6 +103,8 @@ const loadRange = computed(() => ({
 watch(() => [loadRange.value.start.getTime(), loadRange.value.end.getTime()], () => {
   events.load(loadRange.value.start, loadRange.value.end).catch((e) => notify.fail(e))
 })
+// Changes from other devices show up without reloading the page
+useLiveSync(() => Promise.all([calendars.load(), tasks.load(), events.reload()]))
 onMounted(async () => {
   try {
     await Promise.all([auth.fetchMe(), calendars.load(), tasks.load()])

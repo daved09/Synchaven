@@ -247,7 +247,7 @@ pub async fn import_book(
     }
     let (mut created, mut updated, mut unchanged) = (0usize, 0usize, 0usize);
     let mut skipped = Vec::new();
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     for card in cards {
         // Cards without a UID (e.g. vCard 2.1 exports from phones) get a UID derived from
         // their content, so importing the same file again doesn't create duplicates.
@@ -398,7 +398,7 @@ pub async fn update(
     let text = card.serialize();
     let idx = contacts::index(&card, &row.uid);
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     if input_book != row.addressbook_id {
         // Move to another address book
         contacts::owned_book(&state.db, &auth.id, &input_book).await?;
@@ -463,7 +463,7 @@ async fn rewrite_category(state: &AppState, user_id: &str, name: &str, new_name:
     .bind(&pattern)
     .fetch_all(&state.db)
     .await?;
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::begin_write(&state.db).await?;
     let mut updated = 0;
     for row in rows {
         let Some(mut card) = vcard::parse_cards(&row.vcard).into_iter().next() else { continue };

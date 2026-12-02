@@ -190,7 +190,7 @@ pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppR
 /// Syncs all contacts on startup (e.g. for contacts from before the birthday calendar existed).
 pub async fn sync_all(db: &SqlitePool) -> AppResult<()> {
     let ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM contacts").fetch_all(db).await?;
-    let mut tx = db.begin().await?;
+    let mut tx = crate::begin_write(db).await?;
     for (id,) in &ids {
         sync_contact(&mut tx, id).await?;
     }

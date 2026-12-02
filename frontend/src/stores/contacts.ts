@@ -42,6 +42,9 @@ export const useContactsStore = defineStore('contacts', () => {
     loading.value = true
     try {
       const [b, c] = await Promise.all([api.addressBooks(), api.contacts()])
+      // Photos of contacts changed elsewhere (or gone) are fetched again when needed
+      const fresh = new Map(c.map((x) => [x.id, x.updated_at]))
+      for (const x of list.value) if (fresh.get(x.id) !== x.updated_at) photos.value.delete(x.id)
       books.value = b
       list.value = c
     } finally {

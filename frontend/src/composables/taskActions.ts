@@ -1,5 +1,5 @@
 import { t as tr } from '@/i18n'
-import type { Task } from '@/api/types'
+import type { Task, TaskList } from '@/api/types'
 import { useConfirmStore } from '@/stores/confirm'
 import { useNotifyStore } from '@/stores/notify'
 import { isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
@@ -69,5 +69,18 @@ export function useTaskActions() {
     }
   }
 
-  return { toggle, move, remove }
+  /** Asks first; deletes the list with all its tasks */
+  async function removeList(l: TaskList): Promise<boolean> {
+    if (!(await confirm.ask(tr('calendarView.deleteListTitle'), tr('calendarView.deleteListText', { name: l.name })))) return false
+    try {
+      await tasks.removeList(l.id)
+      notify.info(tr('calendarView.listDeleted'))
+      return true
+    } catch (e) {
+      notify.fail(e)
+      return false
+    }
+  }
+
+  return { toggle, move, remove, removeList }
 }

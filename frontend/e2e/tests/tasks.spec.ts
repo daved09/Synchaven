@@ -5,8 +5,8 @@ test.describe('tasks', () => {
     void user
     await openCalendar(page)
     await page.getByTitle('Tasks', { exact: true }).click()
-    const panel = page.locator('.v-navigation-drawer--right')
-    await expect(panel.getByText('No open tasks')).toBeVisible()
+    const panel = page.locator('.board .column').first()
+    await expect(panel.getByText('No tasks yet')).toBeVisible()
 
     await panel.getByLabel('New task').fill('Buy milk')
     await panel.getByLabel('New task').press('Enter')
@@ -21,16 +21,16 @@ test.describe('tasks', () => {
 
     // Completing the parent completes the subtask too – "Undo" reopens both
     await panel.locator('.task', { hasText: 'Buy milk' }).getByTitle('Mark as done').first().click()
-    await expect(panel.getByText('No open tasks')).toBeVisible()
+    await expect(panel.getByText('No tasks yet')).toBeVisible()
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(panel.getByText('Oat milk')).toBeVisible()
     await panel.locator('.task', { hasText: 'Buy milk' }).getByTitle('Mark as done').first().click()
-    await expect(panel.getByText('No open tasks')).toBeVisible()
+    await expect(panel.getByText('No tasks yet')).toBeVisible()
 
     await panel.locator('.completed-head').click()
     await expect(panel.getByTitle('Mark as open')).toHaveCount(2)
     await panel.locator('.task', { hasText: 'Buy milk' }).getByTitle('Mark as open').first().click()
-    await expect(panel.getByText('No open tasks')).toBeHidden()
+    await expect(panel.getByText('No tasks yet')).toBeHidden()
     await expect(panel.locator('.task', { hasText: 'Buy milk' }).getByTitle('Mark as done').first()).toBeVisible()
   })
 
@@ -38,7 +38,7 @@ test.describe('tasks', () => {
     void user
     await openCalendar(page)
     await page.getByTitle('Tasks', { exact: true }).click()
-    const panel = page.locator('.v-navigation-drawer--right')
+    const panel = page.locator('.board .column').first()
     const titles = panel.locator('.block > .task .name')
 
     // New tasks come first
@@ -81,7 +81,6 @@ test.describe('tasks', () => {
     await expect(subs).toHaveText(['Two', 'One'])
 
     await page.reload()
-    await page.getByTitle('Tasks', { exact: true }).click()
     await expect(titles).toHaveText(['Alpha', 'Bravo', 'Charlie'])
     await expect(subs).toHaveText(['Two', 'One'])
 
@@ -127,20 +126,19 @@ test.describe('tasks', () => {
 
     // Checking it off keeps it open with the next date
     await page.getByTitle('Tasks', { exact: true }).click()
-    const panel = page.locator('.v-navigation-drawer--right')
+    const panel = page.locator('.board .column').first()
     const task = panel.locator('.block > .task', { hasText: 'Water plants' })
     await expect(task.getByText('Today')).toBeVisible()
     await task.getByTitle('Mark as done').click()
     await expect(page.getByText(/Done – due again/)).toBeVisible()
     await expect(task.getByText('Tomorrow')).toBeVisible()
-    await expect(panel.getByText('No open tasks')).toBeHidden()
+    await expect(panel.getByText('No tasks yet')).toBeHidden()
 
     // Checked off by mistake: "Undo" brings back the old date, also after reloading
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(page.getByText('Undone')).toBeVisible()
     await expect(task.getByText('Today')).toBeVisible()
     await page.reload()
-    await page.getByTitle('Tasks', { exact: true }).click()
     await expect(task.getByText('Today')).toBeVisible()
 
     // The details show the recurrence

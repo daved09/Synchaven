@@ -356,7 +356,13 @@
     "noneOpen": "Keine offenen Aufgaben",
     "sortBy": "Sortieren nach",
     "sortManual": "Meine Reihenfolge",
-    "sortDue": "Datum"
+    "sortDue": "Datum",
+    "completed": "Erledigt ({n})",
+    "deleteList": "Liste löschen",
+    "emptyList": "Noch keine Aufgaben",
+    "noVisibleLists": "Keine Liste ausgewählt. Hake links eine Liste an, um sie hier anzuzeigen.",
+    "newTask": "Aufgabe",
+    "movedTo": "In „{name}“ verschoben"
   },
   "contactDialog": {
     "birthdayFormat": "Format: TT.MM.JJJJ oder TT.MM.",

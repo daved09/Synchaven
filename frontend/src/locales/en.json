@@ -356,7 +356,13 @@
     "noneOpen": "No open tasks",
     "sortBy": "Sort by",
     "sortManual": "My order",
-    "sortDue": "Date"
+    "sortDue": "Date",
+    "completed": "Completed ({n})",
+    "deleteList": "Delete list",
+    "emptyList": "No tasks yet",
+    "noVisibleLists": "No list selected. Tick a list on the left to show it here.",
+    "newTask": "Task",
+    "movedTo": "Moved to “{name}”"
   },
   "contactDialog": {
     "birthdayFormat": "Format: DD.MM.YYYY or DD.MM.",

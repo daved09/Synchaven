@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { t } from '@/i18n'
 import type { TaskList } from '@/api/types'
 import TaskListDialog from '@/components/TaskListDialog.vue'
-import { useConfirmStore } from '@/stores/confirm'
+import { useTaskActions } from '@/composables/taskActions'
 import { useNotifyStore } from '@/stores/notify'
 import { useTasksStore } from '@/stores/tasks'
 
@@ -12,7 +11,7 @@ const emit = defineEmits<{ show: [list: TaskList] }>()
 
 const tasks = useTasksStore()
 const notify = useNotifyStore()
-const confirm = useConfirmStore()
+const { removeList: remove } = useTaskActions()
 
 const dialogOpen = ref(false)
 const editing = ref<TaskList | null>(null)
@@ -24,15 +23,6 @@ function open(l: TaskList | null) {
 async function toggle(l: TaskList) {
   try {
     await tasks.toggleListVisible(l)
-  } catch (e) {
-    notify.fail(e)
-  }
-}
-async function remove(l: TaskList) {
-  if (!(await confirm.ask(t('calendarView.deleteListTitle'), t('calendarView.deleteListText', { name: l.name })))) return
-  try {
-    await tasks.removeList(l.id)
-    notify.info(t('calendarView.listDeleted'))
   } catch (e) {
     notify.fail(e)
   }

@@ -55,7 +55,8 @@ function toViewEvent(t: Task, color: string): ViewEvent | null {
 function byCreated(a: Task, b: Task) {
   return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
 }
-function byDue(a: Task, b: Task) {
+/** Order of a list sorted by due date: undated last */
+export function byDue(a: Task, b: Task) {
   if (!a.due !== !b.due) return a.due ? -1 : 1
   return (a.due ?? '').localeCompare(b.due ?? '') || byCreated(a, b)
 }
@@ -246,6 +247,29 @@ export const useTasksStore = defineStore('tasks', () => {
       throw e
     }
   }
+  /** Moves a top-level task (with its subtasks) into another list, behind `after` there (`null` = first).
+   *  Visible immediately, reverted on error. */
+  async function moveToList(task: Task, listId: string, after: string | null) {
+    const snapshot = tasks.value
+    const before = tasks.value.find((t) => t.id === task.id) ?? task
+    const siblings = tasks.value.filter((t) => t.list_id === listId && !t.parent_id).sort(byPosition)
+    siblings.splice(after ? siblings.findIndex((t) => t.id === after) + 1 : 0, 0, before)
+    const pos = new Map(siblings.map((t, i) => [t.id, i]))
+    const moved = (t: Task) => (t.id === before.id || t.parent_id === before.id ? { ...t, list_id: listId } : t)
+    tasks.value = tasks.value.map((t) => moved(pos.has(t.id) ? { ...t, position: pos.get(t.id)! } : t))
+    try {
+      // The server puts it first in the new list; keep the shown place until it is moved there as well
+      const saved = await api.updateTask(before.id, taskInput(before, { list_id: listId }))
+      put({ ...saved, position: pos.get(saved.id)! })
+      if (after) {
+        const fresh = new Map((await api.moveTask(before.id, after)).map((t) => [t.id, t]))
+        tasks.value = tasks.value.map((t) => fresh.get(t.id) ?? t)
+      }
+    } catch (e) {
+      tasks.value = snapshot
+      throw e
+    }
+  }
   /** Move the due date (drag & drop in the calendar); the time moves along */
   async function move(task: Task, newStart: Date) {
     const due = task.all_day ? localToAllDay(newStart) : newStart.toISOString()
@@ -266,7 +290,7 @@ export const useTasksStore = defineStore('tasks', () => {
   return {
     lists, tasks, listById, visibleListIds, calendarEvents, openCount, openOf, subtasksOf, completedOf,
     load, createList, updateList, removeList, toggleListVisible, setSortBy, clearCompleted,
-    create, createSubtask, update, remove, setCompleted, restore, reorder, move, reset,
+    create, createSubtask, update, remove, setCompleted, restore, reorder, moveToList, move, reset,
   }
 })
 

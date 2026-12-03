@@ -8,7 +8,6 @@ import EventDetails from '@/components/EventDetails.vue'
 import EventDialog, { type EventPreset } from '@/components/EventDialog.vue'
 import TaskDetails from '@/components/TaskDetails.vue'
 import TaskDialog, { type TaskPreset } from '@/components/TaskDialog.vue'
-import TaskPanel from '@/components/TaskPanel.vue'
 import CalendarList from '@/components/calendar/CalendarList.vue'
 import CalendarPager from '@/components/calendar/CalendarPager.vue'
 import TaskListList from '@/components/calendar/TaskListList.vue'
@@ -55,9 +54,6 @@ const draft = ref<EventDraft | null>(null)
 const draftAnchor = ref<HTMLElement | null>(null)
 
 // Tasks
-const taskPanel = ref(false)
-/** List selected in the task panel */
-const taskListId = ref('')
 const taskDetailsOpen = ref(false)
 const taskDetailsId = ref<string | null>(null)
 const taskEditorOpen = ref(false)
@@ -167,7 +163,7 @@ function openTask(t: Task) {
 /** New task; without a date, due on the displayed day (like in Google Calendar) */
 function newTask(due?: Date, allDay = true) {
   editTask.value = null
-  taskPreset.value = { due: due ?? view.date, allDay, listId: taskListId.value || undefined }
+  taskPreset.value = { due: due ?? view.date, allDay, }
   taskEditorOpen.value = true
 }
 function editTaskOpen(t: Task) {
@@ -179,9 +175,9 @@ function editTaskOpen(t: Task) {
 async function deleteTask(t: Task) {
   if (await taskActions.remove(t)) taskDetailsOpen.value = false
 }
+/** "Show tasks" of a list: on the task board */
 function showTaskList(l: TaskList) {
-  taskListId.value = l.id
-  taskPanel.value = true
+  router.push({ name: 'tasks', query: { list: l.id } })
 }
 
 function openSearch() {
@@ -268,19 +264,10 @@ useShortcuts({
     <v-btn v-else icon="mdi-magnify" :title="`${$t('common.search')} (/)`" @click="openSearch" />
 
     <ViewModeMenu />
-    <v-btn
-      :icon="taskPanel ? 'mdi-checkbox-marked-circle' : 'mdi-checkbox-marked-circle-outline'" :title="$t('tasks.title')"
-      :active="taskPanel" @click="taskPanel = !taskPanel"
-    />
+    <v-btn icon="mdi-checkbox-marked-circle-outline" :title="$t('tasks.title')" :to="{ name: 'tasks' }" />
     <v-btn icon="mdi-account-box-multiple-outline" :title="$t('nav.contacts')" :to="{ name: 'contacts' }" />
     <AccountMenu />
   </v-app-bar>
-
-  <v-navigation-drawer
-    v-model="taskPanel" location="right" :temporary="smAndDown" width="340" color="surface-container-low" border="0"
-  >
-    <TaskPanel v-model:list-id="taskListId" @open="openTask" @close="taskPanel = false" />
-  </v-navigation-drawer>
 
   <v-main class="app-main">
     <CalendarPager

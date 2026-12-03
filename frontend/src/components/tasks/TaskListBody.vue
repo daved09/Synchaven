@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { t as tr } from '@/i18n'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { Task, TaskSortBy } from '@/api/types'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import type { Task } from '@/api/types'
 import { useNotifyStore } from '@/stores/notify'
-import { isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
+import { byDue, isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
+import { droppedTask, markDropped, taskDrag as drag } from '@/composables/taskDrag'
 import { useTaskActions } from '@/composables/taskActions'
 import { addDays, fmt, fmtTime, isSameDay, startOfDay } from '@/utils/date'
 
-/** Selected list (shared with the calendar, e.g. for "New task") */
-const listId = defineModel<string>('listId', { required: true })
-const emit = defineEmits<{ open: [task: Task]; close: [] }>()
+/** Contents of one task list: quick entry, open tasks with subtasks (own order by dragging), completed tasks.
+ *  Used by the task panel next to the calendar and by the columns of the task board. */
+const props = withDefaults(defineProps<{ listId: string; emptyText?: string }>(), { emptyText: undefined })
+const emit = defineEmits<{ open: [task: Task] }>()
 const tasks = useTasksStore()
 const notify = useNotifyStore()
 
@@ -20,15 +22,10 @@ const showCompleted = ref(false)
 const subFor = ref<string | null>(null)
 const subTitle = ref('')
 
-watch(() => tasks.lists, (l) => {
-  if (l.length && !l.some((x) => x.id === listId.value)) listId.value = l[0].id
-}, { immediate: true })
-
-const list = computed(() => tasks.listById.get(listId.value))
+const list = computed(() => tasks.listById.get(props.listId))
 const manual = computed(() => list.value?.sort_by !== 'due')
-const open = computed(() => inPreview(TOP, tasks.openOf(listId.value)))
-const completed = computed(() => tasks.completedOf(listId.value))
-const listItems = computed(() => tasks.lists.map((l) => ({ title: l.name, value: l.id, color: l.color })))
+const open = computed(() => inPreview(TOP, tasks.openOf(props.listId)))
+const completed = computed(() => tasks.completedOf(props.listId))
 
 function dueText(t: Task) {
   const d = taskDueDate(t)
@@ -48,10 +45,10 @@ function overdue(t: Task) {
 
 async function quickAdd() {
   const title = quickTitle.value.trim()
-  if (!title || !listId.value) return
+  if (!title || !props.listId) return
   adding.value = true
   try {
-    await tasks.create({ list_id: listId.value, title, notes: '', due: null, all_day: true })
+    await tasks.create({ list_id: props.listId, title, notes: '', due: null, all_day: true })
     quickTitle.value = ''
   } catch (e) {
     notify.fail(e)
@@ -83,39 +80,38 @@ function parentTitle(t: Task) {
   return t.parent_id ? tasks.tasks.find((x) => x.id === t.parent_id)?.title : undefined
 }
 const { toggle } = useTaskActions()
-async function setSortBy(sortBy: TaskSortBy) {
-  if (!list.value || list.value.sort_by === sortBy) return
-  try {
-    await tasks.setSortBy(list.value, sortBy)
-  } catch (e) {
-    notify.fail(e)
-  }
-}
 
-// --- Own order: drag a task (touch: hold it first), or Alt+↑/↓ on a focused task ---
+// --- Own order: drag a task (touch: hold it first), or Alt+↑/↓ on a focused task. A top-level task can also be
+// dragged into another list shown on the page (the columns of the task board); the drag state is shared for that. ---
 /** Group of the top-level tasks; subtasks are grouped by their parent task's ID */
 const TOP = ''
-/** Ongoing drag: the group's tasks in their previewed order */
-const drag = ref<{ task: Task; group: string; order: string[]; moved: boolean } | null>(null)
 const itemsEl = ref<HTMLElement>()
 
 function inPreview(group: string, items: Task[]) {
   const d = drag.value
   if (!d || d.group !== group) return items
+  // Top-level task dragged into another list: gone here, shown there
+  if (group === TOP && d.list !== props.listId) return items.filter((t) => t.id !== d.task.id)
   const byId = new Map(items.map((t) => [t.id, t]))
+  byId.set(d.task.id, d.task)
   return d.order.map((id) => byId.get(id)).filter((t): t is Task => !!t)
 }
 function openSubtasks(parent: Task) {
   return inPreview(parent.id, tasks.subtasksOf(parent.id).filter((x) => !x.completed))
 }
-/** Can be moved by hand: subtasks always (they have no date order), top-level tasks in own order. Open subtasks
- *  listed at the top level because their parent task is completed stay where they are. */
+/** Can be moved by hand within the list: subtasks always (they have no date order), top-level tasks in own order.
+ *  Open subtasks listed at the top level because their parent task is completed stay where they are. */
 function movable(t: Task, group: string) {
   return group === TOP ? manual.value && !t.parent_id : t.parent_id === group
 }
-function groupItems(group: string) {
-  return group === TOP ? tasks.openOf(listId.value) : tasks.subtasksOf(group).filter((x) => !x.completed)
+/** Can be picked up: also top-level tasks of a list sorted by date – they can still go into another list */
+function draggable(t: Task, group: string) {
+  return group === TOP ? !t.parent_id : movable(t, group)
 }
+function groupItems(group: string, listId = props.listId) {
+  return group === TOP ? tasks.openOf(listId) : tasks.subtasksOf(group).filter((x) => !x.completed)
+}
+const sortedByDue = (listId: string) => tasks.listById.get(listId)?.sort_by === 'due'
 /** Saves the new place: behind the nearest real sibling above it (completed or foreign ones don't count) */
 async function place(t: Task, order: Task[]) {
   const i = order.findIndex((x) => x.id === t.id)
@@ -131,15 +127,18 @@ async function place(t: Task, order: Task[]) {
  *  scrolls the list, so the task must be held still for a moment first. */
 const DRAG_SLOP = 6
 const HOLD_MS = 350
-let press: { task: Task; group: string; x: number; y: number; touch: boolean; timer?: number } | null = null
+let press: { task: Task; group: string; x: number; y: number; touch: boolean; rect: DOMRect; timer?: number } | null = null
+/** Card that follows the pointer while dragging: pointer position, where the task was grabbed, its width */
+const ghost = ref<{ x: number; y: number; dx: number; dy: number; width: number } | null>(null)
 /** The click that ends a drag must not open the task */
 let dragEnded = false
 
 function startPress(t: Task, group: string, e: PointerEvent) {
-  if (!movable(t, group) || e.button !== 0 || (e.target as Element).closest('button, input')) return
+  if (!draggable(t, group) || e.button !== 0 || (e.target as Element).closest('button, input')) return
   endPress()
   const touch = e.pointerType === 'touch'
-  press = { task: t, group, x: e.clientX, y: e.clientY, touch }
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  press = { task: t, group, x: e.clientX, y: e.clientY, touch, rect }
   if (touch) press.timer = window.setTimeout(beginDrag, HOLD_MS)
   // On the window: reordering moves the element in the DOM, which would end a pointer capture
   window.addEventListener('pointermove', onPointerMove)
@@ -155,8 +154,9 @@ function endPress() {
 }
 function beginDrag() {
   if (!press) return
-  const { task, group, touch } = press
-  drag.value = { task, group, order: groupItems(group).map((x) => x.id), moved: false }
+  const { task, group, touch, x, y, rect } = press
+  ghost.value = { x, y, dx: x - rect.left, dy: y - rect.top, width: rect.width }
+  drag.value = { task, group, list: props.listId, order: groupItems(group).map((x) => x.id), moved: false }
   if (touch) navigator.vibrate?.(20)
 }
 function onPointerMove(e: PointerEvent) {
@@ -165,7 +165,10 @@ function onPointerMove(e: PointerEvent) {
     if (press.touch) return endPress()
     beginDrag()
   }
-  if (drag.value) onDrag(e)
+  if (drag.value) {
+    if (ghost.value) Object.assign(ghost.value, { x: e.clientX, y: e.clientY })
+    onDrag(e)
+  }
 }
 function onPointerUp() {
   void endDrag()
@@ -175,8 +178,26 @@ function onPointerCancel() {
 }
 function onDrag(e: PointerEvent) {
   const d = drag.value
-  const box = itemsEl.value
-  if (!d || !box) return
+  if (!d) return
+  // A top-level task goes into the list under the pointer
+  if (d.group === TOP) {
+    const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop-list]')?.dataset.dropList
+    if (target && target !== d.list) {
+      d.list = target
+      d.moved = true
+    }
+    scrollBoard(e)
+  }
+  const box = d.list === props.listId ? itemsEl.value
+    : document.querySelector<HTMLElement>(`.list-body[data-drop-list="${d.list}"] .items`)
+  if (!box) return
+  // A list sorted by date shows it at its date
+  if (d.group === TOP && sortedByDue(d.list)) {
+    const moved = { ...d.task, list_id: d.list }
+    const order = [...groupItems(TOP, d.list).filter((x) => x.id !== d.task.id), moved].sort(byDue).map((x) => x.id)
+    if (order.join() !== d.order.join()) d.order = order
+    return
+  }
   // Scroll along near the edges of the list
   const r = box.getBoundingClientRect()
   if (e.clientY < r.top + 32) box.scrollTop -= 12
@@ -193,15 +214,40 @@ function onDrag(e: PointerEvent) {
     d.moved = true
   }
 }
+/** Scroll the board sideways near its left and right edges */
+function scrollBoard(e: PointerEvent) {
+  const board = itemsEl.value?.closest<HTMLElement>('[data-board]')
+  if (!board) return
+  const r = board.getBoundingClientRect()
+  if (e.clientX < r.left + 48) board.scrollLeft -= 16
+  else if (e.clientX > r.right - 48) board.scrollLeft += 16
+}
 async function endDrag(cancel = false) {
   endPress()
   const d = drag.value
   if (!d) return
-  const order = inPreview(d.group, groupItems(d.group))
   drag.value = null
+  ghost.value = null
+  markDropped(d.task.id)
   dragEnded = true
   setTimeout(() => (dragEnded = false))
-  if (d.moved && !cancel) await place(d.task, order)
+  if (!d.moved || cancel) return
+  if (d.list !== d.task.list_id) return moveToList(d)
+  if (!movable(d.task, d.group)) return
+  const byId = new Map(groupItems(d.group).map((t) => [t.id, t]))
+  await place(d.task, d.order.map((id) => byId.get(id)).filter((t): t is Task => !!t))
+}
+/** Dropped in another list: behind the nearest top-level task above it there (first in a list sorted by date) */
+async function moveToList(d: { task: Task; list: string; order: string[] }) {
+  const byId = new Map(tasks.tasks.map((t) => [t.id, t]))
+  const above = d.order.slice(0, d.order.indexOf(d.task.id)).reverse()
+  const after = sortedByDue(d.list) ? null : (above.find((id) => byId.get(id) && !byId.get(id)!.parent_id) ?? null)
+  try {
+    await tasks.moveToList(d.task, d.list, after)
+    notify.info(tr('tasks.movedTo', { name: tasks.listById.get(d.list)?.name ?? '' }))
+  } catch (e) {
+    notify.fail(e)
+  }
 }
 onBeforeUnmount(endPress)
 
@@ -219,58 +265,11 @@ async function moveBy(t: Task, group: string, step: number) {
   order.splice(j, 0, t)
   await place(t, order)
 }
-
-async function clearCompleted() {
-  try {
-    const n = await tasks.clearCompleted(listId.value)
-    notify.info(tr('tasks.completedDeleted', n))
-  } catch (e) {
-    notify.fail(e)
-  }
-}
 </script>
 
 <template>
-  <div class="panel">
-    <div class="d-flex align-center pl-4 pr-1 pt-2">
-      <span class="text-title-medium flex-1-1">{{ $t('tasks.title') }}</span>
-      <v-menu location="bottom end">
-        <template #activator="{ props: p }">
-          <v-btn v-bind="p" icon="mdi-dots-vertical" size="small" variant="text" :title="$t('common.moreActions')" />
-        </template>
-        <v-list density="compact" rounded="lg">
-          <v-list-subheader>{{ $t('tasks.sortBy') }}</v-list-subheader>
-          <v-list-item
-            :title="$t('tasks.sortManual')" :active="manual" :prepend-icon="manual ? 'mdi-check' : 'mdi-blank'"
-            @click="setSortBy('manual')"
-          />
-          <v-list-item
-            :title="$t('tasks.sortDue')" :active="!manual" :prepend-icon="manual ? 'mdi-blank' : 'mdi-check'"
-            @click="setSortBy('due')"
-          />
-          <v-divider class="my-1" />
-          <v-list-item
-            prepend-icon="mdi-delete-sweep-outline" :title="$t('tasks.deleteCompleted')" :disabled="!completed.length"
-            @click="clearCompleted"
-          />
-        </v-list>
-      </v-menu>
-      <v-btn icon="mdi-close" size="small" variant="text" :title="$t('common.close')" @click="emit('close')" />
-    </div>
+  <div class="list-body" :data-drop-list="listId">
     <div class="px-4 pt-2">
-      <v-select
-        v-model="listId" :items="listItems" :aria-label="$t('task.list')" density="compact" variant="outlined" hide-details
-        class="mb-3"
-      >
-        <template #item="{ props: p, item }">
-          <v-list-item v-bind="p">
-            <template #prepend><span class="dot mr-3" :style="{ background: item.raw.color }" /></template>
-          </v-list-item>
-        </template>
-        <template #selection="{ item }">
-          <span class="dot mr-2" :style="{ background: item.raw.color }" />{{ item.title }}
-        </template>
-      </v-select>
       <v-text-field
         v-model="quickTitle" :placeholder="$t('tasks.add')" :aria-label="$t('task.new')" density="compact"
         variant="solo-filled" flat rounded="lg" hide-details prepend-inner-icon="mdi-plus" maxlength="500"
@@ -278,14 +277,14 @@ async function clearCompleted() {
       />
     </div>
 
-    <div ref="itemsEl" class="items" :class="{ sorting: drag }">
+    <div ref="itemsEl" class="items" :class="{ sorting: drag, 'drop-target': drag && drag.group === TOP && drag.list === listId && drag.list !== drag.task.list_id }">
       <div v-if="!open.length" class="empty text-body-medium">
         <v-icon icon="mdi-check-all" size="40" color="outline" />
-        <div class="mt-2">{{ $t('tasks.noneOpen') }}</div>
+        <div class="mt-2">{{ emptyText ?? $t('tasks.noneOpen') }}</div>
       </div>
       <TransitionGroup name="reorder" tag="div">
         <div
-          v-for="t in open" :key="t.id" class="block" :class="{ dragging: drag?.task.id === t.id }" :data-group="TOP"
+          v-for="t in open" :key="t.id" class="block" :class="{ placeholder: drag?.task.id === t.id }" :data-group="TOP"
           :data-id="t.id"
         >
           <div
@@ -319,32 +318,35 @@ async function clearCompleted() {
             />
           </div>
           <template v-if="!t.parent_id">
-            <TransitionGroup name="reorder" tag="div">
-              <div
-                v-for="s in openSubtasks(t)" :key="s.id" class="task sub" :class="{ dragging: drag?.task.id === s.id }"
-                role="button" tabindex="0" :data-group="t.id" :data-id="s.id" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                @click="openTask(s)" @keydown.enter.self="emit('open', s)" @keydown.alt.up.prevent.self="moveBy(s, t.id, -1)"
-                @keydown.alt.down.prevent.self="moveBy(s, t.id, 1)" @pointerdown="startPress(s, t.id, $event)"
-                @touchmove="drag && $event.preventDefault()" @contextmenu="drag && $event.preventDefault()"
-              >
-                <v-btn
-                  icon size="small" variant="text" class="check" :title="$t('task.markDone')" :color="list?.color"
-                  @click.stop="toggle(s)"
+            <!-- While its task is dragged the subtasks are hidden: no sliding in from there, they unfold downwards -->
+            <div class="subs" :class="{ unfold: droppedTask === t.id }">
+              <TransitionGroup :name="drag?.task.id === t.id || droppedTask === t.id ? 'none' : 'reorder'" tag="div" class="subs-inner">
+                <div
+                  v-for="s in openSubtasks(t)" :key="s.id" class="task sub" :class="{ placeholder: drag?.task.id === s.id }"
+                  role="button" tabindex="0" :data-group="t.id" :data-id="s.id" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  @click="openTask(s)" @keydown.enter.self="emit('open', s)" @keydown.alt.up.prevent.self="moveBy(s, t.id, -1)"
+                  @keydown.alt.down.prevent.self="moveBy(s, t.id, 1)" @pointerdown="startPress(s, t.id, $event)"
+                  @touchmove="drag && $event.preventDefault()" @contextmenu="drag && $event.preventDefault()"
                 >
-                  <v-icon icon="mdi-checkbox-blank-circle-outline" class="off" />
-                  <v-icon icon="mdi-check-circle-outline" class="on" />
-                </v-btn>
-                <div class="body">
-                  <div class="text-body-medium name">{{ s.title }}</div>
-                  <v-chip
-                    v-if="s.due" size="x-small" variant="outlined" class="mt-1" :color="overdue(s) ? 'error' : undefined"
-                    prepend-icon="mdi-calendar-outline"
+                  <v-btn
+                    icon size="small" variant="text" class="check" :title="$t('task.markDone')" :color="list?.color"
+                    @click.stop="toggle(s)"
                   >
-                    {{ dueText(s) }}
-                  </v-chip>
+                    <v-icon icon="mdi-checkbox-blank-circle-outline" class="off" />
+                    <v-icon icon="mdi-check-circle-outline" class="on" />
+                  </v-btn>
+                  <div class="body">
+                    <div class="text-body-medium name">{{ s.title }}</div>
+                    <v-chip
+                      v-if="s.due" size="x-small" variant="outlined" class="mt-1" :color="overdue(s) ? 'error' : undefined"
+                      prepend-icon="mdi-calendar-outline"
+                    >
+                      {{ dueText(s) }}
+                    </v-chip>
+                  </div>
                 </div>
-              </div>
-            </TransitionGroup>
+              </TransitionGroup>
+            </div>
             <div v-if="subFor === t.id" class="sub-input">
               <v-text-field
                 v-model="subTitle" :placeholder="$t('task.addSubtask')" :aria-label="$t('task.newSubtask')" density="compact"
@@ -359,7 +361,7 @@ async function clearCompleted() {
       <template v-if="completed.length">
         <button class="completed-head text-title-small" @click="showCompleted = !showCompleted">
           <v-icon :icon="showCompleted ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="20" />
-          Erledigt ({{ completed.length }})
+          {{ $t('tasks.completed', { n: completed.length }) }}
         </button>
         <template v-if="showCompleted">
           <div
@@ -381,14 +383,24 @@ async function clearCompleted() {
         </template>
       </template>
     </div>
+    <!-- The task being dragged, held under the pointer; a line in the list shows where it goes -->
+    <!-- In the app root: inside a drawer (which is transformed) a fixed position would not follow the window -->
+    <Teleport to=".v-application">
+      <div
+        v-if="ghost && drag" class="ghost" aria-hidden="true"
+        :style="{ left: `${ghost.x - ghost.dx}px`, top: `${ghost.y - ghost.dy}px`, width: `${ghost.width}px` }"
+      >
+        <v-icon icon="mdi-checkbox-blank-circle-outline" size="20" :color="tasks.listById.get(drag.list)?.color" class="mx-2" />
+        <span class="text-body-large name">{{ drag.task.title }}</span>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
-.panel { display: flex; flex-direction: column; height: 100%; }
-.items { position: relative; flex: 1; overflow-y: auto; padding: 8px 8px 24px; }
-.empty { display: flex; flex-direction: column; align-items: center; padding: 32px 0; color: rgb(var(--v-theme-on-m3-surface-variant)); }
-.dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; flex: 0 0 12px; }
+.list-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.items { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 8px 24px; }
+.empty { display: flex; flex-direction: column; align-items: center; padding: 32px 16px; text-align: center; color: rgb(var(--v-theme-on-m3-surface-variant)); }
 .task { display: flex; align-items: flex-start; gap: 4px; padding: 4px 8px 6px 0; border-radius: 12px; cursor: pointer; }
 .task:hover { background: rgba(var(--v-theme-on-surface), .06); }
 .task:focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); }
@@ -401,16 +413,33 @@ async function clearCompleted() {
 .task { user-select: none; -webkit-touch-callout: none; }
 .sorting, .sorting .task { cursor: grabbing; }
 .sorting .task:hover { background: none; }
-.dragging > .task:first-child, .task.dragging {
-  transition: background .15s, box-shadow .15s; background: rgb(var(--v-theme-surface-container-highest)); box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
+/* List a task is being dragged into from another list */
+.items.drop-target { background: rgba(var(--v-theme-primary), .06); border-radius: 12px; }
+/* Where the dragged task goes: a line in its place */
+.block.placeholder > *, .task.sub.placeholder > * { display: none; }
+.block.placeholder::before, .task.sub.placeholder::before {
+  content: ''; display: block; height: 2px; margin: 3px 8px; border-radius: 1px; background: rgb(var(--v-theme-primary));
 }
+.task.sub.placeholder { padding: 0; }
+.task.sub.placeholder::before { flex: 1; }
+.ghost {
+  position: fixed; z-index: 2000; display: flex; align-items: center; min-height: 44px; max-width: 360px; padding: 8px 16px 8px 4px;
+  border-radius: 12px; background: rgb(var(--v-theme-surface-container-highest)); color: rgb(var(--v-theme-on-surface));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .3); pointer-events: none; cursor: grabbing;
+}
+.ghost .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reorder-move { transition: transform .2s ease; }
 .reorder-enter-active { transition: opacity .2s ease, transform .2s ease; }
 .reorder-enter-from { opacity: 0; transform: translateY(-8px); }
-.dragging > .task:first-child, .task.dragging { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .reorder-move, .reorder-enter-active { transition: none; } }
 .task.sub .body { padding-top: 8px; }
 .sub-input { margin: 0 8px 4px 72px; }
+.subs { display: grid; grid-template-rows: 1fr; }
+.subs-inner { min-height: 0; }
+.subs.unfold { animation: unfold .25s ease-out; }
+.subs.unfold > .subs-inner { overflow: hidden; }
+@keyframes unfold { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .subs.unfold { animation: none; } }
 .add-sub { opacity: 0; transition: opacity .15s; }
 .task:hover .add-sub, .task:focus-within .add-sub { opacity: 1; }
 @media (hover: none) { .add-sub { opacity: .7; } }

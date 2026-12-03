@@ -24,7 +24,7 @@ test.describe('changes from other devices', () => {
       await expect(page.getByText('Dentist from the phone').first()).toBeVisible({ timeout: 1000 })
     }).toPass()
     await page.getByTitle('Tasks', { exact: true }).click()
-    await expect(page.locator('.v-navigation-drawer--right').getByText('Task from the phone')).toBeVisible()
+    await expect(page.locator('.board .column').first().getByText('Task from the phone')).toBeVisible()
 
     expect(await page.evaluate(() => (window as unknown as { marker?: boolean }).marker)).toBe(true)
   })

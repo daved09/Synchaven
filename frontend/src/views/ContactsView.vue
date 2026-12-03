@@ -135,6 +135,7 @@ useShortcuts({
     <v-progress-circular v-if="contacts.loading" indeterminate size="20" width="2" color="primary" class="mx-2" />
     <v-btn v-if="!smAndDown" icon="mdi-upload-outline" :title="$t('contactsView.importContacts')" @click="pickAndImport(importTarget)" />
     <v-btn icon="mdi-calendar-month-outline" :title="$t('nav.calendar')" :to="{ name: 'calendar' }" />
+    <v-btn icon="mdi-checkbox-marked-circle-outline" :title="$t('tasks.title')" :to="{ name: 'tasks' }" />
     <AccountMenu />
   </v-app-bar>
 

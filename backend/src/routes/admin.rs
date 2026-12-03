@@ -150,7 +150,7 @@ pub async fn overview(State(state): State<AppState>, auth: AuthUser) -> AppResul
            (SELECT COUNT(*) FROM users), \
            (SELECT COUNT(*) FROM users WHERE disabled = 1), \
            (SELECT COUNT(*) FROM calendars WHERE kind = 'default'), \
-           (SELECT COUNT(*) FROM events WHERE contact_id IS NULL), \
+           (SELECT COUNT(*) FROM events WHERE contact_id IS NULL AND subscribed = 0), \
            (SELECT COUNT(*) FROM addressbooks), \
            (SELECT COUNT(*) FROM contacts), \
            (SELECT COUNT(*) FROM tasks), \

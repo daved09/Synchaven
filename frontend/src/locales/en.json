@@ -443,7 +443,7 @@
     "disabled": "{n} disabled",
     "calendars": "Calendars",
     "events": "Events",
-    "withoutBirthdays": "without birthdays",
+    "withoutBirthdays": "without birthdays and subscriptions",
     "addressBooks": "Address books",
     "contacts": "Contacts",
     "tasks": "Tasks",

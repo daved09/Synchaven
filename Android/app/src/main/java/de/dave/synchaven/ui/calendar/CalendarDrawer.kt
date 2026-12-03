@@ -48,6 +48,7 @@ import de.dave.synchaven.R
 import de.dave.synchaven.data.model.Calendar
 import de.dave.synchaven.data.store.ViewMode
 import de.dave.synchaven.ui.theme.parseHexColor
+import de.dave.synchaven.util.TASK_COLOR
 
 val ViewMode.icon: ImageVector
     get() = when (this) {
@@ -152,7 +153,13 @@ private fun TasksItem(show: Boolean, openTasks: Int, onToggle: () -> Unit, onOpe
     var menu by remember { mutableStateOf(false) }
     NavigationDrawerItem(
         label = { Text(stringResource(R.string.tasks_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        icon = { Checkbox(checked = show, onCheckedChange = { onToggle() }) },
+        icon = {
+            val color = parseHexColor(TASK_COLOR)
+            Checkbox(
+                checked = show, onCheckedChange = { onToggle() },
+                colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color),
+            )
+        },
         badge = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (openTasks > 0) {

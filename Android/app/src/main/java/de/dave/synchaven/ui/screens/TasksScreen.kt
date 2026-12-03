@@ -92,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.dave.synchaven.R
 import de.dave.synchaven.data.model.Task
-import de.dave.synchaven.ui.calendar.ListDot
 import de.dave.synchaven.ui.calendar.TaskCheckIcon
 import de.dave.synchaven.ui.calendar.TaskDetailsSheet
 import de.dave.synchaven.ui.calendar.TaskEditDialog
@@ -108,6 +107,7 @@ import de.dave.synchaven.ui.common.appViewModel
 import de.dave.synchaven.ui.theme.parseHexColor
 import de.dave.synchaven.ui.viewmodels.TasksUiState
 import de.dave.synchaven.ui.viewmodels.TasksViewModel
+import de.dave.synchaven.util.TASK_COLOR
 import de.dave.synchaven.util.dueText
 import de.dave.synchaven.util.isOverdue
 import de.dave.synchaven.util.isRecurring
@@ -290,7 +290,7 @@ private fun TaskListContent(
     onMove: (Task, String?) -> Unit,
 ) {
     val list = s.list ?: return
-    val color = parseHexColor(list.color)
+    val color = parseHexColor(TASK_COLOR)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -325,7 +325,6 @@ private fun TaskListContent(
                             selected = l.id == list.id,
                             onClick = { onSelectList(l.id) },
                             label = { Text(if (l.openCount > 0) "${l.name} (${l.openCount})" else l.name) },
-                            leadingIcon = { ListDot(l.color) },
                         )
                     }
                 }

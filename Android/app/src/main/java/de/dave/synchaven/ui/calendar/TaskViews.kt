@@ -1,6 +1,5 @@
 package de.dave.synchaven.ui.calendar
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -15,6 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.outlined.Repeat
 import de.dave.synchaven.data.subtasksOf
 import de.dave.synchaven.ui.event.RecurrenceEditor
+import de.dave.synchaven.util.TASK_COLOR
 import de.dave.synchaven.util.buildRRule
 import de.dave.synchaven.util.describeRRule
 import de.dave.synchaven.util.deviceZone
@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
@@ -78,11 +77,9 @@ import de.dave.synchaven.data.model.Task
 import de.dave.synchaven.data.model.TaskInput
 import de.dave.synchaven.data.model.TaskList
 import de.dave.synchaven.data.model.TaskListInput
-import de.dave.synchaven.ui.common.ColorSwatches
 import de.dave.synchaven.ui.common.ConfirmDialog
 import de.dave.synchaven.ui.common.DatePickerModal
 import de.dave.synchaven.ui.common.TimePickerModal
-import de.dave.synchaven.ui.theme.CALENDAR_COLORS
 import de.dave.synchaven.ui.theme.parseHexColor
 import de.dave.synchaven.util.FMT_DATE_TIME_LONG
 import de.dave.synchaven.util.FMT_TASK_DAY_YEAR
@@ -137,7 +134,7 @@ fun TaskDetailsSheet(
     var askDelete by remember { mutableStateOf(false) }
     val parent = task.parentId?.let { p -> tasks.firstOrNull { it.id == p } }
     val subtasks = if (task.parentId == null) tasks.subtasksOf(task.id) else emptyList()
-    val color = parseHexColor(list?.color ?: "#1A73E8")
+    val color = parseHexColor(TASK_COLOR)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier
@@ -372,13 +369,11 @@ fun TaskEditDialog(
                         AssistChip(
                             onClick = { listMenu = true },
                             label = { Text(selected?.name ?: stringResource(R.string.tasks_select_list)) },
-                            leadingIcon = { ListDot(selected?.color) },
                         )
                         DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
                             for (l in lists) {
                                 DropdownMenuItem(
                                     text = { Text(l.name) },
-                                    leadingIcon = { ListDot(l.color) },
                                     onClick = { listId = l.id; listMenu = false },
                                 )
                             }
@@ -438,34 +433,23 @@ fun TaskEditDialog(
     }
 }
 
-/** Color dot of a task list */
-@Composable
-fun ListDot(color: String?, size: Dp = 12.dp) {
-    Box(Modifier.size(size).background(parseHexColor(color ?: "#1A73E8"), CircleShape))
-}
-
-/** Create ([list] = null) or rename/recolor a task list */
+/** Create ([list] = null) or rename a task list */
 @Composable
 fun TaskListDialog(list: TaskList?, onSave: (TaskListInput) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(list?.name.orEmpty()) }
-    var color by rememberSaveable { mutableStateOf(list?.color ?: CALENDAR_COLORS[0]) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (list == null) R.string.task_list_new else R.string.task_list_edit)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.label_name)) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                Text(stringResource(R.string.label_color), style = MaterialTheme.typography.labelLarge)
-                ColorSwatches(CALENDAR_COLORS, color, { color = it })
-            }
+            OutlinedTextField(
+                value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.label_name)) },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
         },
         confirmButton = {
             TextButton(
                 enabled = name.isNotBlank(),
-                onClick = { onSave(TaskListInput(name.trim(), color, list?.visible ?: true)); onDismiss() },
+                onClick = { onSave(TaskListInput(name.trim(), visible = list?.visible ?: true)); onDismiss() },
             ) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },

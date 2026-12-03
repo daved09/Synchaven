@@ -22,6 +22,7 @@ import de.dave.synchaven.di.AppContainer
 import de.dave.synchaven.ui.theme.parseHexColor
 import de.dave.synchaven.util.FMT_TASK_DAY
 import de.dave.synchaven.util.FMT_TIME
+import de.dave.synchaven.util.TASK_COLOR
 import de.dave.synchaven.util.Reminders
 import de.dave.synchaven.util.dueLocal
 import de.dave.synchaven.util.effectiveReminders
@@ -106,8 +107,7 @@ object ReminderNotifier {
         if (now > from) {
             val due = events.flatMap { ev -> Reminders.due(ev, ev.effectiveReminders(calendars[ev.calendarId]), zone, from, now) }
             for (d in due) notify(context, data, d, calendars[d.event.calendarId]?.color)
-            val lists = data.taskLists.orEmpty().associateBy { it.id }
-            for (d in Reminders.dueTasks(data.tasks.orEmpty(), zone, from, now)) notifyTask(context, d, lists[d.task.listId]?.color)
+            for (d in Reminders.dueTasks(data.tasks.orEmpty(), zone, from, now)) notifyTask(context, d, TASK_COLOR)
         }
         prefs.edit().putString(KEY_ACCOUNT, account).putLong(KEY_CHECKED, now.toEpochMilli()).apply()
 

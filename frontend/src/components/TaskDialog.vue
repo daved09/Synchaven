@@ -61,7 +61,7 @@ watch(open, async (v) => {
 watch(() => tasks.lists, (lists) => {
   if (open.value && !props.task && !listId.value) listId.value = lists[0]?.id ?? ''
 })
-const listItems = computed(() => tasks.lists.map((l) => ({ title: l.name, value: l.id, color: l.color })))
+const listItems = computed(() => tasks.lists.map((l) => ({ title: l.name, value: l.id })))
 /** Hint when the list change affects subtasks */
 const listHint = computed(() => {
   const t = props.task
@@ -165,16 +165,7 @@ function setToday() {
             <v-select
               v-model="listId" :items="listItems" :aria-label="$t('task.list')" density="compact" :hint="listHint"
               :persistent-hint="!!listHint" :hide-details="!listHint"
-            >
-              <template #item="{ props: p, item }">
-                <v-list-item v-bind="p">
-                  <template #prepend><span class="dot mr-3" :style="{ background: item.raw.color }" /></template>
-                </v-list-item>
-              </template>
-              <template #selection="{ item }">
-                <span class="dot mr-2" :style="{ background: item.raw.color }" />{{ item.title }}
-              </template>
-            </v-select>
+            />
           </div>
 
           <div class="row">
@@ -196,7 +187,6 @@ function setToday() {
 </template>
 
 <style scoped>
-.dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; flex: 0 0 12px; }
 .row { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 16px; align-items: start; margin-bottom: 12px; }
 .row-icon { margin-top: 8px; opacity: .7; }
 .time { flex: 0 0 140px; }

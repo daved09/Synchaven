@@ -24,7 +24,8 @@ const val TASK_PREFIX = "task:"
 /** Height of a timed task in the time grid */
 const val TASK_MINUTES = 30L
 
-private const val DEFAULT_TASK_COLOR = "#1A73E8"
+/** Colour of all tasks (in the calendar, the task screen and reminders); task lists have no colour of their own */
+const val TASK_COLOR = "#1A73E8"
 
 /** Due date in local time (all-day: midnight of the day); `null` = without date */
 fun Task.dueLocal(zone: ZoneId = deviceZone()): LocalDateTime? {
@@ -87,7 +88,7 @@ fun Task.nextOccurrence(now: Instant = Instant.now()): Pair<String, String>? {
 /** Tasks with a due date from visible lists – for the calendar views */
 fun calendarTasks(lists: List<TaskList>, tasks: List<Task>, zone: ZoneId = deviceZone()): List<ViewEvent> {
     val visible = lists.filter { it.visible }.associateBy { it.id }
-    return tasks.mapNotNull { t -> visible[t.listId]?.let { t.toViewEvent(it.color.ifEmpty { DEFAULT_TASK_COLOR }, zone) } }
+    return tasks.mapNotNull { t -> if (t.listId in visible) t.toViewEvent(TASK_COLOR, zone) else null }
 }
 
 /**

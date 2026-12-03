@@ -279,6 +279,7 @@ pub struct TaskListRow {
     pub color: String,
     pub visible: bool,
     pub sort_by: String,
+    pub position: i64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -292,6 +293,8 @@ pub struct TaskList {
     pub visible: bool,
     /// Order of the open tasks: `manual` (own order, see `Task::position`) or `due` (by due date)
     pub sort_by: String,
+    /// Own order among the user's lists (smaller first)
+    pub position: i64,
     /// Number of open tasks
     pub open_count: i64,
     pub created_at: DateTime<Utc>,
@@ -306,6 +309,7 @@ impl TaskList {
             color: r.color,
             visible: r.visible,
             sort_by: r.sort_by,
+            position: r.position,
             open_count,
             created_at: from_db(&r.created_at),
             updated_at: from_db(&r.updated_at),

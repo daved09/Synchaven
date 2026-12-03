@@ -9,7 +9,7 @@ import { useConfirmStore } from '@/stores/confirm'
 import { useEventsStore } from '@/stores/events'
 import { useNotifyStore } from '@/stores/notify'
 import { useSettingsStore } from '@/stores/settings'
-import { useTasksStore } from '@/stores/tasks'
+import { TASK_COLOR, useTasksStore } from '@/stores/tasks'
 import { pickFiles } from '@/utils/files'
 
 /** "My calendars" in the sidebar: visibility, editing, subscriptions, ICS import/export, deleting.
@@ -133,7 +133,7 @@ async function importIcs(cal: Calendar) {
     <v-list-item v-if="tasks.lists.length" rounded="xl" class="menu-item tasks-item" @click="toggleTasks">
       <template #prepend>
         <v-checkbox-btn
-          :model-value="settings.showTasks" color="primary" base-color="primary" density="compact" class="mr-1"
+          :model-value="settings.showTasks" :color="TASK_COLOR" :base-color="TASK_COLOR" density="compact" class="mr-1"
           @click.stop="toggleTasks"
         />
       </template>

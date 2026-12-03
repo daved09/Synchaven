@@ -67,7 +67,8 @@ class TasksTest {
         )
         val events = calendarTasks(lists, tasks, berlin)
         assertEquals(listOf("t1"), events.map { it.task!!.id })
-        assertEquals("#111111", events.single().color)
+        // One colour for all tasks, whatever colour the list once had
+        assertEquals(TASK_COLOR, events.single().color)
     }
 
     @Test

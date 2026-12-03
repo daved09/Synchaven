@@ -3,7 +3,7 @@ import { t as tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import type { Task } from '@/api/types'
 import { useNotifyStore } from '@/stores/notify'
-import { isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
+import { isRecurring, TASK_COLOR, taskDueDate, useTasksStore } from '@/stores/tasks'
 import { fmt, fmtTime } from '@/utils/date'
 import { describeRRule } from '@/utils/rrule'
 
@@ -82,7 +82,7 @@ const completedAt = computed(() => {
         <div class="d-flex ga-4 align-start">
           <v-icon
             :icon="task.completed ? 'mdi-check-circle' : 'mdi-checkbox-blank-circle-outline'"
-            :color="list?.color" class="mt-1"
+            :color="TASK_COLOR" class="mt-1"
           />
           <div class="flex-grow-1" style="min-width: 0">
             <button v-if="parent" class="parent text-body-medium text-medium-emphasis" @click="emit('open', parent)">
@@ -108,7 +108,7 @@ const completedAt = computed(() => {
               @click="emit('open', s)" @keydown.enter="emit('open', s)"
             >
               <v-btn
-                icon size="small" variant="text" density="comfortable" :color="list?.color"
+                icon size="small" variant="text" density="comfortable" :color="TASK_COLOR"
                 :title="s.completed ? $t('task.markOpen') : $t('task.markDone')" @click.stop="toggleSub(s)"
               >
                 <v-icon :icon="s.completed ? 'mdi-check-circle' : 'mdi-checkbox-blank-circle-outline'" />

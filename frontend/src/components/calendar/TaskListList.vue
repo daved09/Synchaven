@@ -4,7 +4,7 @@ import type { TaskList } from '@/api/types'
 import TaskListDialog from '@/components/TaskListDialog.vue'
 import { useTaskActions } from '@/composables/taskActions'
 import { useNotifyStore } from '@/stores/notify'
-import { useTasksStore } from '@/stores/tasks'
+import { TASK_COLOR, useTasksStore } from '@/stores/tasks'
 
 /** Task lists in the sidebar: visibility, editing, deleting */
 const emit = defineEmits<{ show: [list: TaskList] }>()
@@ -37,7 +37,7 @@ async function toggle(l: TaskList) {
     </div>
     <v-list-item v-for="l in tasks.lists" :key="l.id" rounded="xl" class="menu-item" @click="toggle(l)">
       <template #prepend>
-        <v-checkbox-btn :model-value="l.visible" :color="l.color" :base-color="l.color" density="compact" class="mr-1" @click.stop="toggle(l)" />
+        <v-checkbox-btn :model-value="l.visible" :color="TASK_COLOR" :base-color="TASK_COLOR" density="compact" class="mr-1" @click.stop="toggle(l)" />
       </template>
       <v-list-item-title>{{ l.name }}</v-list-item-title>
       <template #append>

@@ -6,6 +6,8 @@ import { addDays, addMinutes, allDayToLocal, localToAllDay } from '@/utils/date'
 
 /** Prefix of the IDs under which tasks appear in the calendar (separate from event IDs) */
 export const TASK_PREFIX = 'task:'
+/** Colour of all tasks (in the calendar, the board and the dialogs); task lists have no colour of their own */
+export const TASK_COLOR = '#1A73E8'
 /** Height of a timed task in the time grid */
 const TASK_MINUTES = 30
 
@@ -25,7 +27,7 @@ export function taskInput(t: Task, patch: Partial<TaskInput> = {}): TaskInput {
   return { list_id: t.list_id, title: t.title, notes: t.notes, due: t.due, all_day: t.all_day, ...patch }
 }
 
-function toViewEvent(t: Task, color: string): ViewEvent | null {
+function toViewEvent(t: Task): ViewEvent | null {
   const startDate = taskDueDate(t)
   if (!startDate) return null
   const endDate = t.all_day ? addDays(startDate, 1) : addMinutes(startDate, TASK_MINUTES)
@@ -47,7 +49,7 @@ function toViewEvent(t: Task, color: string): ViewEvent | null {
     reminders: null,
     startDate,
     endDate,
-    color,
+    color: TASK_COLOR,
     task: t,
   }
 }
@@ -75,7 +77,7 @@ export const useTasksStore = defineStore('tasks', () => {
   const calendarEvents = computed<ViewEvent[]>(() =>
     tasks.value
       .filter((t) => visibleListIds.value.has(t.list_id))
-      .map((t) => toViewEvent(t, listById.value.get(t.list_id)?.color ?? '#1A73E8'))
+      .map(toViewEvent)
       .filter((e): e is ViewEvent => e !== null),
   )
 
@@ -136,7 +138,7 @@ export const useTasksStore = defineStore('tasks', () => {
   async function toggleListVisible(list: TaskList) {
     list.visible = !list.visible // optimistic
     try {
-      await updateList(list.id, { name: list.name, color: list.color, visible: list.visible })
+      await updateList(list.id, { name: list.name, visible: list.visible })
     } catch (e) {
       list.visible = !list.visible
       throw e
@@ -150,6 +152,23 @@ export const useTasksStore = defineStore('tasks', () => {
       await updateList(list.id, { name: list.name, sort_by: sortBy })
     } catch (e) {
       list.sort_by = before
+      throw e
+    }
+  }
+  /** Moves a list behind `after` among all lists (`null` = first) – visible immediately, reverted on error */
+  let listSeq = 0
+  async function moveList(list: TaskList, after: string | null) {
+    const seq = ++listSeq
+    const snapshot = lists.value
+    const others = lists.value.filter((l) => l.id !== list.id)
+    others.splice(after ? others.findIndex((l) => l.id === after) + 1 : 0, 0, list)
+    lists.value = others.map((l, i) => (l.position === i ? l : { ...l, position: i }))
+    try {
+      const fresh = await api.moveTaskList(list.id, after)
+      // A later move (already shown) must not be undone by this older answer
+      if (seq === listSeq) lists.value = fresh
+    } catch (e) {
+      if (seq === listSeq) lists.value = snapshot
       throw e
     }
   }
@@ -289,7 +308,7 @@ export const useTasksStore = defineStore('tasks', () => {
   }
   return {
     lists, tasks, listById, visibleListIds, calendarEvents, openCount, openOf, subtasksOf, completedOf,
-    load, createList, updateList, removeList, toggleListVisible, setSortBy, clearCompleted,
+    load, createList, updateList, removeList, toggleListVisible, setSortBy, moveList, clearCompleted,
     create, createSubtask, update, remove, setCompleted, restore, reorder, moveToList, move, reset,
   }
 })

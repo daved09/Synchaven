@@ -82,6 +82,41 @@ test.describe('task board', () => {
     await expect(household.getByText('Sort colours')).toBeVisible()
   })
 
+  test('drag a list column to another place, Alt+arrow moves it too', async ({ page, user }) => {
+    void user
+    await page.goto('/tasks')
+    const board = page.locator('.board')
+    await expect(board.locator('.column', { hasText: 'My tasks' })).toBeVisible()
+    for (const name of ['Household', 'Garden']) {
+      await board.getByRole('button', { name: 'New task list' }).click()
+      await page.getByRole('dialog').getByLabel('Name').fill(name)
+      await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+      await expect(board.locator('.column', { hasText: name })).toBeVisible()
+      await expect(page.getByRole('dialog')).toBeHidden()
+    }
+    const names = board.locator('.column-head .name')
+    await expect(names).toHaveText(['My tasks', 'Household', 'Garden'])
+
+    // Drag "Garden" by its head before "My tasks"
+    const from = await board.locator('.column-head', { hasText: 'Garden' }).locator('.name').boundingBox()
+    const to = await board.locator('.column', { hasText: 'My tasks' }).boundingBox()
+    await page.mouse.move(from!.x + 10, from!.y + from!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to!.x + 20, to!.y + 40, { steps: 20 })
+    await page.mouse.up()
+    await expect(names).toHaveText(['Garden', 'My tasks', 'Household'])
+    // The sidebar follows the order
+    await expect(page.locator('.v-navigation-drawer .v-list-item-title')).toContainText(['Garden', 'My tasks', 'Household'])
+
+    // Keyboard: Alt+→ on the focused head
+    await board.locator('.column-head', { hasText: 'Garden' }).focus()
+    await page.keyboard.press('Alt+ArrowRight')
+    await expect(names).toHaveText(['My tasks', 'Garden', 'Household'])
+
+    await page.reload()
+    await expect(names).toHaveText(['My tasks', 'Garden', 'Household'])
+  })
+
   test('"Show tasks" of the tasks calendar opens the board', async ({ page, user }) => {
     void user
     await openCalendar(page)

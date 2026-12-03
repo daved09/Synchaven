@@ -94,7 +94,7 @@ fn validate_list(input: &TaskListInput) -> AppResult<ListData> {
 
 pub async fn list_lists(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<TaskList>>> {
     ensure_list(&mut *state.db.acquire().await?, &auth.id).await?;
-    let rows = sqlx::query_as::<_, TaskListRow>("SELECT * FROM task_lists WHERE user_id = ? ORDER BY created_at, name")
+    let rows = sqlx::query_as::<_, TaskListRow>("SELECT * FROM task_lists WHERE user_id = ? ORDER BY position, created_at, name")
         .bind(&auth.id)
         .fetch_all(&state.db)
         .await?;
@@ -118,8 +118,8 @@ pub async fn create_list(
     let id = uuid::Uuid::new_v4().to_string();
     let now = time::to_db(time::now());
     sqlx::query(
-        "INSERT INTO task_lists (id, user_id, name, color, visible, sort_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO task_lists (id, user_id, name, color, visible, sort_by, position, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position) + 1, 0) FROM task_lists WHERE user_id = ?), ?, ?)",
     )
     .bind(&id)
     .bind(&auth.id)
@@ -127,6 +127,7 @@ pub async fn create_list(
     .bind(data.color.unwrap_or_else(|| DEFAULT_LIST_COLOR.into()))
     .bind(input.visible.unwrap_or(true))
     .bind(data.sort_by.as_deref().unwrap_or("manual"))
+    .bind(&auth.id)
     .bind(&now)
     .bind(&now)
     .execute(&state.db)
@@ -152,6 +153,40 @@ pub async fn update_list(
         .execute(&state.db)
         .await?;
     Ok(Json(list_response(&state, &auth.id, &id).await?))
+}
+
+/// Moves a list behind `after` among the user's lists (`null` = first). Returns all lists in their new order.
+pub async fn move_list(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+    Json(input): Json<MoveInput>,
+) -> AppResult<Json<Vec<TaskList>>> {
+    owned_list(&state, &auth.id, &id).await?;
+    let mut tx = crate::begin_write(&state.db).await?;
+    let others: Vec<(String,)> =
+        sqlx::query_as("SELECT id FROM task_lists WHERE user_id = ? AND id != ? ORDER BY position, created_at, name")
+            .bind(&auth.id)
+            .bind(&id)
+            .fetch_all(&mut *tx)
+            .await?;
+    let order = reorder(others.into_iter().map(|(s,)| s).collect(), &id, input.after.as_deref())
+        .map_err(|_| AppError::BadRequest(tr!("tasks.list_missing")))?;
+    for (pos, lid) in order.iter().enumerate() {
+        sqlx::query("UPDATE task_lists SET position = ? WHERE id = ? AND position != ?")
+            .bind(pos as i64)
+            .bind(lid)
+            .bind(pos as i64)
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::query("UPDATE task_lists SET updated_at = ? WHERE id = ?")
+        .bind(time::to_db(time::now()))
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    list_lists(State(state), auth).await
 }
 
 pub async fn delete_list(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<StatusCode> {
@@ -525,12 +560,12 @@ pub async fn set_completed(
 
 #[derive(Deserialize)]
 pub struct MoveInput {
-    /// Task directly before it afterwards (same list and parent task); `null` = first
+    /// Task (or list) directly before it afterwards (same list and parent task); `null` = first
     #[serde(default)]
     after: Option<String>,
 }
 
-/// Order of a task among its siblings after moving it behind `after` (`None` = to the front).
+/// Order of a task (or list) among its siblings after moving it behind `after` (`None` = to the front).
 /// `siblings` are the other tasks with the same list and parent task in their current order.
 fn reorder(siblings: Vec<String>, id: &str, after: Option<&str>) -> AppResult<Vec<String>> {
     let index = match after {

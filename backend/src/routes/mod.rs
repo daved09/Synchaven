@@ -54,6 +54,7 @@ pub fn api_router() -> Router<AppState> {
         .route("/contact-categories/delete", post(contacts::delete_category))
         .route("/task-lists", get(tasks::list_lists).post(tasks::create_list))
         .route("/task-lists/{id}", put(tasks::update_list).delete(tasks::delete_list))
+        .route("/task-lists/{id}/position", put(tasks::move_list))
         .route("/task-lists/{id}/clear-completed", post(tasks::clear_completed))
         .route("/tasks", get(tasks::list).post(tasks::create))
         .route("/tasks/{id}", get(tasks::get).put(tasks::update).delete(tasks::delete))

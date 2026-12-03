@@ -360,6 +360,7 @@
     "completed": "Completed ({n})",
     "deleteList": "Delete list",
     "emptyList": "No tasks yet",
+    "dragList": "Drag to move the list (Alt+←/→)",
     "noVisibleLists": "No list selected. Tick a list on the left to show it here.",
     "newTask": "Task",
     "movedTo": "Moved to “{name}”"

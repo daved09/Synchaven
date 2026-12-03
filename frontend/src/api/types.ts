@@ -242,6 +242,8 @@ export interface TaskList {
   visible: boolean
   /** Order of the open tasks: own order (`Task.position`) or by due date */
   sort_by: TaskSortBy
+  /** Own order among the user's lists (smaller first) */
+  position: number
   /** Number of open tasks */
   open_count: number
   created_at: string

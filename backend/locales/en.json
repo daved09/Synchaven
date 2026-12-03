@@ -100,6 +100,7 @@
   "tasks.last_list": "The last task list cannot be deleted",
   "tasks.nested_subtask": "Subtasks cannot have subtasks of their own",
   "tasks.not_sibling": "The task can only be moved among the tasks of the same level",
+  "tasks.list_missing": "The task list to move it behind does not exist",
   "tasks.own_subtask": "A task cannot be its own subtask",
   "tasks.parent_missing": "The parent task does not exist",
   "tasks.parent_with_subtasks": "A task with subtasks cannot become a subtask",

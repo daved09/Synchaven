@@ -100,6 +100,7 @@
   "tasks.last_list": "Die letzte Aufgabenliste kann nicht gelöscht werden",
   "tasks.nested_subtask": "Unteraufgaben können keine eigenen Unteraufgaben haben",
   "tasks.not_sibling": "Die Aufgabe kann nur zwischen Aufgaben derselben Ebene verschoben werden",
+  "tasks.list_missing": "Die Aufgabenliste, hinter die sie verschoben werden soll, gibt es nicht",
   "tasks.own_subtask": "Eine Aufgabe kann nicht ihre eigene Unteraufgabe sein",
   "tasks.parent_missing": "Die übergeordnete Aufgabe gibt es nicht",
   "tasks.parent_with_subtasks": "Eine Aufgabe mit Unteraufgaben kann keine Unteraufgabe werden",

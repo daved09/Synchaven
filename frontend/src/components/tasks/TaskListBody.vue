@@ -3,7 +3,7 @@ import { t as tr } from '@/i18n'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { Task } from '@/api/types'
 import { useNotifyStore } from '@/stores/notify'
-import { byDue, isRecurring, taskDueDate, useTasksStore } from '@/stores/tasks'
+import { byDue, isRecurring, TASK_COLOR, taskDueDate, useTasksStore } from '@/stores/tasks'
 import { droppedTask, markDropped, taskDrag as drag } from '@/composables/taskDrag'
 import { useTaskActions } from '@/composables/taskActions'
 import { addDays, fmt, fmtTime, isSameDay, startOfDay } from '@/utils/date'
@@ -295,7 +295,7 @@ async function moveBy(t: Task, group: string, step: number) {
             @touchmove="drag && $event.preventDefault()" @contextmenu="drag && $event.preventDefault()"
           >
             <v-btn
-              icon size="small" variant="text" class="check" :title="$t('task.markDone')" :color="list?.color"
+              icon size="small" variant="text" class="check" :title="$t('task.markDone')" :color="TASK_COLOR"
               @click.stop="toggle(t)"
             >
               <v-icon icon="mdi-checkbox-blank-circle-outline" class="off" />
@@ -329,7 +329,7 @@ async function moveBy(t: Task, group: string, step: number) {
                   @touchmove="drag && $event.preventDefault()" @contextmenu="drag && $event.preventDefault()"
                 >
                   <v-btn
-                    icon size="small" variant="text" class="check" :title="$t('task.markDone')" :color="list?.color"
+                    icon size="small" variant="text" class="check" :title="$t('task.markDone')" :color="TASK_COLOR"
                     @click.stop="toggle(s)"
                   >
                     <v-icon icon="mdi-checkbox-blank-circle-outline" class="off" />
@@ -369,7 +369,7 @@ async function moveBy(t: Task, group: string, step: number) {
             @click="emit('open', t)" @keydown.enter="emit('open', t)"
           >
             <v-btn
-              icon="mdi-check" size="small" variant="text" class="check" :title="$t('task.markOpen')" :color="list?.color"
+              icon="mdi-check" size="small" variant="text" class="check" :title="$t('task.markOpen')" :color="TASK_COLOR"
               @click.stop="toggle(t)"
             />
             <div class="body">
@@ -390,7 +390,7 @@ async function moveBy(t: Task, group: string, step: number) {
         v-if="ghost && drag" class="ghost" aria-hidden="true"
         :style="{ left: `${ghost.x - ghost.dx}px`, top: `${ghost.y - ghost.dy}px`, width: `${ghost.width}px` }"
       >
-        <v-icon icon="mdi-checkbox-blank-circle-outline" size="20" :color="tasks.listById.get(drag.list)?.color" class="mx-2" />
+        <v-icon icon="mdi-checkbox-blank-circle-outline" size="20" :color="TASK_COLOR" class="mx-2" />
         <span class="text-body-large name">{{ drag.task.title }}</span>
       </div>
     </Teleport>

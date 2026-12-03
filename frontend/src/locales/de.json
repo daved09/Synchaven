@@ -360,6 +360,7 @@
     "completed": "Erledigt ({n})",
     "deleteList": "Liste löschen",
     "emptyList": "Noch keine Aufgaben",
+    "dragList": "Ziehen, um die Liste zu verschieben (Alt+←/→)",
     "noVisibleLists": "Keine Liste ausgewählt. Hake links eine Liste an, um sie hier anzuzeigen.",
     "newTask": "Aufgabe",
     "movedTo": "In „{name}“ verschoben"

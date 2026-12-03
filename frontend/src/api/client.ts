@@ -156,6 +156,9 @@ export const api = {
   createTaskList: (data: TaskListInput) => request<TaskList>('POST', '/task-lists', { body: data }),
   updateTaskList: (id: string, data: TaskListInput) => request<TaskList>('PUT', `/task-lists/${id}`, { body: data }),
   deleteTaskList: (id: string) => request<void>('DELETE', `/task-lists/${id}`),
+  /** Moves a list behind `after` among the user's lists (`null` = first); returns all lists in their new order */
+  moveTaskList: (id: string, after: string | null) =>
+    request<TaskList[]>('PUT', `/task-lists/${id}/position`, { body: { after } }),
   clearCompletedTasks: (id: string) => request<{ deleted: number }>('POST', `/task-lists/${id}/clear-completed`),
   tasks: () => request<Task[]>('GET', '/tasks'),
   createTask: (data: TaskInput) => request<Task>('POST', '/tasks', { body: data }),

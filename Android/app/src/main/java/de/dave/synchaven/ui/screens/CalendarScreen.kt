@@ -75,7 +75,6 @@ import de.dave.synchaven.R
 import de.dave.synchaven.UiText
 import de.dave.synchaven.data.model.Calendar
 import de.dave.synchaven.data.model.Task
-import de.dave.synchaven.data.model.TaskList
 import de.dave.synchaven.data.store.ViewMode
 import de.dave.synchaven.ui.common.CollectMessages
 import de.dave.synchaven.ui.common.ConfirmDialog
@@ -98,8 +97,6 @@ import de.dave.synchaven.ui.calendar.EventDetailsSheet
 import de.dave.synchaven.ui.calendar.MonthView
 import de.dave.synchaven.ui.calendar.TaskDetailsSheet
 import de.dave.synchaven.ui.calendar.TaskEditDialog
-import de.dave.synchaven.ui.calendar.TaskListAction
-import de.dave.synchaven.ui.calendar.TaskListDialog
 import de.dave.synchaven.ui.calendar.TimeGridView
 import de.dave.synchaven.ui.calendar.icon
 import de.dave.synchaven.ui.calendar.rememberSharedTimeGridOffset
@@ -145,8 +142,6 @@ fun CalendarScreen(
     var selectedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedTask = selectedTaskId?.let { id -> s.tasks.firstOrNull { it.id == id } }
     var taskEdit by remember { mutableStateOf<TaskEdit?>(null) }
-    var taskListDialog by remember { mutableStateOf<TaskList?>(null) }
-    var deleteTaskList by remember { mutableStateOf<TaskList?>(null) }
     val tasksAvailable = s.taskLists.isNotEmpty()
     fun openEvent(ev: ViewEvent) {
         val task = ev.task
@@ -206,14 +201,11 @@ fun CalendarScreen(
                     }
                 },
                 onNewCalendar = { newCalendarDialog = true },
-                taskLists = s.taskLists,
-                onToggleTaskList = vm::toggleTaskList,
-                onTaskListAction = { list, action ->
-                    when (action) {
-                        TaskListAction.EDIT -> taskListDialog = list
-                        TaskListAction.DELETE -> deleteTaskList = list
-                    }
-                },
+                hasTasks = tasksAvailable,
+                showTasks = s.settings.showTasks,
+                openTasks = s.tasks.count { t -> !t.completed && s.taskLists.any { it.id == t.listId && it.visible } },
+                onToggleTasks = vm::toggleShowTasks,
+                onOpenTasks = { scope.launch { drawerState.close() }; onSelectTab(MainTab.TASKS) },
             )
         },
     ) {
@@ -306,17 +298,6 @@ fun CalendarScreen(
             onDismiss = { taskEdit = null },
             subtaskCount = edit.task?.let { t -> s.tasks.count { it.parentId == t.id } } ?: 0,
             weekStart = s.settings.weekStart,
-        )
-    }
-    taskListDialog?.let { list ->
-        TaskListDialog(list, onSave = { vm.saveTaskList(list.id, it) }, onDismiss = { taskListDialog = null })
-    }
-    deleteTaskList?.let { list ->
-        ConfirmDialog(
-            title = stringResource(R.string.dialog_delete_task_list_title),
-            text = stringResource(R.string.dialog_delete_task_list_text, list.name),
-            onConfirm = { vm.deleteTaskList(list) },
-            onDismiss = { deleteTaskList = null },
         )
     }
     if (pickDate) DatePickerModal(s.date, onPick = { vm.goto(it) }, onDismiss = { pickDate = false })

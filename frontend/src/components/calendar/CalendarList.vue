@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { t } from '@/i18n'
 import type { Calendar } from '@/api/types'
 import CalendarDialog from '@/components/CalendarDialog.vue'
@@ -7,10 +8,16 @@ import { useCalendarsStore } from '@/stores/calendars'
 import { useConfirmStore } from '@/stores/confirm'
 import { useEventsStore } from '@/stores/events'
 import { useNotifyStore } from '@/stores/notify'
+import { useSettingsStore } from '@/stores/settings'
+import { useTasksStore } from '@/stores/tasks'
 import { pickFiles } from '@/utils/files'
 
-/** "My calendars" in the sidebar: visibility, editing, subscriptions, ICS import/export, deleting */
+/** "My calendars" in the sidebar: visibility, editing, subscriptions, ICS import/export, deleting.
+ *  All task lists appear together as one "Tasks" calendar; which lists it shows is chosen on the task board. */
+const router = useRouter()
 const calendars = useCalendarsStore()
+const tasks = useTasksStore()
+const { settings } = useSettingsStore()
 const events = useEventsStore()
 const notify = useNotifyStore()
 const confirm = useConfirmStore()
@@ -34,6 +41,11 @@ async function refresh(cal: Calendar) {
   } catch (e) {
     notify.fail(e)
   }
+}
+/** Open tasks of the lists ticked on the board, i.e. of the lists the "Tasks" calendar shows */
+const openTasks = computed(() => tasks.lists.filter((l) => l.visible).reduce((n, l) => n + tasks.openCount(l.id), 0))
+function toggleTasks() {
+  settings.showTasks = !settings.showTasks
 }
 async function toggle(cal: Calendar) {
   try {
@@ -114,6 +126,26 @@ async function importIcs(cal: Calendar) {
               <v-divider />
               <v-list-item prepend-icon="mdi-delete-outline" :title="$t('common.delete')" base-color="error" @click="remove(cal)" />
             </template>
+          </v-list>
+        </v-menu>
+      </template>
+    </v-list-item>
+    <v-list-item v-if="tasks.lists.length" rounded="xl" class="menu-item tasks-item" @click="toggleTasks">
+      <template #prepend>
+        <v-checkbox-btn
+          :model-value="settings.showTasks" color="primary" base-color="primary" density="compact" class="mr-1"
+          @click.stop="toggleTasks"
+        />
+      </template>
+      <v-list-item-title>{{ $t('tasks.title') }}</v-list-item-title>
+      <template #append>
+        <span v-if="openTasks" class="text-label-medium text-medium-emphasis mr-1">{{ openTasks }}</span>
+        <v-menu location="end">
+          <template #activator="{ props: p }">
+            <v-btn v-bind="p" icon="mdi-dots-vertical" size="small" variant="text" class="item-menu" @click.stop />
+          </template>
+          <v-list density="compact" rounded="lg">
+            <v-list-item prepend-icon="mdi-format-list-checks" :title="$t('calendarView.showTasks')" @click="router.push({ name: 'tasks' })" />
           </v-list>
         </v-menu>
       </template>

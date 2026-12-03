@@ -532,10 +532,12 @@
     <string name="task_mark_open">Mark as not completed</string>
     <string name="task_recurring">Recurring task</string>
     <string name="task_recurring_hint">Checking it off keeps the task open and moves it to the next date.</string>
-    <string name="task_lists_header">Tasks</string>
     <string name="task_list_new">New task list</string>
     <string name="task_list_edit">Edit task list</string>
-    <string name="task_list_menu">List menu</string>
+    <string name="task_list_show_in_calendar">Show in calendar</string>
+    <string name="task_list_delete">Delete list</string>
+    <string name="tasks_menu">Tasks menu</string>
+    <string name="tasks_show">Show tasks</string>
     <string name="fab_new_event">Event</string>
     <string name="fab_new_task">Task</string>
     <string name="calendar_create">Create</string>

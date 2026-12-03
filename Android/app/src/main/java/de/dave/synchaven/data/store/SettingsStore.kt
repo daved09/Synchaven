@@ -40,6 +40,8 @@ data class AppSettings(
     val reminders: Boolean = true,
     /** The notification permission (Android 13+) has already been requested once */
     val notificationPermissionAsked: Boolean = false,
+    /** Show the due tasks of the lists shown in the calendar (all lists together as one "Tasks" calendar) */
+    val showTasks: Boolean = true,
 )
 
 class SettingsStore(private val dataStore: AppDataStore) {
@@ -51,6 +53,7 @@ class SettingsStore(private val dataStore: AppDataStore) {
         val showWeekNumbers = booleanPreferencesKey("show_week_numbers")
         val reminders = booleanPreferencesKey("reminders")
         val notificationPermissionAsked = booleanPreferencesKey("notification_permission_asked")
+        val showTasks = booleanPreferencesKey("show_tasks")
     }
 
     val settings: StateFlow<AppSettings> = dataStore.prefs
@@ -67,6 +70,7 @@ class SettingsStore(private val dataStore: AppDataStore) {
             prefs[Keys.showWeekNumbers] = s.showWeekNumbers
             prefs[Keys.reminders] = s.reminders
             prefs[Keys.notificationPermissionAsked] = s.notificationPermissionAsked
+            prefs[Keys.showTasks] = s.showTasks
         }
     }
 
@@ -80,6 +84,7 @@ class SettingsStore(private val dataStore: AppDataStore) {
             showWeekNumbers = this[Keys.showWeekNumbers] ?: d.showWeekNumbers,
             reminders = this[Keys.reminders] ?: d.reminders,
             notificationPermissionAsked = this[Keys.notificationPermissionAsked] ?: d.notificationPermissionAsked,
+            showTasks = this[Keys.showTasks] ?: d.showTasks,
         )
     }
 

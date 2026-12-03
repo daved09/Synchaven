@@ -14,6 +14,8 @@ export interface Settings {
   showWeekNumbers: boolean
   /** Language of the UI; `auto` (the default) follows the browser */
   language: 'auto' | 'de' | 'en'
+  /** Show the due tasks (of the lists ticked on the task board) in the calendar */
+  showTasks: boolean
 }
 
 const KEY = 'synchaven.settings'
@@ -24,6 +26,7 @@ const DEFAULTS: Settings = {
   defaultView: 'month',
   showWeekNumbers: true,
   language: 'auto',
+  showTasks: true,
 }
 
 export function loadSettings(): Settings {

@@ -15,7 +15,6 @@ import de.dave.synchaven.data.model.Occurrence
 import de.dave.synchaven.data.model.Task
 import de.dave.synchaven.data.model.TaskInput
 import de.dave.synchaven.data.model.TaskList
-import de.dave.synchaven.data.model.TaskListInput
 import de.dave.synchaven.data.store.AppSettings
 import de.dave.synchaven.data.store.SessionState
 import de.dave.synchaven.data.store.SessionStore
@@ -97,7 +96,7 @@ enum class DeleteScope { OCCURRENCE, ALL }
 class CalendarViewModel(
     private val repo: CalendarRepository,
     private val taskRepo: TaskRepository,
-    settingsStore: SettingsStore,
+    private val settingsStore: SettingsStore,
     private val sessionStore: SessionStore,
     private val auth: AuthRepository,
     private val files: FileTransfer,
@@ -125,7 +124,7 @@ class CalendarViewModel(
         val byId = cals.associateBy { it.id }
         val visible = cals.filter { it.visible }.map { it.id }.toSet()
         val events = occurrences.filter { it.calendarId in visible }.map { it.toViewEvent(byId) } +
-            calendarTasks(td.lists, td.tasks)
+            (if (settings.showTasks) calendarTasks(td.lists, td.tasks) else emptyList())
         CalendarUiState(
             mode = pos.mode, date = pos.date, range = range, anchor = pos.anchor,
             title = viewTitle(pos.mode, pos.date, range),
@@ -308,17 +307,8 @@ class CalendarViewModel(
 
     // ---------- Tasks ----------
 
-    fun toggleTaskList(list: TaskList) = launchAction { taskRepo.toggleVisible(list) }
-
-    fun saveTaskList(id: String?, input: TaskListInput) = launchAction {
-        if (id == null) taskRepo.createList(input) else taskRepo.updateList(id, input)
-        messages.send(uiText(if (id == null) R.string.msg_task_list_created else R.string.msg_task_list_saved))
-    }
-
-    fun deleteTaskList(list: TaskList) = launchAction {
-        taskRepo.deleteList(list.id)
-        messages.send(uiText(R.string.msg_task_list_deleted, list.name))
-    }
+    /** Show/hide the "Tasks" calendar (the due tasks of all lists shown in the calendar) */
+    fun toggleShowTasks() = launchAction { settingsStore.update { it.copy(showTasks = !it.showTasks) } }
 
     fun saveTask(id: String?, input: TaskInput) = launchAction {
         if (id == null) taskRepo.createTask(input) else taskRepo.updateTask(id, input)

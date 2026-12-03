@@ -527,10 +527,12 @@
     <string name="task_mark_open">Als offen markieren</string>
     <string name="task_recurring">Wiederkehrende Aufgabe</string>
     <string name="task_recurring_hint">Beim Abhaken bleibt die Aufgabe offen und rückt auf den nächsten Termin vor.</string>
-    <string name="task_lists_header">Aufgaben</string>
     <string name="task_list_new">Neue Aufgabenliste</string>
     <string name="task_list_edit">Aufgabenliste bearbeiten</string>
-    <string name="task_list_menu">Listen-Menü</string>
+    <string name="task_list_show_in_calendar">Im Kalender anzeigen</string>
+    <string name="task_list_delete">Liste löschen</string>
+    <string name="tasks_menu">Aufgaben-Menü</string>
+    <string name="tasks_show">Aufgaben anzeigen</string>
     <string name="fab_new_event">Termin</string>
     <string name="fab_new_task">Aufgabe</string>
     <string name="calendar_create">Erstellen</string>

@@ -106,6 +106,14 @@ test.describe('tasks', () => {
     await item.getByTitle('Mark as done').click()
     await expect(page.getByText('Task completed')).toBeVisible()
     await expect(item.getByTitle('Mark as open')).toBeVisible()
+
+    // All lists are one "Tasks" calendar in the sidebar; unticking it hides the tasks
+    const drawer = page.locator('.v-navigation-drawer')
+    await expect(drawer.locator('.v-list-item', { hasText: 'My tasks' })).toHaveCount(0)
+    await drawer.locator('.tasks-item .v-checkbox-btn').click()
+    await expect(item).toBeHidden()
+    await drawer.locator('.tasks-item .v-checkbox-btn').click()
+    await expect(item).toBeVisible()
   })
 
   test('a recurring task moves to its next date when checked off', async ({ page, user }) => {

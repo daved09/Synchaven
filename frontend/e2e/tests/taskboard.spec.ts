@@ -82,11 +82,11 @@ test.describe('task board', () => {
     await expect(household.getByText('Sort colours')).toBeVisible()
   })
 
-  test('"Show tasks" of a list in the calendar opens the board', async ({ page, user }) => {
+  test('"Show tasks" of the tasks calendar opens the board', async ({ page, user }) => {
     void user
     await openCalendar(page)
     await expect(page.locator('.v-navigation-drawer--right')).toHaveCount(0)
-    const item = page.locator('.v-navigation-drawer .v-list-item', { hasText: 'My tasks' })
+    const item = page.locator('.v-navigation-drawer .tasks-item')
     await item.hover()
     await item.locator('.item-menu').click()
     await page.locator('.v-overlay--active').getByText('Show tasks').click()

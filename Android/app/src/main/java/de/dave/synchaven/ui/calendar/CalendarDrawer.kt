@@ -2,6 +2,7 @@ package de.dave.synchaven.ui.calendar
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarViewDay
 import androidx.compose.material.icons.outlined.CalendarViewMonth
 import androidx.compose.material.icons.outlined.CalendarViewWeek
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -43,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.dave.synchaven.R
 import de.dave.synchaven.data.model.Calendar
-import de.dave.synchaven.data.model.TaskList
 import de.dave.synchaven.data.store.ViewMode
 import de.dave.synchaven.ui.theme.parseHexColor
 
@@ -58,10 +60,7 @@ val ViewMode.icon: ImageVector
 /** Actions for a calendar from the drawer menu */
 enum class CalendarAction { EDIT, EXPORT, IMPORT, DELETE }
 
-/** Actions for a task list from the drawer menu */
-enum class TaskListAction { EDIT, DELETE }
-
-/** Drawer: choose the view, show/hide and manage calendars and task lists. */
+/** Drawer: choose the view, show/hide and manage calendars, show/hide the tasks. */
 @Composable
 fun CalendarDrawer(
     drawerState: DrawerState,
@@ -71,9 +70,12 @@ fun CalendarDrawer(
     onToggle: (Calendar) -> Unit,
     onAction: (Calendar, CalendarAction) -> Unit,
     onNewCalendar: () -> Unit,
-    taskLists: List<TaskList>,
-    onToggleTaskList: (TaskList) -> Unit,
-    onTaskListAction: (TaskList, TaskListAction) -> Unit,
+    /** There are task lists at all – otherwise there is no "Tasks" calendar */
+    hasTasks: Boolean,
+    showTasks: Boolean,
+    openTasks: Int,
+    onToggleTasks: () -> Unit,
+    onOpenTasks: () -> Unit,
 ) {
     // With drawerState the drawer follows the back gesture (predictive back) and closes animated
     ModalDrawerSheet(drawerState) {
@@ -96,23 +98,13 @@ fun CalendarDrawer(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             for (cal in calendars) CalendarItem(cal, onToggle, onAction)
+            if (hasTasks) TasksItem(showTasks, openTasks, onToggleTasks, onOpenTasks)
             NavigationDrawerItem(
                 label = { Text(stringResource(R.string.calendar_new)) },
                 icon = { Icon(Icons.Outlined.Add, null) },
                 selected = false,
                 onClick = onNewCalendar,
             )
-            // Task lists can only be shown/hidden and edited – new lists are created in the task panel
-            if (taskLists.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                Text(
-                    stringResource(R.string.task_lists_header), style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                for (list in taskLists) {
-                    TaskListItem(list, canDelete = taskLists.size > 1, onToggleTaskList, onTaskListAction)
-                }
-            }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -151,37 +143,34 @@ private fun CalendarItem(cal: Calendar, onToggle: (Calendar) -> Unit, onAction: 
     )
 }
 
-/** Task list: the checkbox shows/hides its tasks in the calendar; the last list cannot be deleted. */
+/**
+ * All task lists together as one "Tasks" calendar: the checkbox shows/hides their due tasks, the badge counts the
+ * open tasks. Which lists it contains is chosen per list on the task screen.
+ */
 @Composable
-private fun TaskListItem(
-    list: TaskList,
-    canDelete: Boolean,
-    onToggle: (TaskList) -> Unit,
-    onAction: (TaskList, TaskListAction) -> Unit,
-) {
+private fun TasksItem(show: Boolean, openTasks: Int, onToggle: () -> Unit, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val color = parseHexColor(list.color)
     NavigationDrawerItem(
-        label = { Text(list.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        icon = {
-            Checkbox(
-                checked = list.visible, onCheckedChange = { onToggle(list) },
-                colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color),
-            )
-        },
+        label = { Text(stringResource(R.string.tasks_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        icon = { Checkbox(checked = show, onCheckedChange = { onToggle() }) },
         badge = {
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.task_list_menu)) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    MenuItem(stringResource(R.string.action_edit), Icons.Outlined.Edit) { menu = false; onAction(list, TaskListAction.EDIT) }
-                    if (canDelete) {
-                        MenuItem(stringResource(R.string.action_delete), Icons.Outlined.Delete) { menu = false; onAction(list, TaskListAction.DELETE) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (openTasks > 0) {
+                    Text(
+                        openTasks.toString(), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.tasks_menu)) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        MenuItem(stringResource(R.string.tasks_show), Icons.Outlined.Checklist) { menu = false; onOpen() }
                     }
                 }
             }
         },
         selected = false,
-        onClick = { onToggle(list) },
+        onClick = onToggle,
         modifier = Modifier.fillMaxWidth(),
     )
 }

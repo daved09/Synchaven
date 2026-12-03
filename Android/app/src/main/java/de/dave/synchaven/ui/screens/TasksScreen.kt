@@ -46,8 +46,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -126,6 +129,8 @@ fun TasksScreen(onSelectTab: (MainTab) -> Unit, onOpenSettings: () -> Unit) {
     var editing by remember { mutableStateOf<Task?>(null) }
     var creating by remember { mutableStateOf(false) }
     var creatingList by remember { mutableStateOf(false) }
+    var editingList by remember { mutableStateOf(false) }
+    var askDeleteList by remember { mutableStateOf(false) }
     var askClear by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
 
@@ -145,6 +150,26 @@ fun TasksScreen(onSelectTab: (MainTab) -> Unit, onOpenSettings: () -> Unit) {
                                             if (l.sortBy == sortBy) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp))
                                         },
                                         onClick = { menu = false; vm.setSortBy(sortBy) },
+                                    )
+                                }
+                                HorizontalDivider()
+                                // The list's own settings – the calendar shows all lists together as one "Tasks" calendar
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.task_list_show_in_calendar)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Event, null) },
+                                    trailingIcon = { Checkbox(checked = l.visible, onCheckedChange = null) },
+                                    onClick = { menu = false; vm.toggleListVisible() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.task_list_edit)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                    onClick = { menu = false; editingList = true },
+                                )
+                                if (s.lists.size > 1) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.task_list_delete)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                                        onClick = { menu = false; askDeleteList = true },
                                     )
                                 }
                                 HorizontalDivider()
@@ -217,6 +242,19 @@ fun TasksScreen(onSelectTab: (MainTab) -> Unit, onOpenSettings: () -> Unit) {
     }
     if (creatingList) {
         TaskListDialog(null, onSave = vm::createList, onDismiss = { creatingList = false })
+    }
+    if (editingList) {
+        s.list?.let { list -> TaskListDialog(list, onSave = vm::saveList, onDismiss = { editingList = false }) }
+    }
+    if (askDeleteList) {
+        s.list?.let { list ->
+            ConfirmDialog(
+                title = stringResource(R.string.dialog_delete_task_list_title),
+                text = stringResource(R.string.dialog_delete_task_list_text, list.name),
+                onConfirm = vm::deleteList,
+                onDismiss = { askDeleteList = false },
+            )
+        }
     }
     if (creating) {
         TaskEditDialog(

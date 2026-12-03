@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
-import type { Task, TaskList, ViewEvent } from '@/api/types'
+import type { Task, ViewEvent } from '@/api/types'
 import AccountMenu from '@/components/AccountMenu.vue'
 import EventDetails from '@/components/EventDetails.vue'
 import EventDialog, { type EventPreset } from '@/components/EventDialog.vue'
@@ -10,7 +10,6 @@ import TaskDetails from '@/components/TaskDetails.vue'
 import TaskDialog, { type TaskPreset } from '@/components/TaskDialog.vue'
 import CalendarList from '@/components/calendar/CalendarList.vue'
 import CalendarPager from '@/components/calendar/CalendarPager.vue'
-import TaskListList from '@/components/calendar/TaskListList.vue'
 import ViewModeMenu from '@/components/calendar/ViewModeMenu.vue'
 import { useEventActions } from '@/composables/eventActions'
 import { useLiveSync } from '@/composables/liveSync'
@@ -62,7 +61,7 @@ const taskPreset = ref<TaskPreset | null>(null)
 
 /** Events and due tasks, sorted by start (all-day first) */
 const calendarItems = computed(() =>
-  [...events.visible, ...tasks.calendarEvents].sort((a, b) =>
+  [...events.visible, ...(settings.showTasks ? tasks.calendarEvents : [])].sort((a, b) =>
     a.startDate.getTime() - b.startDate.getTime() || Number(b.all_day) - Number(a.all_day) || a.title.localeCompare(b.title)),
 )
 /** Events in the grid including the draft card */
@@ -175,10 +174,6 @@ function editTaskOpen(t: Task) {
 async function deleteTask(t: Task) {
   if (await taskActions.remove(t)) taskDetailsOpen.value = false
 }
-/** "Show tasks" of a list: on the task board */
-function showTaskList(l: TaskList) {
-  router.push({ name: 'tasks', query: { list: l.id } })
-}
 
 function openSearch() {
   view.show('list')
@@ -239,7 +234,6 @@ useShortcuts({
       @update:model-value="(d: unknown) => view.goto(d as Date)"
     />
     <CalendarList />
-    <TaskListList @show="showTaskList" />
   </v-navigation-drawer>
 
   <v-app-bar flat color="surface" density="comfortable" class="app-bar">

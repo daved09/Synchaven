@@ -107,6 +107,31 @@ class TasksViewModel(private val repo: TaskRepository) : ViewModel() {
         messages.send(uiText(R.string.msg_task_list_created))
     }
 
+    /** Rename/recolor the selected list */
+    fun saveList(input: TaskListInput) {
+        val list = state.value.list ?: return
+        launchAction {
+            repo.updateList(list.id, input)
+            messages.send(uiText(R.string.msg_task_list_saved))
+        }
+    }
+
+    /** Show/hide the tasks of the selected list in the calendar */
+    fun toggleListVisible() {
+        val list = state.value.list ?: return
+        launchAction { repo.toggleVisible(list) }
+    }
+
+    /** Delete the selected list with its tasks; the first remaining list is selected then */
+    fun deleteList() {
+        val list = state.value.list ?: return
+        launchAction {
+            repo.deleteList(list.id)
+            selectedId.value = null
+            messages.send(uiText(R.string.msg_task_list_deleted, list.name))
+        }
+    }
+
     fun save(id: String?, input: TaskInput) = launchAction {
         if (id == null) repo.createTask(input) else repo.updateTask(id, input)
         messages.send(uiText(if (id == null) R.string.msg_task_created else R.string.msg_task_saved))

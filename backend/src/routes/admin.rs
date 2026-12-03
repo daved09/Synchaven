@@ -325,7 +325,7 @@ const USER_SELECT: &str = "SELECT u.id, u.email, u.name, u.is_admin, u.disabled,
     u.totp_secret IS NOT NULL AS totp_enabled, \
     (SELECT COUNT(*) FROM calendars c WHERE c.user_id = u.id AND c.kind = 'default') AS calendars, \
     (SELECT COUNT(*) FROM events e JOIN calendars c ON c.id = e.calendar_id \
-       WHERE c.user_id = u.id AND e.contact_id IS NULL) AS events, \
+       WHERE c.user_id = u.id AND e.contact_id IS NULL AND e.subscribed = 0) AS events, \
     (SELECT COUNT(*) FROM contacts k JOIN addressbooks a ON a.id = k.addressbook_id WHERE a.user_id = u.id) AS contacts, \
     (SELECT COUNT(*) FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE l.user_id = u.id) AS tasks, \
     (SELECT COUNT(*) FROM push_subscriptions p WHERE p.user_id = u.id) AS devices \

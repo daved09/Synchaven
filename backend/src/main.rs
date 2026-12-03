@@ -15,6 +15,7 @@ mod push;
 mod recurrence;
 mod reminders;
 mod routes;
+mod security_headers;
 mod settings;
 mod setup;
 mod subscriptions;
@@ -176,6 +177,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/", get_service(spa.clone()).fallback(dav::handle))
         .fallback_service(spa)
         .layer(axum::middleware::from_fn(cache_headers))
+        .layer(axum::middleware::from_fn(security_headers::layer))
         .layer(axum::middleware::from_fn(i18n::detect))
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .layer(TraceLayer::new_for_http())

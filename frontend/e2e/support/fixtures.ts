@@ -45,6 +45,8 @@ type Fixtures = {
   user: TestUser
   /** API calls as `user` */
   api: APIRequestContext
+  /** Fails the test when the browser blocks something because of the Content Security Policy */
+  cspGuard: void
 }
 
 export const test = base.extend<Fixtures>({
@@ -61,6 +63,17 @@ export const test = base.extend<Fixtures>({
     await use(ctx)
     await ctx.dispose()
   },
+  cspGuard: [
+    async ({ page }, use) => {
+      const violations: string[] = []
+      page.on('console', (msg) => {
+        if (msg.type() === 'error' && msg.text().includes('Content Security Policy')) violations.push(msg.text())
+      })
+      await use()
+      expect(violations, 'CSP violations').toEqual([])
+    },
+    { auto: true },
+  ],
 })
 
 export { expect, ADMIN_STATE }

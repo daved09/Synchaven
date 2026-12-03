@@ -111,7 +111,7 @@ class SyncAccounts(private val context: Context) {
         account()?.let { existing ->
             // In local mode the address is empty – AccountManager may then return it as null
             if (serverUrl(existing).orEmpty() == serverUrl && userId(existing) == userId) {
-                am.clearPassword(existing)
+                clearPassword(existing)
                 setToken(existing, token, expiresAt)
                 setEmail(existing, email)
                 return existing
@@ -132,7 +132,15 @@ class SyncAccounts(private val context: Context) {
 
     /** Deletes a password stored by older versions (they kept it as a fallback for signing in again). */
     fun clearStoredPasswords() {
-        am.getAccountsByType(ACCOUNT_TYPE).forEach { am.clearPassword(it) }
+        am.getAccountsByType(ACCOUNT_TYPE).forEach(::clearPassword)
+    }
+
+    /**
+     * Only if one is stored: AccountManager deletes all auth tokens of the account along with the password, even if
+     * there was none – unconditionally, that would sign the sync out on every start of the app's process.
+     */
+    private fun clearPassword(account: Account) {
+        if (am.getPassword(account) != null) am.clearPassword(account)
     }
 
     /** Removes the account including all synced calendars and contacts on this device. */

@@ -78,8 +78,11 @@ class AuthRepository(
      */
     suspend fun ensureSyncAccount(force: Boolean = false) {
         val s = sessionStore.current ?: return
-        if (withContext(Dispatchers.IO) { sync.hasAccountFor(s.serverUrl, s.userId) }) return
-        if (!force && sessionStore.syncAccountCreated(s)) return
+        val (hasAccount, hasToken) = withContext(Dispatchers.IO) { sync.hasAccountFor(s.serverUrl, s.userId) to sync.hasToken() }
+        if (hasAccount && hasToken) return
+        // Account without token (lost to a bug in older versions): get a new one from the session instead of
+        // asking for the password again
+        if (!hasAccount && !force && sessionStore.syncAccountCreated(s)) return
         if (s.local) {
             // Without a server there is no token: the sync reads and writes the local data directly
             withContext(Dispatchers.IO) { sync.setupAccount(s.serverUrl, s.userId, localAccountName, "", "") }
@@ -95,6 +98,8 @@ class AuthRepository(
         }
         withContext(Dispatchers.IO) {
             sync.setupAccount(s.serverUrl, res.user.id, res.user.email, res.token, res.expiresAt)
+            // Clears the sign-in error shown for the enabled areas
+            if (hasAccount) sync.requestSync(manual = true)
         }
         sessionStore.markSyncAccountCreated(s.serverUrl, res.user.id)
     }

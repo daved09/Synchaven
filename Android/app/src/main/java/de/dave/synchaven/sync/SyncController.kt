@@ -94,6 +94,9 @@ class SyncController(context: Context) {
     fun hasAccountFor(serverUrl: String, userId: String): Boolean =
         accounts.account()?.let { accounts.serverUrl(it).orEmpty() == serverUrl && accounts.userId(it) == userId } ?: false
 
+    /** Does the account still have a token? (Older versions lost it on every app start, see [SyncAccounts].) */
+    fun hasToken(): Boolean = accounts.account()?.let { accounts.isLocal(it) || accounts.token(it) != null } ?: false
+
     /** The one-time permission request after creating the account is done. */
     fun finishOnboarding() {
         accounts.account()?.let(accounts::setOnboarded)

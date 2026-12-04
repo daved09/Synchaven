@@ -1,4 +1,4 @@
-//! Export and import of the whole database as JSON (`synchaven export` / `synchaven import`).
+//! Export and import of the whole database as JSON – from the admin page or the command line ([`cli`]).
 //!
 //! Intended as a backup before updates: if a migration fails, the old database is set aside,
 //! and on import the new version creates an empty database with the current schema and loads the data.
@@ -17,16 +17,17 @@
 //! Push subscriptions are missing as well (`NOT_EXPORTED`): they belong to individual browsers and to the VAPID key
 //! in the data directory. The web UI re-registers a subscription that is still enabled the next time it is opened.
 
+mod cli;
+
 use crate::{crypto::SecretBox, i18n::tr};
-use std::{collections::BTreeMap, io::Write, path::Path, str::FromStr, time::Duration};
+use std::collections::BTreeMap;
 
 use anyhow::{bail, Context};
+
+pub use cli::run_cli;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use sqlx::{
-    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions},
-    Column, Row, SqliteConnection, TypeInfo, ValueRef,
-};
+use sqlx::{sqlite::SqlitePool, Column, Row, SqliteConnection, TypeInfo, ValueRef};
 
 const FORMAT: &str = "synchaven-export";
 
@@ -43,63 +44,6 @@ pub struct Export {
     /// Last applied migration of the exported database (for information only)
     migration: Option<i64>,
     tables: BTreeMap<String, Vec<Map<String, Value>>>,
-}
-
-const USAGE: &str = "Usage:
-  synchaven export [--passphrase-file PF] [FILE]              Export the database as JSON
-                                                              (to standard output without FILE)
-  synchaven import [--replace] [--passphrase-file PF] FILE    Import a JSON export (FILE \"-\" = standard input)
-
-The export contains all password hashes and two-factor secrets. With a passphrase – from the file PF or the
-environment variable EXPORT_PASSPHRASE, at least 12 characters – it is encrypted (Argon2id + AES-256-GCM);
-the import of such a file needs the same passphrase.
-
-The database is located at $DATA_DIR/synchaven.db. The import creates it if needed and brings it up
-to the current schema. It refuses a database that already contains data – unless --replace is given,
-which deletes all existing data first. The server must not be running during the import.";
-
-/// Environment variable with the passphrase for `export`/`import` (instead of `--passphrase-file`)
-const PASSPHRASE_ENV: &str = "EXPORT_PASSPHRASE";
-
-/// Passphrase from `--passphrase-file` or `EXPORT_PASSPHRASE`; `None` if neither is given.
-fn cli_passphrase(file: Option<&str>) -> anyhow::Result<Option<String>> {
-    if let Some(file) = file {
-        let text = std::fs::read_to_string(file).with_context(|| format!("Cannot read {file}"))?;
-        // A trailing line break from an editor or `echo` is not part of the passphrase
-        return Ok(Some(text.trim_end_matches(['\n', '\r']).to_string()));
-    }
-    Ok(std::env::var(PASSPHRASE_ENV).ok().filter(|p| !p.is_empty()))
-}
-
-/// Runs `export`/`import`. `None` if `cmd` is neither of these commands.
-pub async fn run_cli(cmd: &str, args: &[String]) -> Option<anyhow::Result<()>> {
-    match cmd {
-        "export" => Some(export_cli(args).await),
-        "import" => Some(import_cli(args).await),
-        _ => None,
-    }
-}
-
-async fn open(create: bool) -> anyhow::Result<SqlitePool> {
-    let path = crate::config::data_dir_from_env().join("synchaven.db");
-    if !create && !path.is_file() {
-        bail!("No database found at {} (check DATA_DIR)", path.display());
-    }
-    if create {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))?;
-        }
-    }
-    let options = SqliteConnectOptions::from_str(&format!("sqlite://{}", path.display()))?
-        .create_if_missing(create)
-        .foreign_keys(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .busy_timeout(Duration::from_secs(10));
-    SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(options)
-        .await
-        .with_context(|| format!("Cannot open database {}", path.display()))
 }
 
 /// The application's tables in creation order (without SQLite-internal and sqlx tables).
@@ -121,7 +65,11 @@ fn quote(ident: &str) -> String {
 }
 
 async fn last_migration(conn: &mut SqliteConnection) -> Option<i64> {
-    sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations WHERE success = 1").fetch_one(conn).await.ok().flatten()
+    sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations WHERE success = 1")
+        .fetch_one(conn)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Reads all tables in one read transaction – a consistent state, even while the server is running.
@@ -188,7 +136,9 @@ fn decrypt_secrets(user: &mut Map<String, Value>, secrets: Option<&SecretBox>) -
             continue;
         }
         let Some(secrets) = secrets else {
-            bail!("The key for the two-factor secrets is missing (TOTP_ENCRYPTION_KEY or totp_key in the data directory)")
+            bail!(
+                "The key for the two-factor secrets is missing (TOTP_ENCRYPTION_KEY or totp_key in the data directory)"
+            )
         };
         let plain = secrets.decrypt(&id, stored).with_context(|| format!("Account {id}"))?;
         user.insert(col.to_string(), Value::String(plain));
@@ -196,126 +146,10 @@ fn decrypt_secrets(user: &mut Map<String, Value>, secrets: Option<&SecretBox>) -
     Ok(())
 }
 
-/// Writes a file only the owner can read: the export contains password hashes and the two-factor secrets in plaintext.
-fn write_private(path: &str, data: &[u8]) -> std::io::Result<()> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path)?;
-    // `mode` only applies to new files – a left-over one would otherwise keep its permissions
-    #[cfg(unix)]
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    file.write_all(data)?;
-    file.sync_all()
-}
-
-async fn export_cli(args: &[String]) -> anyhow::Result<()> {
-    let mut passphrase_file = None;
-    let mut target = None;
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--passphrase-file" => passphrase_file = Some(it.next().map(String::as_str).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?),
-            "-" if target.is_none() => target = Some(None),
-            _ if target.is_none() => target = Some(Some(arg.as_str())),
-            _ => bail!("{USAGE}"),
-        }
-    }
-    let target = target.flatten();
-    let passphrase = cli_passphrase(passphrase_file)?;
-    if let Some(p) = &passphrase {
-        crate::export_crypto::check_passphrase(p).map_err(anyhow::Error::msg)?;
-    }
-    let db = open(false).await?;
-    let secrets = SecretBox::load(&crate::config::data_dir_from_env())?;
-    let (export, summary) = export_db(&db, secrets.as_ref()).await?;
-    db.close().await;
-
-    let mut json = serde_json::to_vec_pretty(&export)?;
-    if let Some(p) = &passphrase {
-        json = crate::export_crypto::encrypt(&json, p)?;
-        eprintln!("Export encrypted with the passphrase");
-    } else {
-        eprintln!(
-            "Note: the export is not encrypted and contains all password hashes and two-factor secrets – \
-             use --passphrase-file or {PASSPHRASE_ENV} to encrypt it"
-        );
-    }
-    match target {
-        Some(file) => {
-            // Write to a temporary file first, so an abort doesn't leave a half-written export behind
-            let tmp = format!("{file}.tmp");
-            write_private(&tmp, &json).with_context(|| format!("Cannot write {tmp}"))?;
-            std::fs::rename(&tmp, file).with_context(|| format!("Cannot write {file}"))?;
-            eprintln!("Export written to {file} ({})", summary.join(", "));
-        }
-        None => {
-            let mut stdout = std::io::stdout().lock();
-            stdout.write_all(&json)?;
-            stdout.write_all(b"\n")?;
-            stdout.flush()?;
-            eprintln!("Export finished ({})", summary.join(", "));
-        }
-    }
-    Ok(())
-}
-
-async fn import_cli(args: &[String]) -> anyhow::Result<()> {
-    let mut replace = false;
-    let mut passphrase_file = None;
-    let mut file = None;
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--replace" => replace = true,
-            "--passphrase-file" => passphrase_file = Some(it.next().map(String::as_str).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?),
-            _ if file.is_none() => file = Some(arg.as_str()),
-            _ => bail!("{USAGE}"),
-        }
-    }
-    let Some(file) = file else { bail!("{USAGE}") };
-
-    let json = if file == "-" {
-        let mut buf = Vec::new();
-        std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut buf)?;
-        buf
-    } else {
-        std::fs::read(Path::new(file)).with_context(|| format!("Cannot read {file}"))?
-    };
-    let json = if crate::export_crypto::is_encrypted(&json) {
-        let Some(p) = cli_passphrase(passphrase_file)? else {
-            bail!("The export is encrypted – give its passphrase with --passphrase-file or {PASSPHRASE_ENV}")
-        };
-        crate::export_crypto::decrypt(&json, &p)?
-    } else {
-        json
-    };
-    let export = parse(&json)?;
-    eprintln!(
-        "Importing export from Synchaven {} of {} (migration {})",
-        export.app_version,
-        export.exported_at,
-        export.migration.map_or("?".into(), |m| m.to_string())
-    );
-
-    let db = open(true).await?;
-    sqlx::migrate!("./migrations").run(&db).await.context(
-        "Migration failed – for the import, move the existing database aside \
-         (rename synchaven.db, synchaven.db-wal, synchaven.db-shm), then a new one is created",
-    )?;
-    let report = import_db(&db, &export, replace).await?;
-    for w in &report.warnings {
-        eprintln!("Warning: {w}");
-    }
-    eprintln!("Import finished ({})", report.summary.join(", "));
-    Ok(())
-}
-
 /// Reads and validates an export.
 pub fn parse(json: &[u8]) -> Result<Export, ImportError> {
-    let export: Export = serde_json::from_slice(json)
-        .map_err(|e| ImportError::Invalid(tr!("backup.invalid_file", error = e)))?;
+    let export: Export =
+        serde_json::from_slice(json).map_err(|e| ImportError::Invalid(tr!("backup.invalid_file", error = e)))?;
     if export.format != FORMAT {
         return Err(ImportError::Invalid(tr!("backup.wrong_format", format = format!("{:?}", export.format))));
     }
@@ -347,6 +181,16 @@ pub enum ImportError {
     NotEmpty(String),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
+}
+
+impl From<ImportError> for crate::error::AppError {
+    fn from(e: ImportError) -> Self {
+        match e {
+            ImportError::Invalid(m) => Self::BadRequest(m),
+            ImportError::NotEmpty(m) => Self::Conflict(m),
+            ImportError::Other(e) => Self::Internal(e),
+        }
+    }
 }
 
 impl From<sqlx::Error> for ImportError {
@@ -383,17 +227,15 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
 
     let mut non_empty = Vec::new();
     for table in &target_tables {
-        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {}", quote(table))).fetch_one(&mut *conn).await?;
+        let n: i64 =
+            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {}", quote(table))).fetch_one(&mut *conn).await?;
         if n > 0 {
             non_empty.push(format!("{table}: {n}"));
         }
     }
     if !non_empty.is_empty() {
         if !replace {
-            return Err(ImportError::NotEmpty(tr!(
-                "backup.not_empty",
-                tables = non_empty.join(", ")
-            )));
+            return Err(ImportError::NotEmpty(tr!("backup.not_empty", tables = non_empty.join(", "))));
         }
         for table in &target_tables {
             sqlx::query(&format!("DELETE FROM {}", quote(table))).execute(&mut *conn).await?;
@@ -438,10 +280,9 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
                     other => query.bind(other.to_string()),
                 };
             }
-            query
-                .execute(&mut *conn)
-                .await
-                .map_err(|e| ImportError::Invalid(tr!("backup.insert_failed", table = table, row = n + 1, error = e)))?;
+            query.execute(&mut *conn).await.map_err(|e| {
+                ImportError::Invalid(tr!("backup.insert_failed", table = table, row = n + 1, error = e))
+            })?;
         }
         if !skipped.is_empty() {
             warnings.push(tr!(
@@ -454,9 +295,8 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
     }
 
     // Older exports don't know is_admin yet: then, as in the migration, the oldest account becomes administrator.
-    let has_admin: Option<i64> = sqlx::query_scalar("SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1")
-        .fetch_optional(&mut *conn)
-        .await?;
+    let has_admin: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1").fetch_optional(&mut *conn).await?;
     if has_admin.is_none() {
         let promoted = sqlx::query(
             "UPDATE users SET is_admin = 1 WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1)",
@@ -473,11 +313,10 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
     for id in &contacts {
         crate::birthdays::sync_contact(conn, id)
             .await
-            .map_err(|e| ImportError::Other(anyhow::anyhow!("Birthday calendar: {e}")))?;
+            .map_err(|e| ImportError::Other(anyhow::Error::new(e).context("Birthday calendar")))?;
     }
-    let birthdays: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE contact_id IS NOT NULL")
-        .fetch_one(&mut *conn)
-        .await?;
+    let birthdays: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE contact_id IS NOT NULL").fetch_one(&mut *conn).await?;
     summary.push(tr!("backup.birthdays_summary", count = birthdays));
 
     Ok(ImportReport { summary, warnings })

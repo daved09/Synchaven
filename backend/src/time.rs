@@ -9,9 +9,7 @@ pub fn to_db(dt: DateTime<Utc>) -> String {
 }
 
 pub fn from_db(s: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(s)
-        .map(|d| d.with_timezone(&Utc))
-        .unwrap_or_else(|_| Utc.timestamp_opt(0, 0).unwrap())
+    DateTime::parse_from_rfc3339(s).map(|d| d.with_timezone(&Utc)).unwrap_or_else(|_| Utc.timestamp_opt(0, 0).unwrap())
 }
 
 pub fn now() -> DateTime<Utc> {

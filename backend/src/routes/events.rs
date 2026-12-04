@@ -11,131 +11,12 @@ use sqlx::{QueryBuilder, Sqlite};
 use super::calendars::{ensure_writable, owned_calendar};
 use crate::{
     auth::AuthUser,
-    error::{AppError, AppResult},
     birthdays,
+    error::{AppError, AppResult},
+    events::{self, EventData},
     models::{Event, EventInput, EventRow, Occurrence},
-    recurrence, reminders, time, AppState,
+    recurrence, time, validate, AppState,
 };
-
-/// Validated event data ready to be stored.
-pub struct EventData {
-    pub calendar_id: String,
-    pub title: String,
-    pub description: String,
-    pub location: String,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
-    pub all_day: bool,
-    pub timezone: String,
-    pub rrule: Option<String>,
-    pub exdates: Vec<DateTime<Utc>>,
-    /// `None`: leave unchanged; `Some(None)`: calendar default; `Some(Some(..))`: own reminders
-    pub reminders: Option<Option<Vec<i32>>>,
-}
-
-impl EventData {
-    pub fn validate(input: EventInput) -> AppResult<Self> {
-        let title = input.title.trim().to_string();
-        if title.is_empty() || title.chars().count() > 500 {
-            return Err(AppError::BadRequest(tr!("validation.title_length")));
-        }
-        let tz_name = input.timezone.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("UTC");
-        let tz = time::parse_tz(tz_name)
-            .ok_or_else(|| AppError::BadRequest(tr!("event.unknown_time_zone", tz = tz_name)))?;
-
-        let (start, end) = if input.all_day {
-            // All-day: midnight UTC, end exclusive
-            let s = time::midnight_utc(input.start.date_naive());
-            let e = time::midnight_utc(input.end.date_naive());
-            (s, if e <= s { s + Duration::days(1) } else { e })
-        } else {
-            if input.end < input.start {
-                return Err(AppError::BadRequest(tr!("event.end_before_start")));
-            }
-            (input.start, input.end)
-        };
-
-        let rrule = match input.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-            Some(r) => Some(recurrence::normalize(r, start, tz, input.all_day).map_err(AppError::BadRequest)?),
-            None => None,
-        };
-        let mut exdates = if rrule.is_some() { input.exdates.unwrap_or_default() } else { vec![] };
-        exdates.sort();
-        exdates.dedup();
-        let reminders = match input.reminders {
-            Some(Some(list)) => {
-                Some(Some(reminders::validate(list, input.all_day).map_err(AppError::BadRequest)?))
-            }
-            other => other,
-        };
-
-        Ok(Self {
-            calendar_id: input.calendar_id,
-            title,
-            description: input.description.trim_end().to_string(),
-            location: input.location.trim().to_string(),
-            start,
-            end,
-            all_day: input.all_day,
-            timezone: tz.name().to_string(),
-            rrule,
-            exdates,
-            reminders,
-        })
-    }
-
-    pub fn exdates_json(&self) -> String {
-        serde_json::to_string(&self.exdates.iter().map(|d| time::to_db(*d)).collect::<Vec<_>>()).unwrap()
-    }
-
-    /// (take over reminders?, JSON or NULL)
-    fn reminders_db(&self) -> (bool, Option<String>) {
-        match &self.reminders {
-            None => (false, None),
-            Some(list) => (true, list.as_deref().map(reminders::to_json)),
-        }
-    }
-}
-
-/// Inserts an event or updates it by (calendar_id, uid).
-pub async fn upsert(state: &AppState, uid: &str, data: &EventData) -> AppResult<String> {
-    let now = time::to_db(time::now());
-    let (set_reminders, reminders) = data.reminders_db();
-    let (id,): (String,) = sqlx::query_as(
-        "INSERT INTO events (id, calendar_id, uid, title, description, location, start_at, end_at, all_day, timezone, rrule, exdates, reminders, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(calendar_id, uid) DO UPDATE SET
-            title = excluded.title, description = excluded.description, location = excluded.location,
-            start_at = excluded.start_at, end_at = excluded.end_at, all_day = excluded.all_day,
-            timezone = excluded.timezone, rrule = excluded.rrule, exdates = excluded.exdates,
-            reminders = CASE WHEN ? THEN excluded.reminders ELSE events.reminders END,
-            updated_at = excluded.updated_at
-         RETURNING id",
-    )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(&data.calendar_id)
-    .bind(uid)
-    .bind(&data.title)
-    .bind(&data.description)
-    .bind(&data.location)
-    .bind(time::to_db(data.start))
-    .bind(time::to_db(data.end))
-    .bind(data.all_day)
-    .bind(&data.timezone)
-    .bind(&data.rrule)
-    .bind(data.exdates_json())
-    .bind(reminders)
-    .bind(&now)
-    .bind(&now)
-    .bind(set_reminders)
-    .fetch_one(&state.db)
-    .await?;
-    Ok(id)
-}
-
-pub fn new_uid() -> String {
-    format!("{}@synchaven", uuid::Uuid::new_v4())
-}
 
 async fn owned_event(state: &AppState, user_id: &str, id: &str) -> AppResult<EventRow> {
     sqlx::query_as::<_, EventRow>(
@@ -184,9 +65,8 @@ pub async fn list(
     }
     let (from, to) = (time::to_db(q.start), time::to_db(q.end));
 
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
-        "SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.user_id = ",
-    );
+    let mut qb: QueryBuilder<Sqlite> =
+        QueryBuilder::new("SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.user_id = ");
     qb.push_bind(&auth.id);
     qb.push(" AND e.start_at < ").push_bind(&to);
     qb.push(" AND (e.rrule IS NOT NULL OR e.end_at > ").push_bind(&from);
@@ -210,7 +90,7 @@ pub async fn list(
         qb.push(")");
     }
     if let Some(term) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-        let pattern = format!("%{}%", term.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let pattern = validate::like_pattern(term);
         qb.push(" AND (e.title LIKE ").push_bind(pattern.clone()).push(" ESCAPE '\\'");
         qb.push(" OR e.description LIKE ").push_bind(pattern.clone()).push(" ESCAPE '\\'");
         qb.push(" OR e.location LIKE ").push_bind(pattern).push(" ESCAPE '\\')");
@@ -278,7 +158,7 @@ pub async fn create(
 ) -> AppResult<(StatusCode, Json<Event>)> {
     let data = EventData::validate(input)?;
     ensure_writable(&owned_calendar(&state, &auth.id, &data.calendar_id).await?)?;
-    let id = upsert(&state, &new_uid(), &data).await?;
+    let id = events::upsert(&state.db, &events::new_uid(), &data).await?;
     Ok((StatusCode::CREATED, Json(owned_event(&state, &auth.id, &id).await?.into())))
 }
 
@@ -314,9 +194,7 @@ pub async fn update(
     .execute(&state.db)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => {
-            AppError::Conflict(tr!("event.uid_exists"))
-        }
+        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::Conflict(tr!("event.uid_exists")),
         _ => e.into(),
     })?;
     Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
@@ -349,9 +227,8 @@ pub async fn add_exdate(
         ev.exdates.push(input.occurrence_start);
         ev.exdates.sort();
     }
-    let json = serde_json::to_string(&ev.exdates.iter().map(|d| time::to_db(*d)).collect::<Vec<_>>()).unwrap();
     sqlx::query("UPDATE events SET exdates = ?, updated_at = ? WHERE id = ?")
-        .bind(json)
+        .bind(events::exdates_json(&ev.exdates))
         .bind(time::to_db(time::now()))
         .bind(&id)
         .execute(&state.db)

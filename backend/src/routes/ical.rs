@@ -1,20 +1,18 @@
+use crate::i18n::tr;
 use axum::{
     extract::{Path, Query, State},
     http::header,
     response::IntoResponse,
     Json,
 };
-use crate::i18n::tr;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::{
-    calendars::{ensure_writable, owned_calendar},
-    events::{new_uid, upsert, EventData},
-};
+use super::calendars::{ensure_writable, owned_calendar};
 use crate::{
     auth::AuthUser,
     error::{AppError, AppResult},
+    events::{new_uid, upsert, EventData},
     ical,
     models::{Event, EventInput, EventRow},
     reminders, time, AppState,
@@ -32,11 +30,8 @@ pub async fn export(
         .await?;
     let events: Vec<Event> = rows.into_iter().map(Into::into).collect();
     let body = ical::export(&cal.name, &events, |ev| reminders::effective(ev, &cal));
-    let filename: String = cal
-        .name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
-        .collect();
+    let filename: String =
+        cal.name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     Ok((
         [
             (header::CONTENT_TYPE, "text/calendar; charset=utf-8".to_string()),
@@ -107,13 +102,14 @@ pub async fn import(
                 }
             },
         };
-        upsert(&state, &uid, &data).await?;
+        upsert(&state.db, &uid, &data).await?;
         imported += 1;
     }
 
     // Modified single occurrences: create as a separate event and exclude from the series.
     for e in &overrides {
-        let rid = e.recurrence_id.unwrap();
+        // `overrides` only holds events with a RECURRENCE-ID
+        let Some(rid) = e.recurrence_id else { continue };
         let master_uid = e.uid.clone().unwrap_or_default();
         let master = sqlx::query_as::<_, EventRow>("SELECT * FROM events WHERE calendar_id = ? AND uid = ?")
             .bind(&id)
@@ -125,10 +121,8 @@ pub async fn import(
             if ev.rrule.is_some() && !ev.exdates.contains(&rid) {
                 ev.exdates.push(rid);
                 ev.exdates.sort();
-                let json = serde_json::to_string(&ev.exdates.iter().map(|d| time::to_db(*d)).collect::<Vec<_>>())
-                    .unwrap();
                 sqlx::query("UPDATE events SET exdates = ? WHERE id = ?")
-                    .bind(json)
+                    .bind(crate::events::exdates_json(&ev.exdates))
                     .bind(&ev.id)
                     .execute(&state.db)
                     .await?;
@@ -136,17 +130,14 @@ pub async fn import(
         }
         match EventData::validate(to_input(e, None)) {
             Ok(data) => {
-                upsert(&state, &format!("{master_uid}#{}", rid.timestamp()), &data).await?;
+                upsert(&state.db, &format!("{master_uid}#{}", rid.timestamp()), &data).await?;
                 imported += 1;
             }
             Err(err) => skipped.push(format!("{}: {err}", e.title)),
         }
     }
 
-    tracing::info!(
-        "Calendar {id}: imported {imported} event(s) from .ics, {} skipped",
-        skipped.len()
-    );
+    tracing::info!("Calendar {id}: imported {imported} event(s) from .ics, {} skipped", skipped.len());
     for s in &skipped {
         tracing::debug!("Calendar {id}: import skipped/adjusted – {s}");
     }

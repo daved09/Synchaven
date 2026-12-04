@@ -30,9 +30,7 @@ const HEADERS: [(&str, &str); 5] = [
 
 pub fn apply(headers: &mut HeaderMap) {
     for (name, value) in HEADERS {
-        headers
-            .entry(HeaderName::from_static(name))
-            .or_insert_with(|| HeaderValue::from_static(value));
+        headers.entry(HeaderName::from_static(name)).or_insert_with(|| HeaderValue::from_static(value));
     }
 }
 

@@ -38,19 +38,32 @@ async fn every_change_increases_the_counter() {
     let db = db().await;
     bumps(&db, "INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', 'now', 'now')").await;
     bumps(&db, "UPDATE calendars SET visible = 0 WHERE id = 'c'").await;
-    bumps(&db, "INSERT INTO events (id, calendar_id, uid, title, start_at, end_at, created_at, updated_at)
-                VALUES ('e', 'c', 'e@x', 'E', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z', 'now', 'now')").await;
+    bumps(
+        &db,
+        "INSERT INTO events (id, calendar_id, uid, title, start_at, end_at, created_at, updated_at)
+                VALUES ('e', 'c', 'e@x', 'E', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z', 'now', 'now')",
+    )
+    .await;
     bumps(&db, "UPDATE events SET exdates = '[]' WHERE id = 'e'").await;
     bumps(&db, "DELETE FROM events WHERE id = 'e'").await;
 
-    bumps(&db, "INSERT INTO addressbooks (id, user_id, name, created_at, updated_at) VALUES ('b', 'u1', 'B', 'now', 'now')").await;
-    bumps(&db, "INSERT INTO contacts (id, addressbook_id, uid, href, etag, vcard, full_name, created_at, updated_at)
-                VALUES ('p', 'b', 'p@x', 'p.vcf', '1', 'BEGIN:VCARD', 'P', 'now', 'now')").await;
+    bumps(
+        &db,
+        "INSERT INTO addressbooks (id, user_id, name, created_at, updated_at) VALUES ('b', 'u1', 'B', 'now', 'now')",
+    )
+    .await;
+    bumps(
+        &db,
+        "INSERT INTO contacts (id, addressbook_id, uid, href, etag, vcard, full_name, created_at, updated_at)
+                VALUES ('p', 'b', 'p@x', 'p.vcf', '1', 'BEGIN:VCARD', 'P', 'now', 'now')",
+    )
+    .await;
     bumps(&db, "UPDATE contacts SET href = 'q.vcf' WHERE id = 'p'").await;
     bumps(&db, "DELETE FROM contacts WHERE id = 'p'").await;
 
     bumps(&db, "INSERT INTO task_lists (id, user_id, name, color, created_at, updated_at) VALUES ('l', 'u1', 'L', '#000', 'now', 'now')").await;
-    bumps(&db, "INSERT INTO tasks (id, list_id, title, created_at, updated_at) VALUES ('t', 'l', 'T', 'now', 'now')").await;
+    bumps(&db, "INSERT INTO tasks (id, list_id, title, created_at, updated_at) VALUES ('t', 'l', 'T', 'now', 'now')")
+        .await;
     bumps(&db, "UPDATE tasks SET position = 3 WHERE id = 't'").await;
     bumps(&db, "DELETE FROM tasks WHERE id = 't'").await;
     bumps(&db, "DELETE FROM task_lists WHERE id = 'l'").await;
@@ -65,7 +78,10 @@ async fn fetching_a_subscription_without_changes_is_not_counted() {
         .await
         .unwrap();
     let before = rev(&db, "u1").await;
-    sqlx::query("UPDATE calendars SET synced_at = 'later', sync_attempted_at = 'later' WHERE id = 'c'").execute(&db).await.unwrap();
+    sqlx::query("UPDATE calendars SET synced_at = 'later', sync_attempted_at = 'later' WHERE id = 'c'")
+        .execute(&db)
+        .await
+        .unwrap();
     assert_eq!(rev(&db, "u1").await, before);
     bumps(&db, "UPDATE calendars SET sync_error = 'offline' WHERE id = 'c'").await;
 }

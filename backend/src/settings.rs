@@ -32,7 +32,8 @@ pub struct SettingsStore {
 
 impl SettingsStore {
     pub async fn load(db: &SqlitePool, config: &Config) -> anyhow::Result<Self> {
-        let defaults = Settings { allow_registration: config.allow_registration, token_ttl_days: config.token_ttl_days };
+        let defaults =
+            Settings { allow_registration: config.allow_registration, token_ttl_days: config.token_ttl_days };
         let store = Self { current: RwLock::new(defaults.clone()), defaults };
         store.reload(db).await?;
         Ok(store)
@@ -72,8 +73,9 @@ impl SettingsStore {
         allow_registration: Option<bool>,
         token_ttl_days: Option<i64>,
     ) -> anyhow::Result<Settings> {
-        let mut tx = crate::begin_write(db).await?;
-        let upsert = "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+        let mut tx = crate::db::begin_write(db).await?;
+        let upsert =
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
         if let Some(v) = allow_registration {
             sqlx::query(upsert).bind(KEY_ALLOW_REGISTRATION).bind(v.to_string()).execute(&mut *tx).await?;
         }

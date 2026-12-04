@@ -1,9 +1,9 @@
+use crate::i18n::tr;
 use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
-use crate::i18n::tr;
 use serde_json::json;
 
 #[derive(Debug, thiserror::Error)]

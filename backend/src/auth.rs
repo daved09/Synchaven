@@ -46,8 +46,7 @@ impl JwtKeys {
             exp: exp.timestamp(),
             iat_ms: Some(now.timestamp_millis()),
         };
-        let token = encode(&Header::default(), &claims, &self.encoding)
-            .map_err(|e| AppError::Internal(e.into()))?;
+        let token = encode(&Header::default(), &claims, &self.encoding).map_err(|e| AppError::Internal(e.into()))?;
         Ok((token, exp))
     }
 
@@ -113,9 +112,7 @@ impl FromRequestParts<AppState> for AuthUser {
         match row {
             None => Err(AppError::Unauthorized(tr!("auth.user_gone"))),
             Some((true, _)) => Err(AppError::Unauthorized(tr!("auth.account_disabled"))),
-            Some((false, after)) if revoked(issued_at, after) => {
-                Err(AppError::Unauthorized(tr!("auth.session_ended")))
-            }
+            Some((false, after)) if revoked(issued_at, after) => Err(AppError::Unauthorized(tr!("auth.session_ended"))),
             Some(_) => Ok(AuthUser { id }),
         }
     }

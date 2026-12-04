@@ -105,13 +105,8 @@ fn encrypt_with_cost(plain: &[u8], passphrase: &str, memory_kib: u32, iterations
     let mut nonce = [0u8; NONCE_LEN];
     rand::rngs::OsRng.fill_bytes(&mut salt);
     rand::rngs::OsRng.fill_bytes(&mut nonce);
-    let kdf = Kdf {
-        algorithm: ALGORITHM.into(),
-        memory_kib,
-        iterations,
-        parallelism: PARALLELISM,
-        salt: B64.encode(salt),
-    };
+    let kdf =
+        Kdf { algorithm: ALGORITHM.into(), memory_kib, iterations, parallelism: PARALLELISM, salt: B64.encode(salt) };
     let key = kdf.key(passphrase)?;
     let aad = kdf.aad(FORMAT_VERSION);
     let ciphertext = Aes256Gcm::new_from_slice(&key)
@@ -150,11 +145,8 @@ pub fn decrypt(data: &[u8], passphrase: &str) -> Result<Vec<u8>, ImportError> {
     {
         return Err(invalid("unsupported key derivation parameters".into()));
     }
-    let nonce: [u8; NONCE_LEN] = B64
-        .decode(&file.nonce)
-        .ok()
-        .and_then(|n| n.try_into().ok())
-        .ok_or_else(|| invalid("invalid nonce".into()))?;
+    let nonce: [u8; NONCE_LEN] =
+        B64.decode(&file.nonce).ok().and_then(|n| n.try_into().ok()).ok_or_else(|| invalid("invalid nonce".into()))?;
     let ciphertext = B64.decode(&file.ciphertext).map_err(|e| invalid(e.to_string()))?;
     let key = k.key(passphrase).map_err(|e| invalid(e.to_string()))?;
     let aad = k.aad(file.format_version);

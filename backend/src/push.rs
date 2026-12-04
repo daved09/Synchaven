@@ -160,9 +160,8 @@ fn encrypt(payload: &[u8], p256dh: &str, auth: &str, sender: &SecretKey, salt: &
     let mut plain = payload.to_vec();
     plain.push(2); // delimiter byte of the last record, no padding
     let cipher = Aes128Gcm::new_from_slice(&cek).expect("16-byte key");
-    let encrypted = cipher
-        .encrypt(&nonce.into(), plain.as_slice())
-        .map_err(|_| anyhow::anyhow!("Encryption failed"))?;
+    let encrypted =
+        cipher.encrypt(&nonce.into(), plain.as_slice()).map_err(|_| anyhow::anyhow!("Encryption failed"))?;
 
     let mut body = Vec::with_capacity(16 + 4 + 1 + as_public.len() + encrypted.len());
     body.extend_from_slice(salt);

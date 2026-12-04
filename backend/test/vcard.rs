@@ -1,4 +1,6 @@
 use super::*;
+use chrono::Utc;
+use contact::{Address, TypedValue};
 
 const V3: &str = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//DAVx5\r\nUID:abc-1\r\nFN:Erika Mustermann\r\nN:Mustermann;Erika;;Dr.;\r\nORG:Firma\\, GmbH;Vertrieb\r\nitem1.TEL:+49 30 1234\r\nitem1.X-ABLabel:Zentrale\r\nTEL;TYPE=CELL:0171 555\r\nEMAIL;TYPE=WORK:erika@example.org\r\nADR;TYPE=HOME:;;Heidestr. 17;Köln;;51147;Deutschland\r\nBDAY:1964-08-12\r\nNOTE:Zeile 1\\nZeile 2\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n SkZJRg==\r\nX-CUSTOM:bleibt\r\nEND:VCARD\r\n";
 
@@ -127,7 +129,12 @@ fn full_name_follows_name_parts() {
 
 #[test]
 fn nickname_is_display_name() {
-    let mut d = ContactData { given_name: "Johannes".into(), family_name: "Müller".into(), nickname: " Hannes ".into(), ..Default::default() };
+    let mut d = ContactData {
+        given_name: "Johannes".into(),
+        family_name: "Müller".into(),
+        nickname: " Hannes ".into(),
+        ..Default::default()
+    };
     d.normalize();
     assert_eq!(d.full_name, "Hannes");
 
@@ -143,9 +150,10 @@ fn nickname_is_display_name() {
 
 #[test]
 fn categories() {
-    let mut card =
-        parse_cards("BEGIN:VCARD\nVERSION:3.0\nFN:A\nCATEGORIES:Familie,Freunde\\, alt\nCATEGORIES:familie,Arbeit\nEND:VCARD\n")
-            .remove(0);
+    let mut card = parse_cards(
+        "BEGIN:VCARD\nVERSION:3.0\nFN:A\nCATEGORIES:Familie,Freunde\\, alt\nCATEGORIES:familie,Arbeit\nEND:VCARD\n",
+    )
+    .remove(0);
     let old = extract(&card);
     assert_eq!(old.categories, ["Familie", "Freunde, alt", "Arbeit"]);
     assert!(search_text(&old).contains("arbeit"));
@@ -171,6 +179,7 @@ fn categories() {
 
 #[test]
 fn apple_birthday_without_year() {
-    let card = parse_cards("BEGIN:VCARD\nVERSION:3.0\nFN:A\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-05-12\nEND:VCARD\n").remove(0);
+    let card =
+        parse_cards("BEGIN:VCARD\nVERSION:3.0\nFN:A\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-05-12\nEND:VCARD\n").remove(0);
     assert_eq!(extract(&card).birthday, "--05-12");
 }

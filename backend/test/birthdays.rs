@@ -43,8 +43,11 @@ fn leap_day_falls_back_to_feb_28() {
     let from = chrono::Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
     let to = chrono::Utc.with_ymd_and_hms(2029, 1, 1, 0, 0, 0).unwrap();
     let occ = crate::recurrence::occurrences(&ev, from, to);
-    assert_eq!(occ, vec![
-        chrono::Utc.with_ymd_and_hms(2027, 2, 28, 0, 0, 0).unwrap(),
-        chrono::Utc.with_ymd_and_hms(2028, 2, 29, 0, 0, 0).unwrap(),
-    ]);
+    assert_eq!(
+        occ,
+        vec![
+            chrono::Utc.with_ymd_and_hms(2027, 2, 28, 0, 0, 0).unwrap(),
+            chrono::Utc.with_ymd_and_hms(2028, 2, 29, 0, 0, 0).unwrap(),
+        ]
+    );
 }

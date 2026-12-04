@@ -11,7 +11,7 @@ mod admin;
 mod auth;
 mod calendars;
 mod contacts;
-pub mod events;
+mod events;
 mod ical;
 mod push;
 mod security;
@@ -33,10 +33,7 @@ pub fn api_router() -> Router<AppState> {
         .route("/auth/app-passwords/{id}", axum::routing::delete(security::delete_app_password))
         .route("/changes", get(changes))
         .route("/calendars", get(calendars::list).post(calendars::create))
-        .route(
-            "/calendars/{id}",
-            get(calendars::get).put(calendars::update).delete(calendars::delete),
-        )
+        .route("/calendars/{id}", get(calendars::get).put(calendars::update).delete(calendars::delete))
         .route("/calendars/{id}/refresh", post(calendars::refresh))
         .route("/calendars/{id}/events", get(events::list_series))
         .route("/calendars/{id}/export", get(ical::export))
@@ -63,15 +60,15 @@ pub fn api_router() -> Router<AppState> {
         .route("/push/public-key", get(push::public_key))
         .route("/push/subscriptions", post(push::subscribe).delete(push::unsubscribe))
         .route("/push/test", post(push::test))
-        .route("/admin/overview", get(admin::overview))
-        .route("/admin/settings", get(admin::get_settings).put(admin::update_settings))
-        .route("/admin/users", get(admin::list_users).post(admin::create))
-        .route("/admin/users/{id}", put(admin::update).delete(admin::delete))
-        .route("/admin/users/{id}/logout", post(admin::logout_everywhere))
-        .route("/admin/logs", get(admin::logs).delete(admin::clear_logs))
-        .route("/admin/export", post(admin::export))
+        .route("/admin/overview", get(admin::system::overview))
+        .route("/admin/settings", get(admin::system::get_settings).put(admin::system::update_settings))
+        .route("/admin/users", get(admin::users::list_users).post(admin::users::create))
+        .route("/admin/users/{id}", put(admin::users::update).delete(admin::users::delete))
+        .route("/admin/users/{id}/logout", post(admin::users::logout_everywhere))
+        .route("/admin/logs", get(admin::system::logs).delete(admin::system::clear_logs))
+        .route("/admin/export", post(admin::backup::export))
         // Exports with many contact photos are considerably larger than the general limit
-        .route("/admin/import", post(admin::import).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
+        .route("/admin/import", post(admin::backup::import).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .fallback(|| async { AppError::NotFound })
 }
 
@@ -81,10 +78,8 @@ async fn changes(
     axum::extract::State(state): axum::extract::State<AppState>,
     user: crate::auth::AuthUser,
 ) -> Result<Json<Value>, AppError> {
-    let rev: i64 = sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?")
-        .bind(&user.id)
-        .fetch_one(&state.db)
-        .await?;
+    let rev: i64 =
+        sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(&user.id).fetch_one(&state.db).await?;
     Ok(Json(json!({ "rev": rev })))
 }
 

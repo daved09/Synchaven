@@ -23,10 +23,10 @@ use sqlx::SqliteConnection;
 
 use crate::{
     error::AppResult,
+    events::EventData,
     i18n::{tr_in, Lang},
     ical,
     models::{EventInput, EventRow},
-    routes::events::EventData,
     time, AppState,
 };
 
@@ -251,7 +251,8 @@ fn classify(e: reqwest::Error) -> FetchError {
 
 /// Name for a new subscription from the file (`X-WR-CALNAME`), at most 100 characters
 pub fn feed_name(feed: &Feed) -> Option<String> {
-    ical::calendar_property(&feed.text, "X-WR-CALNAME").map(|n| n.chars().take(100).collect::<String>().trim().to_string())
+    ical::calendar_property(&feed.text, "X-WR-CALNAME")
+        .map(|n| n.chars().take(100).collect::<String>().trim().to_string())
 }
 
 /// The events of a file as (UID, data). Modified single occurrences become events of their own and are excluded from
@@ -319,7 +320,11 @@ pub fn events_of(feed: &Feed, calendar_id: &str) -> Result<Vec<(String, EventDat
 
 /// Replaces the calendar's events with those of the file; unchanged events are not touched.
 /// Returns (added or changed, removed).
-pub async fn apply(conn: &mut SqliteConnection, calendar_id: &str, events: &[(String, EventData)]) -> AppResult<(usize, usize)> {
+pub async fn apply(
+    conn: &mut SqliteConnection,
+    calendar_id: &str,
+    events: &[(String, EventData)],
+) -> AppResult<(usize, usize)> {
     let existing: Vec<EventRow> =
         sqlx::query_as("SELECT * FROM events WHERE calendar_id = ?").bind(calendar_id).fetch_all(&mut *conn).await?;
     let mut by_uid: HashMap<&str, &EventRow> = existing.iter().map(|e| (e.uid.as_str(), e)).collect();
@@ -396,12 +401,11 @@ pub async fn apply(conn: &mut SqliteConnection, calendar_id: &str, events: &[(St
 /// Fetches a subscription and stores the result (events or error). `Err` only for database errors;
 /// a failed fetch is returned as `Ok(Some(error))` and stored in `sync_error`.
 pub async fn refresh(state: &AppState, calendar_id: &str, lang: Lang) -> AppResult<Option<FetchError>> {
-    let row: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT source_url FROM calendars WHERE id = ? AND kind = ?")
-            .bind(calendar_id)
-            .bind(KIND)
-            .fetch_optional(&state.db)
-            .await?;
+    let row: Option<(Option<String>,)> = sqlx::query_as("SELECT source_url FROM calendars WHERE id = ? AND kind = ?")
+        .bind(calendar_id)
+        .bind(KIND)
+        .fetch_optional(&state.db)
+        .await?;
     let Some((Some(source_url),)) = row else { return Ok(None) };
 
     let result = match normalize_url(&source_url) {
@@ -413,7 +417,7 @@ pub async fn refresh(state: &AppState, calendar_id: &str, lang: Lang) -> AppResu
     };
     let now = time::to_db(time::now());
     let _guard = state.subscriptions.apply_lock.lock().await;
-    let mut tx = crate::begin_write(&state.db).await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     let error = match result {
         Ok(events) => {
             let (changed, removed) = apply(&mut tx, calendar_id, &events).await?;

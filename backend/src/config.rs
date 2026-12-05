@@ -35,15 +35,10 @@ impl Config {
         std::fs::create_dir_all(&data_dir).context("Cannot create DATA_DIR")?;
         let static_dir = PathBuf::from(env_or("STATIC_DIR", "./static"));
         let token_ttl_days = env_or("TOKEN_TTL_DAYS", "30").parse().context("Invalid TOKEN_TTL_DAYS")?;
-        let allow_registration = matches!(
-            env_or("ALLOW_REGISTRATION", "false").to_lowercase().as_str(),
-            "1" | "true" | "yes" | "ja"
-        );
-        let cors_origins = env_or("CORS_ORIGINS", "")
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
+        let allow_registration =
+            matches!(env_or("ALLOW_REGISTRATION", "false").to_lowercase().as_str(), "1" | "true" | "yes" | "ja");
+        let cors_origins =
+            env_or("CORS_ORIGINS", "").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
 
         if std::env::var("ADMIN_EMAILS").is_ok_and(|v| !v.trim().is_empty()) {
             tracing::warn!(
@@ -64,7 +59,17 @@ impl Config {
             None => load_or_create_secret(&data_dir)?,
         };
 
-        Ok(Self { bind, data_dir, static_dir, jwt_secret, token_ttl_days, allow_registration, cors_origins, vapid_subject, subscriptions_allow_private })
+        Ok(Self {
+            bind,
+            data_dir,
+            static_dir,
+            jwt_secret,
+            token_ttl_days,
+            allow_registration,
+            cors_origins,
+            vapid_subject,
+            subscriptions_allow_private,
+        })
     }
 
     pub fn db_path(&self) -> PathBuf {

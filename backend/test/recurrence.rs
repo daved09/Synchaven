@@ -43,10 +43,10 @@ fn exdates_and_range() {
     let to = Utc.with_ymd_and_hms(2026, 1, 5, 0, 0, 0).unwrap();
     let occ = occurrences(&ev, from, to);
     // Jan 2 (still running until 12:00), Jan 3 excluded, Jan 4
-    assert_eq!(occ, vec![
-        Utc.with_ymd_and_hms(2026, 1, 2, 10, 0, 0).unwrap(),
-        Utc.with_ymd_and_hms(2026, 1, 4, 10, 0, 0).unwrap(),
-    ]);
+    assert_eq!(
+        occ,
+        vec![Utc.with_ymd_and_hms(2026, 1, 2, 10, 0, 0).unwrap(), Utc.with_ymd_and_hms(2026, 1, 4, 10, 0, 0).unwrap(),]
+    );
 }
 
 #[test]
@@ -64,7 +64,8 @@ fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
 #[test]
 fn task_done_early_moves_one_step() {
     let due = utc(2026, 12, 1, 0, 0);
-    let (next, rule) = next_task_due("FREQ=MONTHLY;BYMONTHDAY=1", due, chrono_tz::UTC, true, utc(2026, 11, 28, 10, 0)).unwrap();
+    let (next, rule) =
+        next_task_due("FREQ=MONTHLY;BYMONTHDAY=1", due, chrono_tz::UTC, true, utc(2026, 11, 28, 10, 0)).unwrap();
     assert_eq!(next, utc(2027, 1, 1, 0, 0));
     assert_eq!(rule, "FREQ=MONTHLY;BYMONTHDAY=1");
 }
@@ -77,7 +78,9 @@ fn overdue_all_day_task_jumps_past_today() {
     let (next, _) = next_task_due("FREQ=DAILY", due, chrono_tz::UTC, true, now).unwrap();
     assert_eq!(next, utc(2026, 11, 30, 0, 0));
     // Weekly on Mondays, done on Wednesday: next Monday
-    let (next, _) = next_task_due("FREQ=WEEKLY;BYDAY=MO", utc(2026, 11, 23, 0, 0), chrono_tz::UTC, true, utc(2026, 11, 25, 9, 0)).unwrap();
+    let (next, _) =
+        next_task_due("FREQ=WEEKLY;BYDAY=MO", utc(2026, 11, 23, 0, 0), chrono_tz::UTC, true, utc(2026, 11, 25, 9, 0))
+            .unwrap();
     assert_eq!(next, utc(2026, 11, 30, 0, 0));
 }
 
@@ -105,11 +108,19 @@ fn timed_task_keeps_local_time_and_next_is_after_now() {
 fn count_is_reduced_and_series_ends() {
     let due = utc(2026, 11, 2, 0, 0);
     // Weekly, 3 times; done late on Nov 12 skips the occurrence on Nov 9: one left
-    let (next, rule) = next_task_due("FREQ=WEEKLY;COUNT=3", due, chrono_tz::UTC, true, utc(2026, 11, 12, 0, 0)).unwrap();
+    let (next, rule) =
+        next_task_due("FREQ=WEEKLY;COUNT=3", due, chrono_tz::UTC, true, utc(2026, 11, 12, 0, 0)).unwrap();
     assert_eq!(next, utc(2026, 11, 16, 0, 0));
     assert_eq!(rule, "FREQ=WEEKLY;COUNT=1");
     assert!(next_task_due(&rule, next, chrono_tz::UTC, true, utc(2026, 11, 16, 9, 0)).is_none());
     // UNTIL: no occurrence left
-    assert!(next_task_due("FREQ=DAILY;UNTIL=20261130T235959Z", utc(2026, 11, 30, 0, 0), chrono_tz::UTC, true, utc(2026, 11, 30, 8, 0)).is_none());
+    assert!(next_task_due(
+        "FREQ=DAILY;UNTIL=20261130T235959Z",
+        utc(2026, 11, 30, 0, 0),
+        chrono_tz::UTC,
+        true,
+        utc(2026, 11, 30, 8, 0)
+    )
+    .is_none());
     assert!(next_task_due("FREQ=NEVER", due, chrono_tz::UTC, true, due).is_none());
 }

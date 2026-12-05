@@ -10,41 +10,12 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    auth::{verify_password, AuthUser},
+    accounts,
+    auth::AuthUser,
     error::{AppError, AppResult},
     i18n::tr,
-    models::UserRow,
     time, totp, AppState,
 };
-
-use super::auth::load_user;
-
-/// Checks the account password again – changes to the sign-in need it, not only the session.
-async fn require_password(user: &UserRow, password: Option<&str>) -> AppResult<()> {
-    let (password, hash) = (password.unwrap_or("").to_string(), user.password_hash.clone());
-    let ok = tokio::task::spawn_blocking(move || verify_password(&password, &hash)).await.unwrap_or(false);
-    if !ok {
-        tracing::warn!("Account {}: rejected security change with wrong password", user.id);
-        return Err(AppError::Unauthorized(tr!("auth.current_password_wrong")));
-    }
-    Ok(())
-}
-
-/// Password and – with two-factor authentication on – a code of the second factor
-pub(super) async fn require_password_and_code(
-    state: &AppState,
-    user: &UserRow,
-    password: Option<&str>,
-    code: Option<&str>,
-) -> AppResult<()> {
-    require_password(user, password).await?;
-    if let Some(secret) = &user.totp_secret {
-        let code = code.map(str::trim).filter(|c| !c.is_empty());
-        let Some(code) = code else { return Err(AppError::TotpRequired(tr!("auth.totp_required"))) };
-        totp::verify_second_factor(state, &user.id, secret, code).await?;
-    }
-    Ok(())
-}
 
 // ---------- TOTP ----------
 
@@ -90,11 +61,11 @@ pub async fn setup(
     auth: AuthUser,
     Json(input): Json<PasswordInput>,
 ) -> AppResult<Json<TotpSetup>> {
-    let user = load_user(&state, &auth.id).await?;
+    let user = accounts::load(&state.db, &auth.id).await?;
     if user.totp_secret.is_some() {
         return Err(AppError::Conflict(tr!("auth.totp_already_enabled")));
     }
-    require_password(&user, input.current_password.as_deref()).await?;
+    accounts::require_password(&user, input.current_password.as_deref()).await?;
     let secret = totp::generate_secret();
     sqlx::query("UPDATE users SET totp_pending_secret = ? WHERE id = ?")
         .bind(state.secrets.encrypt(&user.id, &secret))
@@ -168,27 +139,15 @@ pub async fn disable(
     auth: AuthUser,
     Json(input): Json<PasswordCodeInput>,
 ) -> AppResult<StatusCode> {
-    let user = load_user(&state, &auth.id).await?;
+    let user = accounts::load(&state.db, &auth.id).await?;
     if user.totp_secret.is_none() {
         return Err(AppError::BadRequest(tr!("auth.totp_not_enabled")));
     }
-    require_password_and_code(&state, &user, input.current_password.as_deref(), input.code.as_deref()).await?;
-    disable_for(&state, &user.id).await?;
+    accounts::require_password_and_code(&state, &user, input.current_password.as_deref(), input.code.as_deref())
+        .await?;
+    accounts::disable_totp(&state.db, &user.id).await?;
     tracing::info!("Account {}: two-factor authentication disabled", user.id);
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Turns two-factor authentication off (also used by the admin page)
-pub(super) async fn disable_for(state: &AppState, user_id: &str) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE users SET totp_secret = NULL, totp_pending_secret = NULL, totp_last_step = NULL, \
-         totp_recovery_codes = '[]', updated_at = ? WHERE id = ?",
-    )
-    .bind(time::to_db(time::now()))
-    .bind(user_id)
-    .execute(&state.db)
-    .await?;
-    Ok(())
 }
 
 /// `POST /api/auth/totp/recovery-codes` – new recovery codes; the old ones become invalid
@@ -197,11 +156,12 @@ pub async fn regenerate_recovery_codes(
     auth: AuthUser,
     Json(input): Json<PasswordCodeInput>,
 ) -> AppResult<Json<RecoveryCodes>> {
-    let user = load_user(&state, &auth.id).await?;
+    let user = accounts::load(&state.db, &auth.id).await?;
     if user.totp_secret.is_none() {
         return Err(AppError::BadRequest(tr!("auth.totp_not_enabled")));
     }
-    require_password_and_code(&state, &user, input.current_password.as_deref(), input.code.as_deref()).await?;
+    accounts::require_password_and_code(&state, &user, input.current_password.as_deref(), input.code.as_deref())
+        .await?;
     let (codes, hashes) = totp::generate_recovery_codes();
     sqlx::query("UPDATE users SET totp_recovery_codes = ? WHERE id = ?")
         .bind(&hashes)
@@ -270,14 +230,16 @@ pub async fn create_app_password(
     auth: AuthUser,
     Json(input): Json<CreateAppPasswordInput>,
 ) -> AppResult<(StatusCode, Json<AppPassword>)> {
-    let user = load_user(&state, &auth.id).await?;
+    let user = accounts::load(&state.db, &auth.id).await?;
     let name: String = input.name.trim().chars().take(100).collect();
     if name.is_empty() {
         return Err(AppError::BadRequest(tr!("auth.app_password_name_empty")));
     }
-    require_password(&user, input.current_password.as_deref()).await?;
-    let (count,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM app_passwords WHERE user_id = ?").bind(&user.id).fetch_one(&state.db).await?;
+    accounts::require_password(&user, input.current_password.as_deref()).await?;
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM app_passwords WHERE user_id = ?")
+        .bind(&user.id)
+        .fetch_one(&state.db)
+        .await?;
     if count >= MAX_APP_PASSWORDS {
         return Err(AppError::BadRequest(tr!("auth.app_password_limit", max = MAX_APP_PASSWORDS)));
     }
@@ -297,15 +259,6 @@ pub async fn create_app_password(
         StatusCode::CREATED,
         Json(AppPassword { id, name, created_at: now, last_used_at: None, password: Some(password) }),
     ))
-}
-
-/// Deletes all app passwords of an account – on a new password, so sync clients signed in with one lose access too.
-pub(super) async fn revoke_app_passwords<'e, E>(db: E, user_id: &str) -> AppResult<u64>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
-    let res = sqlx::query("DELETE FROM app_passwords WHERE user_id = ?").bind(user_id).execute(db).await?;
-    Ok(res.rows_affected())
 }
 
 /// `DELETE /api/auth/app-passwords/{id}` – CardDAV clients using it can no longer sign in

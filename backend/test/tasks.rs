@@ -134,7 +134,10 @@ fn kept_recurrence_is_dropped_without_due_date() {
     let due = chrono::Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap();
     // Field missing (older clients): the rule and time zone are kept ...
     let kept = validate_task(input(Some(due), true)).unwrap();
-    assert_eq!(resolve_recurrence(Some(&row), &kept, None).unwrap(), (Some("FREQ=DAILY".into()), "Europe/Berlin".into()));
+    assert_eq!(
+        resolve_recurrence(Some(&row), &kept, None).unwrap(),
+        (Some("FREQ=DAILY".into()), "Europe/Berlin".into())
+    );
     // ... but not without a date, or for a subtask
     let undated = validate_task(input(None, true)).unwrap();
     assert_eq!(resolve_recurrence(Some(&row), &undated, None).unwrap().0, None);

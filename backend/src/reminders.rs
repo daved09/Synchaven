@@ -59,11 +59,7 @@ pub fn validate(mut list: Vec<i32>, all_day: bool) -> Result<Vec<i32>, String> {
     }
     let min = if all_day { MIN_ALL_DAY } else { 0 };
     if list.iter().any(|m| *m < min || *m > MAX_BEFORE) {
-        return Err(if all_day {
-            tr!("reminders.range_all_day")
-        } else {
-            tr!("reminders.range")
-        });
+        return Err(if all_day { tr!("reminders.range_all_day") } else { tr!("reminders.range") });
     }
     Ok(list)
 }
@@ -93,7 +89,14 @@ pub struct Due {
 
 /// All reminders of the event whose time lies in (from, to].
 /// `tz` determines when an all-day event begins.
-pub fn due(ev: &Event, birth_year: Option<i64>, reminders: &[i32], tz: Tz, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Due> {
+pub fn due(
+    ev: &Event,
+    birth_year: Option<i64>,
+    reminders: &[i32],
+    tz: Tz,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Vec<Due> {
     let duration = ev.end - ev.start;
     let mut out = Vec::new();
     for &m in reminders {
@@ -260,13 +263,14 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
 
     let mut sent = 0usize;
     for (user_id, subs) in by_user {
-        let calendars: HashMap<String, CalendarRow> = sqlx::query_as::<_, CalendarRow>("SELECT * FROM calendars WHERE user_id = ?")
-            .bind(user_id)
-            .fetch_all(&state.db)
-            .await?
-            .into_iter()
-            .map(|c| (c.id.clone(), c))
-            .collect();
+        let calendars: HashMap<String, CalendarRow> =
+            sqlx::query_as::<_, CalendarRow>("SELECT * FROM calendars WHERE user_id = ?")
+                .bind(user_id)
+                .fetch_all(&state.db)
+                .await?
+                .into_iter()
+                .map(|c| (c.id.clone(), c))
+                .collect();
         // Single events only within the possible time window, series always
         let rows: Vec<EventRow> = sqlx::query_as(
             "SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.user_id = ?

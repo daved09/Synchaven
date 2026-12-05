@@ -23,8 +23,7 @@ fn main() {
         .iter()
         .find(|p| p.is_file())
         .unwrap_or_else(|| panic!("version.properties not found (searched: {candidates:?})"));
-    let content = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("Cannot read {}: {e}", path.display()));
+    let content = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("Cannot read {}: {e}", path.display()));
 
     let version = content
         .lines()

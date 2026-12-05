@@ -13,8 +13,18 @@ fn webcal_becomes_https_and_other_schemes_are_refused() {
 #[test]
 fn private_addresses_are_not_public() {
     for ip in [
-        "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.178.1", "169.254.169.254", "0.0.0.0", "100.64.0.1",
-        "::1", "::", "fd00::1", "fe80::1", "::ffff:192.168.0.1",
+        "127.0.0.1",
+        "10.1.2.3",
+        "172.16.0.1",
+        "192.168.178.1",
+        "169.254.169.254",
+        "0.0.0.0",
+        "100.64.0.1",
+        "::1",
+        "::",
+        "fd00::1",
+        "fe80::1",
+        "::ffff:192.168.0.1",
     ] {
         assert!(!is_public(ip.parse().unwrap()), "{ip}");
     }
@@ -90,7 +100,10 @@ fn events_of_a_feed() {
     assert_eq!(uids.len(), 4);
     assert!(uids.contains(&"newyear@example.org"));
     assert!(uids.contains(&"weekly@example.org"));
-    let moved = format!("weekly@example.org#{}", chrono::TimeZone::with_ymd_and_hms(&Utc, 2027, 1, 11, 9, 0, 0).unwrap().timestamp());
+    let moved = format!(
+        "weekly@example.org#{}",
+        chrono::TimeZone::with_ymd_and_hms(&Utc, 2027, 1, 11, 9, 0, 0).unwrap().timestamp()
+    );
     assert!(uids.contains(&moved.as_str()));
 
     let get = |uid: &str| &events.iter().find(|(u, _)| u == uid).unwrap().1;

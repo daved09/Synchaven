@@ -75,13 +75,9 @@ fn trigger(minutes: i32) -> String {
 /// `reminders` returns an event's reminders (its own or the calendar default).
 pub fn export(calendar_name: &str, events: &[Event], reminders: impl Fn(&Event) -> Vec<i32>) -> String {
     let mut out = String::new();
-    for line in [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//Synchaven//Synchaven//DE",
-        "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH",
-    ] {
+    for line in
+        ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Synchaven//Synchaven//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]
+    {
         fold(line, &mut out);
     }
     fold(&format!("X-WR-CALNAME:{}", escape(calendar_name)), &mut out);

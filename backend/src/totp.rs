@@ -213,8 +213,10 @@ pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret
             tracing::error!("Account {user_id}: {e:#}");
             AppError::Internal(e)
         })?;
-        let last: Option<(Option<i64>,)> =
-            sqlx::query_as("SELECT totp_last_step FROM users WHERE id = ?").bind(user_id).fetch_optional(&state.db).await?;
+        let last: Option<(Option<i64>,)> = sqlx::query_as("SELECT totp_last_step FROM users WHERE id = ?")
+            .bind(user_id)
+            .fetch_optional(&state.db)
+            .await?;
         let last = last.and_then(|(l,)| l);
         match matching_step(secret, code, current_step(), last) {
             // The condition in the UPDATE makes sure two simultaneous requests can't use the same code

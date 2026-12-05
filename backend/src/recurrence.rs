@@ -73,9 +73,7 @@ fn normalize_until(v: &str, tz: chrono_tz::Tz, all_day: bool) -> String {
 
 fn build(rule: &str, start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: bool) -> Result<RRuleSet, String> {
     let parsed: RRule<Unvalidated> = rule.parse().map_err(|e| tr!("recurrence.invalid", error = e))?;
-    parsed
-        .build(dtstart(start, tz, all_day))
-        .map_err(|e| tr!("recurrence.invalid", error = e))
+    parsed.build(dtstart(start, tz, all_day)).map_err(|e| tr!("recurrence.invalid", error = e))
 }
 
 /// Returns the start times of all occurrences that touch the range [from, to).
@@ -124,11 +122,8 @@ pub fn next_task_due(
     now: DateTime<Utc>,
 ) -> Option<(DateTime<Utc>, String)> {
     let set = build(rule, due, tz, all_day).ok()?;
-    let threshold = if all_day {
-        due.max(time::midnight_utc(now.with_timezone(&tz).date_naive()))
-    } else {
-        due.max(now)
-    };
+    let threshold =
+        if all_day { due.max(time::midnight_utc(now.with_timezone(&tz).date_naive())) } else { due.max(now) };
     let (index, next) = set
         .into_iter()
         .take(MAX_TASK_STEPS)

@@ -7,11 +7,11 @@ use axum::{
 
 use crate::{
     auth::AuthUser,
-    error::{AppError, AppResult},
     birthdays,
+    error::{AppError, AppResult},
     i18n,
     models::{Calendar, CalendarInput, CalendarRow},
-    reminders, subscriptions, time, AppState,
+    reminders, subscriptions, time, validate, AppState,
 };
 
 /// Events in this calendar are generated automatically and must not be changed by hand.
@@ -46,16 +46,8 @@ fn validate_defaults(input: &CalendarInput) -> AppResult<(Option<String>, Option
 }
 
 fn validate(input: &CalendarInput) -> AppResult<(String, Option<String>)> {
-    let name = validate_name(&input.name)?;
-    Ok((name, parse_color(input.color.as_deref())?))
-}
-
-fn validate_name(name: &str) -> AppResult<String> {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 100 {
-        return Err(AppError::BadRequest(tr!("validation.name_length")));
-    }
-    Ok(name.to_string())
+    let name = validate::name(&input.name)?;
+    Ok((name, validate::color(input.color.as_deref())?))
 }
 
 /// Fetches a new subscription's file before anything is stored, so a wrong address is reported right away.
@@ -69,19 +61,26 @@ async fn fetch_new(state: &AppState, source_url: &str) -> AppResult<(reqwest::Ur
 }
 
 /// Subscribes to a calendar file: the name may be empty, it is then taken from the file (or the host).
-async fn create_subscription(state: &AppState, user_id: &str, input: &CalendarInput, source_url: &str) -> AppResult<String> {
-    let color = parse_color(input.color.as_deref())?;
+async fn create_subscription(
+    state: &AppState,
+    user_id: &str,
+    input: &CalendarInput,
+    source_url: &str,
+) -> AppResult<String> {
+    let color = validate::color(input.color.as_deref())?;
     let (defaults, all_day_defaults) = validate_defaults(input)?;
     let (url, feed) = fetch_new(state, source_url).await?;
     let name = match input.name.trim() {
-        "" => subscriptions::feed_name(&feed).filter(|n| !n.is_empty()).unwrap_or_else(|| url.host_str().unwrap_or_default().to_string()),
+        "" => subscriptions::feed_name(&feed)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| url.host_str().unwrap_or_default().to_string()),
         n => n.to_string(),
     };
-    let name = validate_name(&name)?;
+    let name = validate::name(&name)?;
     let id = uuid::Uuid::new_v4().to_string();
     let events = subscriptions::events_of(&feed, &id).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?;
     let now = time::to_db(time::now());
-    let mut tx = crate::begin_write(&state.db).await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     sqlx::query(
         "INSERT INTO calendars (id, user_id, name, color, description, visible, kind, default_reminders,
          default_all_day_reminders, source_url, synced_at, sync_attempted_at, created_at, updated_at)
@@ -108,17 +107,6 @@ async fn create_subscription(state: &AppState, user_id: &str, input: &CalendarIn
     tx.commit().await?;
     tracing::info!("Account {user_id} subscribed to a calendar ({id}) with {} event(s)", events.len());
     Ok(id)
-}
-
-/// Color in the format `#RRGGBB` (upper case); `None` if missing or empty.
-pub fn parse_color(color: Option<&str>) -> AppResult<Option<String>> {
-    match color.map(str::trim) {
-        None | Some("") => Ok(None),
-        Some(c) if c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()) => {
-            Ok(Some(c.to_uppercase()))
-        }
-        Some(_) => Err(AppError::BadRequest(tr!("validation.color_format"))),
-    }
 }
 
 pub async fn list(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<Calendar>>> {
@@ -186,7 +174,10 @@ pub async fn update(
     let new_source = match new_source {
         Some(u) => {
             let (url, feed) = fetch_new(&state, u).await?;
-            Some((url, subscriptions::events_of(&feed, &id).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?))
+            Some((
+                url,
+                subscriptions::events_of(&feed, &id).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?,
+            ))
         }
         None => None,
     };
@@ -194,19 +185,19 @@ pub async fn update(
         "UPDATE calendars SET name = ?, color = ?, description = ?, visible = ?, default_reminders = ?,
          default_all_day_reminders = ?, updated_at = ? WHERE id = ?",
     )
-        .bind(&name)
-        .bind(color.unwrap_or(existing.color))
-        .bind(input.description.trim())
-        .bind(input.visible.unwrap_or(existing.visible))
-        .bind(defaults.unwrap_or(existing.default_reminders))
-        .bind(all_day_defaults.unwrap_or(existing.default_all_day_reminders))
-        .bind(time::to_db(time::now()))
-        .bind(&id)
-        .execute(&state.db)
-        .await?;
+    .bind(&name)
+    .bind(color.unwrap_or(existing.color))
+    .bind(input.description.trim())
+    .bind(input.visible.unwrap_or(existing.visible))
+    .bind(defaults.unwrap_or(existing.default_reminders))
+    .bind(all_day_defaults.unwrap_or(existing.default_all_day_reminders))
+    .bind(time::to_db(time::now()))
+    .bind(&id)
+    .execute(&state.db)
+    .await?;
     if let Some((url, events)) = new_source {
         let now = time::to_db(time::now());
-        let mut tx = crate::begin_write(&state.db).await?;
+        let mut tx = crate::db::begin_write(&state.db).await?;
         subscriptions::apply(&mut tx, &id, &events).await?;
         sqlx::query(
             "UPDATE calendars SET source_url = ?, synced_at = ?, sync_attempted_at = ?, sync_error = NULL WHERE id = ?",
@@ -224,7 +215,11 @@ pub async fn update(
 
 /// Fetches a subscribed calendar now. A failed fetch is not an error of the request: the calendar is returned with
 /// `sync_error` set (and keeps its previous events).
-pub async fn refresh(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<Json<Calendar>> {
+pub async fn refresh(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<Calendar>> {
     let cal = owned_calendar(&state, &auth.id, &id).await?;
     if cal.kind != subscriptions::KIND {
         return Err(AppError::BadRequest(tr!("calendar.not_subscription")));

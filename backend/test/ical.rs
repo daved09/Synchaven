@@ -42,7 +42,7 @@ fn export_roundtrip() {
         created_at: start,
         updated_at: start,
     };
-    let ics = export("Test", &[ev.clone()], |_| vec![-540, 0, 15, 2880]);
+    let ics = export("Test", std::slice::from_ref(&ev), |_| vec![-540, 0, 15, 2880]);
     assert!(ics.lines().all(|l| l.len() <= 76));
     let back = parse(&ics, chrono_tz::UTC).unwrap();
     assert_eq!(back[0].title, ev.title);

@@ -1,0 +1,174 @@
+//! Accounts in the admin page: list, create, change, sign out everywhere, delete.
+
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use super::require_admin;
+use crate::{
+    accounts::{self, AdminUpdate},
+    auth::AuthUser,
+    error::{AppError, AppResult},
+    i18n::tr,
+    time, AppState,
+};
+
+#[derive(sqlx::FromRow)]
+struct AdminUserRow {
+    id: String,
+    email: String,
+    name: String,
+    is_admin: bool,
+    disabled: bool,
+    created_at: String,
+    last_login_at: Option<String>,
+    totp_enabled: bool,
+    calendars: i64,
+    events: i64,
+    contacts: i64,
+    tasks: i64,
+    devices: i64,
+}
+
+#[derive(Serialize)]
+pub struct AdminUser {
+    id: String,
+    email: String,
+    name: String,
+    is_admin: bool,
+    disabled: bool,
+    created_at: DateTime<Utc>,
+    last_login_at: Option<DateTime<Utc>>,
+    /// Sign-in with two-factor authentication (TOTP)
+    totp_enabled: bool,
+    /// Own calendars (without the birthday calendar)
+    calendars: i64,
+    /// Events without birthdays
+    events: i64,
+    contacts: i64,
+    tasks: i64,
+    /// Browsers with notifications enabled
+    devices: i64,
+}
+
+impl From<AdminUserRow> for AdminUser {
+    fn from(r: AdminUserRow) -> Self {
+        Self {
+            id: r.id,
+            email: r.email,
+            name: r.name,
+            is_admin: r.is_admin,
+            disabled: r.disabled,
+            created_at: time::from_db(&r.created_at),
+            last_login_at: r.last_login_at.as_deref().map(time::from_db),
+            totp_enabled: r.totp_enabled,
+            calendars: r.calendars,
+            events: r.events,
+            contacts: r.contacts,
+            tasks: r.tasks,
+            devices: r.devices,
+        }
+    }
+}
+
+const USER_SELECT: &str = "SELECT u.id, u.email, u.name, u.is_admin, u.disabled, u.created_at, u.last_login_at, \
+    u.totp_secret IS NOT NULL AS totp_enabled, \
+    (SELECT COUNT(*) FROM calendars c WHERE c.user_id = u.id AND c.kind = 'default') AS calendars, \
+    (SELECT COUNT(*) FROM events e JOIN calendars c ON c.id = e.calendar_id \
+       WHERE c.user_id = u.id AND e.contact_id IS NULL AND e.subscribed = 0) AS events, \
+    (SELECT COUNT(*) FROM contacts k JOIN addressbooks a ON a.id = k.addressbook_id WHERE a.user_id = u.id) AS contacts, \
+    (SELECT COUNT(*) FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE l.user_id = u.id) AS tasks, \
+    (SELECT COUNT(*) FROM push_subscriptions p WHERE p.user_id = u.id) AS devices \
+    FROM users u";
+
+async fn load_admin_user(state: &AppState, id: &str) -> AppResult<AdminUser> {
+    Ok(sqlx::query_as::<_, AdminUserRow>(&format!("{USER_SELECT} WHERE u.id = ?"))
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?
+        .into())
+}
+
+/// `GET /api/admin/users` – all accounts, oldest first
+pub async fn list_users(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<AdminUser>>> {
+    require_admin(&state, &auth).await?;
+    let rows = sqlx::query_as::<_, AdminUserRow>(&format!("{USER_SELECT} ORDER BY u.created_at, u.rowid"))
+        .fetch_all(&state.db)
+        .await?;
+    Ok(Json(rows.into_iter().map(Into::into).collect()))
+}
+
+#[derive(Deserialize)]
+pub struct CreateUserInput {
+    email: String,
+    password: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    is_admin: bool,
+    /// Language for the initial data (`de`, `en`); default: the administrator's request language
+    language: Option<String>,
+}
+
+/// `POST /api/admin/users` – create an account, even if registration is closed
+pub async fn create(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(input): Json<CreateUserInput>,
+) -> AppResult<(StatusCode, Json<AdminUser>)> {
+    require_admin(&state, &auth).await?;
+    let lang = crate::i18n::parse_choice(input.language.as_deref())?.unwrap_or_else(crate::i18n::current);
+    let id =
+        accounts::create(&state.db, &input.email, &input.name, &input.password, Some(input.is_admin), lang).await?;
+    tracing::info!("Account {id} created by administrator {}", auth.id);
+    Ok((StatusCode::CREATED, Json(load_admin_user(&state, &id).await?)))
+}
+
+/// `PUT /api/admin/users/{id}` – only the given fields are changed
+pub async fn update(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+    Json(input): Json<AdminUpdate>,
+) -> AppResult<Json<AdminUser>> {
+    require_admin(&state, &auth).await?;
+    accounts::update_by_admin(&state.db, &auth.id, &id, input).await?;
+    tracing::info!("Account {id} changed by administrator {}", auth.id);
+    Ok(Json(load_admin_user(&state, &id).await?))
+}
+
+/// `POST /api/admin/users/{id}/logout` – invalidate all tokens of the account (CardDAV uses the password)
+pub async fn logout_everywhere(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<AdminUser>> {
+    require_admin(&state, &auth).await?;
+    if id == auth.id {
+        return Err(AppError::BadRequest(tr!("admin.sign_out_self")));
+    }
+    if !accounts::sign_out_everywhere(&state.db, &id).await? {
+        return Err(AppError::NotFound);
+    }
+    accounts::remove_push_subscriptions(&state.db, &id).await?;
+    tracing::info!("Account {id} signed out everywhere by administrator {}", auth.id);
+    Ok(Json(load_admin_user(&state, &id).await?))
+}
+
+/// `DELETE /api/admin/users/{id}` – delete the account with all its data
+pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<StatusCode> {
+    require_admin(&state, &auth).await?;
+    if id == auth.id {
+        return Err(AppError::BadRequest(tr!("admin.cannot_delete_self")));
+    }
+    let res = sqlx::query("DELETE FROM users WHERE id = ?").bind(&id).execute(&state.db).await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    tracing::info!("Account {id} deleted by administrator {}", auth.id);
+    Ok(StatusCode::NO_CONTENT)
+}

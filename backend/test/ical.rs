@@ -1,5 +1,7 @@
 use super::*;
-use chrono::TimeZone;
+use chrono::{Duration, TimeZone, Utc};
+
+use crate::models::Event;
 
 #[test]
 fn parses_typical_file() {

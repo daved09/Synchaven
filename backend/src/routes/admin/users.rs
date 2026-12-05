@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::require_admin;
 use crate::{
-    accounts::{self, AdminUpdate},
+    accounts::{self, admin::AdminUpdate},
     auth::AuthUser,
     error::{AppError, AppResult},
     i18n::tr,
@@ -136,7 +136,7 @@ pub async fn update(
     Json(input): Json<AdminUpdate>,
 ) -> AppResult<Json<AdminUser>> {
     require_admin(&state, &auth).await?;
-    accounts::update_by_admin(&state.db, &auth.id, &id, input).await?;
+    accounts::admin::update_by_admin(&state.db, &auth.id, &id, input).await?;
     tracing::info!("Account {id} changed by administrator {}", auth.id);
     Ok(Json(load_admin_user(&state, &id).await?))
 }
@@ -151,7 +151,7 @@ pub async fn logout_everywhere(
     if id == auth.id {
         return Err(AppError::BadRequest(tr!("admin.sign_out_self")));
     }
-    if !accounts::sign_out_everywhere(&state.db, &id).await? {
+    if !accounts::admin::sign_out_everywhere(&state.db, &id).await? {
         return Err(AppError::NotFound);
     }
     accounts::remove_push_subscriptions(&state.db, &id).await?;

@@ -15,6 +15,7 @@ pub struct TestApp {
 }
 
 /// A signed-in account: `token` for the REST API, `app_password` for CardDAV
+#[derive(Clone)]
 pub struct TestUser {
     pub id: String,
     pub token: String,
@@ -40,7 +41,7 @@ impl Reply {
 impl TestApp {
     pub async fn start() -> Self {
         let dir = std::env::temp_dir().join(format!("synchaven-test-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("static")).unwrap();
         let config = Config {
             bind: "127.0.0.1:0".parse().unwrap(),
             data_dir: dir.clone(),
@@ -50,7 +51,8 @@ impl TestApp {
             allow_registration: false,
             cors_origins: vec![],
             vapid_subject: "mailto:test@example.org".into(),
-            subscriptions_allow_private: false,
+            // Subscriptions in the tests fetch files from this server itself
+            subscriptions_allow_private: true,
         };
         let db = crate::db::open_for_server(&config.db_path()).await.unwrap();
         let logs: &'static crate::logs::LogBuffer = Box::leak(Box::default());
@@ -61,6 +63,20 @@ impl TestApp {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
         Self { state, base, client, dir }
+    }
+
+    /// Address of a path on this server
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    /// Writes a file that the server delivers as part of the web UI (`/name`); `None` removes it.
+    pub fn static_file(&self, name: &str, content: Option<&str>) {
+        let path = self.state.config.static_dir.join(name);
+        match content {
+            Some(c) => std::fs::write(path, c).unwrap(),
+            None => std::fs::remove_file(path).unwrap(),
+        }
     }
 
     /// Creates an account directly in the database (no slow Argon2 hash) with an app password for CardDAV.
@@ -91,6 +107,19 @@ impl TestApp {
         .unwrap();
         let (token, _) = self.state.jwt.issue(&id, 30).unwrap();
         TestUser { id, token, app_password }
+    }
+
+    /// Like [`TestApp::user`], with a real (Argon2) password for the sign-in endpoints.
+    pub async fn user_with_password(&self, email: &str, password: &str) -> TestUser {
+        let user = self.user(email).await;
+        let hash = crate::auth::hash_password(password).unwrap();
+        sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+            .bind(hash)
+            .bind(&user.id)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        user
     }
 
     pub async fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: impl Into<String>) -> Reply {

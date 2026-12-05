@@ -164,6 +164,10 @@ pub struct EventRow {
     pub updated_at: String,
     /// Comes from a subscribed calendar
     pub subscribed: bool,
+    /// Linked contacts as a JSON list of IDs; only present in queries that select it
+    /// (see `routes::events::LINKED_CONTACTS`), otherwise `None`
+    #[sqlx(default)]
+    pub linked_contacts: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -184,6 +188,8 @@ pub struct Event {
     pub reminders: Option<Vec<i32>>,
     /// Contact whose birthday the event was generated from
     pub contact_id: Option<String>,
+    /// Contacts linked to the event (e.g. the people you meet), in the order they were added
+    pub contact_ids: Vec<String>,
     /// Automatically generated events cannot be edited.
     pub read_only: bool,
     pub created_at: DateTime<Utc>,
@@ -209,6 +215,7 @@ impl From<EventRow> for Event {
             reminders: r.reminders.as_deref().map(reminders::from_json),
             read_only: r.contact_id.is_some() || r.subscribed,
             contact_id: r.contact_id,
+            contact_ids: r.linked_contacts.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default(),
             created_at: from_db(&r.created_at),
             updated_at: from_db(&r.updated_at),
         }
@@ -234,6 +241,9 @@ pub struct EventInput {
     /// list: own reminders (empty = none).
     #[serde(default, deserialize_with = "present")]
     pub reminders: Option<Option<Vec<i32>>>,
+    /// Linked contacts. Field missing: existing links are kept (older clients); list: replaces them (empty = none).
+    #[serde(default)]
+    pub contact_ids: Option<Vec<String>>,
 }
 
 /// Distinguishes between "missing" (`None`) and `null` (`Some(None)`) for optional fields.
@@ -263,6 +273,8 @@ pub struct Occurrence {
     pub recurring: bool,
     pub rrule: Option<String>,
     pub contact_id: Option<String>,
+    /// Contacts linked to the event
+    pub contact_ids: Vec<String>,
     pub read_only: bool,
     /// The event's reminders in minutes before the start; `None` = calendar default
     pub reminders: Option<Vec<i32>>,

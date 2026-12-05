@@ -31,6 +31,29 @@ pub struct EventData {
     pub exdates: Vec<DateTime<Utc>>,
     /// `None`: leave unchanged; `Some(None)`: calendar default; `Some(Some(..))`: own reminders
     pub reminders: Option<Option<Vec<i32>>>,
+    /// Linked contacts without duplicates; `None`: leave unchanged
+    pub contact_ids: Option<Vec<String>>,
+}
+
+/// More contacts per event are rejected (protects the query in `check_contacts`).
+pub const MAX_CONTACTS: usize = 100;
+
+/// Column with the IDs of the linked contacts as a JSON list, for queries over `events e` into `EventRow`
+pub const LINKED_CONTACTS: &str =
+    "(SELECT json_group_array(contact_id ORDER BY position) FROM event_contacts WHERE event_id = e.id) AS linked_contacts";
+
+/// Trims the IDs and drops empty ones and duplicates, keeping the order.
+pub fn clean_contact_ids(ids: Vec<String>) -> AppResult<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for id in ids.into_iter().map(|id| id.trim().to_string()).filter(|id| !id.is_empty()) {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    if out.len() > MAX_CONTACTS {
+        return Err(AppError::BadRequest(tr!("event.too_many_contacts", max = MAX_CONTACTS)));
+    }
+    Ok(out)
 }
 
 impl EventData {
@@ -68,6 +91,7 @@ impl EventData {
             }
             other => other,
         };
+        let contact_ids = input.contact_ids.map(clean_contact_ids).transpose()?;
 
         Ok(Self {
             calendar_id: input.calendar_id,
@@ -81,6 +105,7 @@ impl EventData {
             rrule,
             exdates,
             reminders,
+            contact_ids,
         })
     }
 
@@ -133,14 +158,51 @@ pub async fn upsert(state: &AppState, uid: &str, data: &EventData) -> AppResult<
     Ok(id)
 }
 
+/// Fails unless every contact belongs to one of the user's address books.
+pub async fn check_contacts(db: &sqlx::SqlitePool, user_id: &str, ids: &[String]) -> AppResult<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT COUNT(*) FROM contacts c JOIN addressbooks a ON a.id = c.addressbook_id WHERE a.user_id = ",
+    );
+    qb.push_bind(user_id).push(" AND c.id IN (");
+    let mut sep = qb.separated(", ");
+    for id in ids {
+        sep.push_bind(id);
+    }
+    qb.push(")");
+    let (found,): (i64,) = qb.build_query_as().fetch_one(db).await?;
+    if found as usize != ids.len() {
+        return Err(AppError::BadRequest(tr!("event.unknown_contact")));
+    }
+    Ok(())
+}
+
+/// Replaces the contacts linked to an event (checked with `check_contacts` beforehand).
+pub async fn set_contacts(db: &sqlx::SqlitePool, event_id: &str, ids: &[String]) -> AppResult<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query("DELETE FROM event_contacts WHERE event_id = ?").bind(event_id).execute(&mut *tx).await?;
+    for (position, contact_id) in ids.iter().enumerate() {
+        sqlx::query("INSERT INTO event_contacts (event_id, contact_id, position) VALUES (?, ?, ?)")
+            .bind(event_id)
+            .bind(contact_id)
+            .bind(position as i64)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub fn new_uid() -> String {
     format!("{}@synchaven", uuid::Uuid::new_v4())
 }
 
 async fn owned_event(state: &AppState, user_id: &str, id: &str) -> AppResult<EventRow> {
-    sqlx::query_as::<_, EventRow>(
-        "SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE e.id = ? AND c.user_id = ?",
-    )
+    sqlx::query_as::<_, EventRow>(&format!(
+        "SELECT e.*, {LINKED_CONTACTS} FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE e.id = ? AND c.user_id = ?"
+    ))
     .bind(id)
     .bind(user_id)
     .fetch_optional(&state.db)
@@ -184,9 +246,9 @@ pub async fn list(
     }
     let (from, to) = (time::to_db(q.start), time::to_db(q.end));
 
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
-        "SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.user_id = ",
-    );
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
+        "SELECT e.*, {LINKED_CONTACTS} FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.user_id = "
+    ));
     qb.push_bind(&auth.id);
     qb.push(" AND e.start_at < ").push_bind(&to);
     qb.push(" AND (e.rrule IS NOT NULL OR e.end_at > ").push_bind(&from);
@@ -243,6 +305,7 @@ pub async fn list(
                 recurring,
                 rrule: ev.rrule.clone(),
                 contact_id: ev.contact_id.clone(),
+                contact_ids: ev.contact_ids.clone(),
                 read_only: ev.read_only,
                 reminders: ev.reminders.clone(),
             });
@@ -260,7 +323,8 @@ pub async fn list_series(
     Path(calendar_id): Path<String>,
 ) -> AppResult<Json<Vec<Event>>> {
     owned_calendar(&state, &auth.id, &calendar_id).await?;
-    let rows: Vec<EventRow> = sqlx::query_as("SELECT * FROM events WHERE calendar_id = ? ORDER BY start_at, id")
+    let sql = format!("SELECT e.*, {LINKED_CONTACTS} FROM events e WHERE e.calendar_id = ? ORDER BY e.start_at, e.id");
+    let rows: Vec<EventRow> = sqlx::query_as(&sql)
         .bind(&calendar_id)
         .fetch_all(&state.db)
         .await?;
@@ -278,7 +342,13 @@ pub async fn create(
 ) -> AppResult<(StatusCode, Json<Event>)> {
     let data = EventData::validate(input)?;
     ensure_writable(&owned_calendar(&state, &auth.id, &data.calendar_id).await?)?;
+    if let Some(ids) = &data.contact_ids {
+        check_contacts(&state.db, &auth.id, ids).await?;
+    }
     let id = upsert(&state, &new_uid(), &data).await?;
+    if let Some(ids) = &data.contact_ids {
+        set_contacts(&state.db, &id, ids).await?;
+    }
     Ok((StatusCode::CREATED, Json(owned_event(&state, &auth.id, &id).await?.into())))
 }
 
@@ -291,6 +361,9 @@ pub async fn update(
     editable_event(&state, &auth.id, &id).await?;
     let data = EventData::validate(input)?;
     ensure_writable(&owned_calendar(&state, &auth.id, &data.calendar_id).await?)?;
+    if let Some(ids) = &data.contact_ids {
+        check_contacts(&state.db, &auth.id, ids).await?;
+    }
     let (set_reminders, reminders) = data.reminders_db();
     sqlx::query(
         "UPDATE events SET calendar_id = ?, title = ?, description = ?, location = ?, start_at = ?, end_at = ?,
@@ -319,6 +392,9 @@ pub async fn update(
         }
         _ => e.into(),
     })?;
+    if let Some(ids) = &data.contact_ids {
+        set_contacts(&state.db, &id, ids).await?;
+    }
     Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
 }
 
@@ -358,3 +434,7 @@ pub async fn add_exdate(
         .await?;
     Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
 }
+
+#[cfg(test)]
+#[path = "../../test/routes/events.rs"]
+mod tests;

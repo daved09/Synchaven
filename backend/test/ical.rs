@@ -38,6 +38,7 @@ fn export_roundtrip() {
         exdates: vec![],
         reminders: None,
         contact_id: None,
+        contact_ids: vec![],
         read_only: false,
         created_at: start,
         updated_at: start,

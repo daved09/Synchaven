@@ -5,12 +5,14 @@ import { useDisplay } from 'vuetify'
 import { api } from '@/api/client'
 import type { EventInput } from '@/api/types'
 import { useCalendarsStore } from '@/stores/calendars'
+import { useContactsStore } from '@/stores/contacts'
 import { useEventsStore } from '@/stores/events'
 import { useNotifyStore } from '@/stores/notify'
 import {
   addDays, addMinutes, allDayToLocal, browserTimeZone, combine, dayKey, localToAllDay, parseDayKey, timeKey,
 } from '@/utils/date'
 import type { EventDraft } from '@/utils/draft'
+import { realName, subtitle } from '@/utils/contact'
 import { buildRRule, describeRRule, emptyForm, jsDayToCode, parseRRule, type RecurrenceForm } from '@/utils/rrule'
 import RecurrenceEditor from './RecurrenceEditor.vue'
 import ReminderEditor from './ReminderEditor.vue'
@@ -34,6 +36,7 @@ const props = defineProps<{
 
 const { xs } = useDisplay()
 const calendars = useCalendarsStore()
+const contacts = useContactsStore()
 const events = useEventsStore()
 const notify = useNotifyStore()
 
@@ -56,6 +59,8 @@ const rec = ref<RecurrenceForm>(emptyForm(new Date()))
 const isSeries = ref(false)
 /** Own reminders; `null` = calendar default */
 const ownReminders = ref<number[] | null>(null)
+/** Linked contacts, in the order they were added */
+const contactIds = ref<string[]>([])
 
 const start = computed(() => (allDay.value ? parseDayKey(startDate.value) ?? new Date() : combine(startDate.value, startTime.value)))
 const end = computed(() => (allDay.value ? parseDayKey(endDate.value) ?? new Date() : combine(endDate.value, endTime.value)))
@@ -92,6 +97,8 @@ watch(open, async (v) => {
       rec.value = parseRRule(ev.rrule, s)
       isSeries.value = !!ev.rrule
       ownReminders.value = ev.reminders
+      contactIds.value = ev.contact_ids ?? []
+      loadContacts(contactIds.value)
     } catch (e) {
       notify.fail(e)
       open.value = false
@@ -110,6 +117,8 @@ watch(open, async (v) => {
     rec.value = emptyForm(p.start)
     isSeries.value = false
     ownReminders.value = null
+    contactIds.value = []
+    loadContacts()
   }
   // Only after filling in: otherwise the cleared title field immediately reports an error
   await nextTick()
@@ -190,6 +199,14 @@ watch(allDay, () => {
 watch(() => calendars.writable, (list) => {
   if (open.value && !props.eventId && !calendarId.value) calendarId.value = list.find((c) => c.visible)?.id ?? list[0]?.id ?? ''
 })
+/** The calendar view doesn't load the contacts by itself */
+function loadContacts(ids: string[] = []) {
+  contacts.ensureLoaded(ids).catch((e) => notify.fail(e))
+}
+const contactItems = computed(() =>
+  contacts.sorted.map((c) => ({ title: realName(c), value: c.id, subtitle: subtitle(c) })),
+)
+
 const calendarItems = computed(() => calendars.writable.map((c) => ({ title: c.name, value: c.id, color: c.color })))
 
 async function save() {
@@ -208,6 +225,8 @@ async function save() {
     rrule: buildRRule(rec.value, s),
     exdates: exdates.value,
     reminders: ownReminders.value,
+    // Contacts deleted in the meantime would be rejected by the server
+    contact_ids: contacts.list.length ? contactIds.value.filter((id) => contacts.byId.has(id)) : contactIds.value,
   }
   saving.value = true
   try {
@@ -322,6 +341,15 @@ async function save() {
           <div class="row">
             <v-icon icon="mdi-map-marker-outline" class="row-icon" />
             <v-text-field v-model="location" :placeholder="$t('event.addLocation')" :aria-label="$t('event.location')" density="compact" hide-details />
+          </div>
+
+          <div class="row">
+            <v-icon icon="mdi-account-multiple-outline" class="row-icon" />
+            <v-autocomplete
+              v-model="contactIds" :items="contactItems" :item-props="true" multiple chips closable-chips auto-select-first
+              :placeholder="contactIds.length ? undefined : $t('event.addContacts')" :aria-label="$t('event.contacts')"
+              :no-data-text="$t('event.noContactsFound')" :loading="contacts.loading" density="compact" hide-details
+            />
           </div>
 
           <div class="row">

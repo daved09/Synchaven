@@ -5,6 +5,7 @@ import { useCalendarsStore } from '@/stores/calendars'
 import { describeSpan } from '@/utils/date'
 import { describeRRule } from '@/utils/rrule'
 import { describeReminder, sortReminders } from '@/utils/reminders'
+import EventContacts from './EventContacts.vue'
 
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ event: ViewEvent | null }>()
@@ -67,6 +68,7 @@ const reminders = computed(() => {
             target="_blank" rel="noopener noreferrer"
           >{{ event.location }}</a>
         </div>
+        <EventContacts :ids="event.contact_ids ?? []" />
         <div v-if="event.description" class="d-flex ga-4 mt-4 align-start">
           <v-icon icon="mdi-text" class="text-medium-emphasis" />
           <div class="text-body-large description">{{ event.description }}</div>

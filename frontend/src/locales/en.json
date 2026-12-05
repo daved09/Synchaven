@@ -121,7 +121,10 @@
     "noReminder": "No reminder",
     "useCalendarDefault": "Use calendar default",
     "addLocation": "Add location",
-    "location": "Location"
+    "location": "Location",
+    "contacts": "Contacts",
+    "addContacts": "Add contacts",
+    "noContactsFound": "No matching contacts"
   },
   "contact": {
     "types": {

@@ -35,6 +35,7 @@ export function draftEvent(d: EventDraft, color: string): ViewEvent {
     recurring: false,
     rrule: null,
     contact_id: null,
+    contact_ids: [],
     // Not draggable: times are changed in the dialog
     read_only: true,
     reminders: null,

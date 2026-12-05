@@ -294,6 +294,7 @@ pub fn events_of(feed: &Feed, calendar_id: &str) -> Result<Vec<(String, EventDat
         rrule,
         exdates: Some(exdates),
         reminders: Some(None),
+        contact_ids: None,
     };
 
     let mut out: HashMap<String, EventData> = HashMap::new();

@@ -16,6 +16,8 @@ Material 3 design** (Vuetify), a **REST API** for custom clients such as an Andr
 * **Reminders** per event and as a default per calendar (preset to 15 minutes before, all-day at 09:00 on the day;
   also for birthdays): as a push notification in the
   browser – even with the tab closed – and as an Android notification in the app
+* **Contacts in events:** link contacts to an event (e.g. the people you meet) and call them, send them a text
+  message or an email right from the event details (web UI)
 * iCalendar import and export (.ics) – compatible with Google Calendar, Outlook, Thunderbird, Apple
 * **Calendar subscriptions:** subscribe to public calendars by address (`https://` or `webcal://`), e.g. public
   holidays (suggestions for Germany, Austria, Switzerland, USA and the UK built in); the server refreshes them every

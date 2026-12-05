@@ -89,6 +89,8 @@ pub async fn import(
             l.truncate(reminders::MAX_COUNT);
             Some(l)
         }),
+        // Re-importing keeps the contacts linked in Synchaven
+        contact_ids: None,
     };
 
     for e in &masters {

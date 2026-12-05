@@ -264,6 +264,7 @@ events are **expanded into single occurrences on the server** – the app does n
   "recurring": true,
   "rrule": "FREQ=WEEKLY;BYDAY=MO;UNTIL=20261214T225959Z",
   "contact_id": null,
+  "contact_ids": ["8a2…"],
   "read_only": false,
   "reminders": null
 }
@@ -289,15 +290,22 @@ occurrence's title contains the age, e.g. `🎂 Erika Mustermann (62)`. `Event` 
   "timezone": "Europe/Berlin",
   "rrule": null,
   "exdates": [],
-  "reminders": [10, 1440]
+  "reminders": [10, 1440],
+  "contact_ids": ["8a2…"]
 }
 ```
-`description`, `location`, `all_day`, `timezone` (default `UTC`), `rrule`, `exdates`, `reminders` are optional.
+`description`, `location`, `all_day`, `timezone` (default `UTC`), `rrule`, `exdates`, `reminders`, `contact_ids` are optional.
 
 `reminders`: list of reminders in minutes before the start (see [Reminders](#reminders)). `null` means
 "the calendar's default reminders", `[]` "no reminder". **If the field is missing, the existing
 reminders stay unchanged** – new events then use the calendar default. This way, clients without
 reminder support (e.g. the sync with the Android calendar) don't overwrite anything.
+
+`contact_ids`: contacts linked to the event (e.g. the people you meet), in this order; the web UI shows them in
+the event details with buttons to call, text or email them. Every ID must be a contact in one of the user's
+address books (otherwise `400`), at most 100; duplicates are dropped. `[]` removes all links. **If the field is
+missing, the links stay unchanged.** Deleting a contact removes it from its events. `Event` and `Occurrence`
+always contain `contact_ids` (`[]` without links). Not to be confused with `contact_id` of birthday events.
 
 `Event` (series or single event) corresponds to the input plus `id`, `uid`, `created_at`, `updated_at`.
 

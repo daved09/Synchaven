@@ -181,6 +181,8 @@ export interface CalEvent {
   reminders: number[] | null
   /** Contact whose birthday the event was generated from */
   contact_id: string | null
+  /** Contacts linked to the event (e.g. the people you meet) */
+  contact_ids: string[]
   read_only: boolean
   created_at: string
   updated_at: string
@@ -199,6 +201,8 @@ export interface EventInput {
   exdates?: string[]
   /** `null` = calendar default; if the field is missing, the existing reminders are kept */
   reminders?: number[] | null
+  /** Linked contacts; if the field is missing, the existing links are kept */
+  contact_ids?: string[]
 }
 
 /** Single occurrence of an event in a range */
@@ -216,6 +220,8 @@ export interface Occurrence {
   recurring: boolean
   rrule: string | null
   contact_id: string | null
+  /** Contacts linked to the event */
+  contact_ids: string[]
   /** Automatically generated events (birthdays) cannot be edited */
   read_only: boolean
   /** The event's reminders; `null` = calendar default */

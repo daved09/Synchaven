@@ -4,6 +4,7 @@ mod backup;
 mod birthdays;
 mod config;
 mod contacts;
+mod content_line;
 mod crypto;
 mod dav;
 mod db;

@@ -3,10 +3,16 @@
 
 #[path = "server/admin.rs"]
 mod admin;
+#[path = "server/auth.rs"]
+mod auth;
+#[path = "server/calendars.rs"]
+mod calendars;
 #[path = "server/contacts.rs"]
 mod contacts;
 #[path = "server/dav.rs"]
 mod dav;
+#[path = "server/subscriptions.rs"]
+mod subscriptions;
 #[path = "server/support.rs"]
 mod support;
 #[path = "server/tasks.rs"]

@@ -24,7 +24,7 @@ mod security;
 mod tasks;
 
 /// Description of the REST API (OpenAPI 3.1) for the routes that carry one (`#[utoipa::path]`), served at
-/// `/api/openapi.json`. So far the calendar, event and task routes do; the others are described in `docs/API.md`.
+/// `/api/openapi.json`. So far the calendar, event, contact and task routes do; the others are described in `docs/API.md`.
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Synchaven REST API", description = "See docs/API.md for authentication, errors and sync."),
@@ -33,6 +33,7 @@ mod tasks;
     tags(
         (name = "calendars", description = "Calendars, subscriptions and iCalendar import/export"),
         (name = "events", description = "Events and their occurrences"),
+        (name = "contacts", description = "Address books, contacts, categories and vCard import/export"),
         (name = "tasks", description = "Task lists and tasks"),
     )
 )]
@@ -55,6 +56,7 @@ fn documented() -> (Router<AppState>, utoipa::openapi::OpenApi) {
     let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(calendars::router())
         .merge(events::router())
+        .merge(contacts::router())
         .merge(tasks::router())
         .split_for_parts();
     spec.info.version = env!("SYNCHAVEN_VERSION").into();
@@ -84,14 +86,6 @@ pub fn api_router() -> Router<AppState> {
         .route("/auth/app-passwords", get(security::list_app_passwords).post(security::create_app_password))
         .route("/auth/app-passwords/{id}", axum::routing::delete(security::delete_app_password))
         .route("/changes", get(changes))
-        .route("/addressbooks", get(contacts::list_books).post(contacts::create_book))
-        .route("/addressbooks/{id}", put(contacts::update_book).delete(contacts::delete_book))
-        .route("/addressbooks/{id}/export", get(contacts::export_book))
-        .route("/addressbooks/{id}/import", post(contacts::import_book))
-        .route("/contacts", get(contacts::list).post(contacts::create))
-        .route("/contacts/{id}", get(contacts::get).put(contacts::update).delete(contacts::delete))
-        .route("/contact-categories/rename", post(contacts::rename_category))
-        .route("/contact-categories/delete", post(contacts::delete_category))
         .route("/push/public-key", get(push::public_key))
         .route("/push/subscriptions", post(push::subscribe).delete(push::unsubscribe))
         .route("/push/test", post(push::test))

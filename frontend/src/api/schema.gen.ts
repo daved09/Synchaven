@@ -2,6 +2,79 @@
 // Run `npm run gen:api` after changing a documented route or its types in the backend.
 
 export interface paths {
+    "/addressbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All of the user's address books. */
+        get: operations["list_address_books"];
+        put?: never;
+        /** Creates an address book. */
+        post: operations["create_address_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/addressbooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes an address book. */
+        put: operations["update_address_book"];
+        post?: never;
+        /** Deletes an address book with its contacts. */
+        delete: operations["delete_address_book"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/addressbooks/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exports an address book as a vCard file (.vcf). */
+        get: operations["export_address_book"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/addressbooks/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Imports a .vcf file (any number of cards, vCard 2.1/3.0/4.0).
+         *     Contacts with an existing UID are updated.
+         */
+        post: operations["import_address_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendars": {
         parameters: {
             query?: never;
@@ -111,6 +184,77 @@ export interface paths {
          */
         post: operations["refresh_calendar"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-categories/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes a category from all of the user's contacts. */
+        post: operations["delete_contact_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-categories/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renames a category in all of the user's contacts. */
+        post: operations["rename_contact_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's contacts, without photos. */
+        get: operations["list_contacts"];
+        put?: never;
+        /** Creates a contact. */
+        post: operations["create_contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One contact with its photo. */
+        get: operations["get_contact"];
+        /** Changes a contact. */
+        put: operations["update_contact"];
+        post?: never;
+        /** Deletes a contact. */
+        delete: operations["delete_contact"];
         options?: never;
         head?: never;
         patch?: never;
@@ -318,6 +462,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Address: {
+            /** @default  */
+            country: string;
+            /** @default  */
+            extended: string;
+            /** @default  */
+            locality: string;
+            /** @default  */
+            po_box: string;
+            /** @default  */
+            postal_code: string;
+            /** @default  */
+            region: string;
+            /** @default  */
+            street: string;
+            /** @default  */
+            type: string;
+        };
+        AddressBook: {
+            /** Format: int64 */
+            contact_count: number;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            id: string;
+            name: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AddressBookInput: {
+            description?: string;
+            name: string;
+        };
         Calendar: {
             color: string;
             /** Format: date-time */
@@ -362,6 +539,15 @@ export interface components {
          * @enum {string}
          */
         CalendarKind: "default" | "birthdays" | "subscription";
+        CategoryInput: {
+            name: string;
+            /** @description Only when renaming */
+            new_name?: string;
+        };
+        CategoryUpdate: {
+            /** @description Number of changed contacts */
+            updated: number;
+        };
         ClearedCount: {
             /**
              * Format: int64
@@ -371,6 +557,81 @@ export interface components {
         };
         CompletedInput: {
             completed: boolean;
+        };
+        Contact: components["schemas"]["ContactData"] & {
+            addressbook_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Changes with every change of the vCard (also of the photo) – for syncing */
+            etag: string;
+            has_photo: boolean;
+            id: string;
+            /** @description Only for single queries: photo as a data: URL */
+            photo?: string;
+            uid: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ContactData: {
+            /** @default  */
+            additional_names: string;
+            /** @default [] */
+            addresses: components["schemas"]["Address"][];
+            /**
+             * @description `YYYY-MM-DD` or `--MM-DD` (without year)
+             * @default
+             */
+            birthday: string;
+            /**
+             * @description Categories (`CATEGORIES`), e.g. "Family", "Work"
+             * @default []
+             */
+            categories: string[];
+            /** @default  */
+            department: string;
+            /** @default [] */
+            emails: components["schemas"]["TypedValue"][];
+            /** @default  */
+            family_name: string;
+            /** @default  */
+            full_name: string;
+            /** @default  */
+            given_name: string;
+            /** @default  */
+            nickname: string;
+            /** @default  */
+            note: string;
+            /** @default  */
+            organization: string;
+            /** @default [] */
+            phones: components["schemas"]["TypedValue"][];
+            /** @default  */
+            prefix: string;
+            /** @default  */
+            suffix: string;
+            /** @default  */
+            title: string;
+            /** @default [] */
+            urls: components["schemas"]["TypedValue"][];
+        };
+        /** @description Result of a vCard import */
+        ContactImportResult: {
+            created: number;
+            /** @description Number of cards in the file that were imported: `created + updated + unchanged` */
+            imported: number;
+            /** @description Messages about cards that were not imported */
+            skipped: string[];
+            /** @description Already there with the same content */
+            unchanged: number;
+            updated: number;
+        };
+        /** @description A contact as entered in the web UI. */
+        ContactInput: components["schemas"]["ContactData"] & {
+            addressbook_id: string;
+            /** @description If the field is missing (older clients), the categories stay unchanged. */
+            categories?: string[] | null;
+            /** @description New photo as a data: URL, `""` removes it; if the field is missing, the photo stays unchanged. */
+            photo?: string | null;
         };
         /** @description Body of every error response (for the OpenAPI description; [`AppError::into_response`] builds it). */
         ErrorBody: {
@@ -556,6 +817,15 @@ export interface components {
          * @enum {string}
          */
         TaskSortBy: "manual" | "due";
+        TypedValue: {
+            /**
+             * @description e.g. `mobile`, `home`, `work`, `other` or a custom label
+             * @default
+             */
+            type: string;
+            /** @default  */
+            value: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -565,6 +835,248 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_address_books: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBook"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_address_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressBookInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBook"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_address_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Address book */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressBookInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBook"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_address_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Address book */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_address_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Address book */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description vCard file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vcard": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_address_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Address book */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description vCard file */
+        requestBody: {
+            content: {
+                "text/vcard": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactImportResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_calendars: {
         parameters: {
             query?: never;
@@ -921,6 +1433,287 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_contact_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryUpdate"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rename_contact_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryUpdate"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_contacts: {
+        parameters: {
+            query?: {
+                /** @description Only contacts of this address book (optional) */
+                addressbook_id?: string;
+                /** @description Search term (optional) */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Contact */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Contact */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Contact */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

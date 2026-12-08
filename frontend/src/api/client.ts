@@ -1,5 +1,5 @@
 import type {
-  AdminOverview, AdminSettings, AdminSettingsValues, AdminUser, AdminUserInput, AddressBook, AppPassword, AddressBookInput, AuthResponse, CalEvent, ClearedCount, Calendar, CalendarInput, Contact, ContactImportResult,
+  AdminOverview, AdminSettings, AdminSettingsValues, AdminUser, AdminUserInput, AddressBook, AppPassword, AddressBookInput, AuthResponse, CalEvent, ClearedCount, Calendar, CalendarInput, CategoryUpdate, Contact, ContactImportResult,
   ContactInput, DbImportReport, EventInput, ImportResult, LogEntry, Occurrence, PushSubscriptionInput, ServerInfo, Task, TaskInput,
   TaskList, TaskListInput, TotpSetup, TotpStatus, User, ViewMode,
 } from './types'
@@ -190,9 +190,9 @@ export const api = {
   updateContact: (id: string, data: ContactInput) => request<Contact>('PUT', `/contacts/${id}`, { body: data }),
   deleteContact: (id: string) => request<void>('DELETE', `/contacts/${id}`),
   renameContactCategory: (name: string, newName: string) =>
-    request<{ updated: number }>('POST', '/contact-categories/rename', { body: { name, new_name: newName } }),
+    request<CategoryUpdate>('POST', '/contact-categories/rename', { body: { name, new_name: newName } }),
   deleteContactCategory: (name: string) =>
-    request<{ updated: number }>('POST', '/contact-categories/delete', { body: { name } }),
+    request<CategoryUpdate>('POST', '/contact-categories/delete', { body: { name } }),
 
   adminOverview: () => request<AdminOverview>('GET', '/admin/overview'),
   adminSettings: () => request<AdminSettings>('GET', '/admin/settings'),

@@ -8,6 +8,13 @@ stores for a user (names of default calendars, lists and address books, birthday
 the account (`language` in `User`): chosen on registration, changeable with `PUT /auth/me`. The texts are in
 `backend/locales/` (one JSON file per language).
 
+## OpenAPI description
+
+`GET /api/openapi.json` (no sign-in needed) returns an OpenAPI 3.1 description of the routes that carry one –
+so far the task lists and tasks. `synchaven openapi` prints the same description without starting the server, e.g.
+to generate client types from it: the web UI's task types come from `frontend/src/api/schema.gen.ts`, written by
+`npm run gen:api` (CI fails if it is out of date). The other routes are described only in this document for now.
+
 ## Authentication
 
 All endpoints except `/info`, `/auth/register` and `/auth/login` require the header

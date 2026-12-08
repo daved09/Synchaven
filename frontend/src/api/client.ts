@@ -1,5 +1,5 @@
 import type {
-  AdminOverview, AdminSettings, AdminSettingsValues, AdminUser, AdminUserInput, AddressBook, AppPassword, AddressBookInput, AuthResponse, CalEvent, Calendar, CalendarInput, Contact, ContactImportResult,
+  AdminOverview, AdminSettings, AdminSettingsValues, AdminUser, AdminUserInput, AddressBook, AppPassword, AddressBookInput, AuthResponse, CalEvent, ClearedCount, Calendar, CalendarInput, Contact, ContactImportResult,
   ContactInput, DbImportReport, EventInput, ImportResult, LogEntry, Occurrence, PushSubscriptionInput, ServerInfo, Task, TaskInput,
   TaskList, TaskListInput, TotpSetup, TotpStatus, User, ViewMode,
 } from './types'
@@ -159,7 +159,7 @@ export const api = {
   /** Moves a list behind `after` among the user's lists (`null` = first); returns all lists in their new order */
   moveTaskList: (id: string, after: string | null) =>
     request<TaskList[]>('PUT', `/task-lists/${id}/position`, { body: { after } }),
-  clearCompletedTasks: (id: string) => request<{ deleted: number }>('POST', `/task-lists/${id}/clear-completed`),
+  clearCompletedTasks: (id: string) => request<ClearedCount>('POST', `/task-lists/${id}/clear-completed`),
   tasks: () => request<Task[]>('GET', '/tasks'),
   createTask: (data: TaskInput) => request<Task>('POST', '/tasks', { body: data }),
   updateTask: (id: string, data: TaskInput) => request<Task>('PUT', `/tasks/${id}`, { body: data }),

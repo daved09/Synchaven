@@ -65,3 +65,13 @@ impl IntoResponse for AppError {
         (status, Json(json!({ "error": code, "message": message }))).into_response()
     }
 }
+
+/// Body of every error response (for the OpenAPI description; [`AppError::into_response`] builds it).
+#[allow(dead_code)]
+#[derive(utoipa::ToSchema)]
+pub struct ErrorBody {
+    /// Machine-readable code, e.g. `bad_request`, `unauthorized`, `not_found`
+    pub error: String,
+    /// Text in the language of the request, can be shown to the user
+    pub message: String,
+}

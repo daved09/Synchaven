@@ -44,6 +44,11 @@ async fn main() -> anyhow::Result<()> {
         if cmd == "healthcheck" {
             return server::healthcheck().await;
         }
+        // `synchaven openapi` – prints the OpenAPI description, e.g. to generate client types from it
+        if cmd == "openapi" {
+            println!("{}", routes::openapi().to_pretty_json()?);
+            return Ok(());
+        }
         if let Some(result) = backup::run_cli(cmd, &args[1..]).await {
             return result;
         }

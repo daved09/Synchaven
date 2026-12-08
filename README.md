@@ -4,6 +4,16 @@ Synchaven is a self-hosted calendar and contact manager with a **Rust backend** 
 Material 3 design** (Vuetify), a **REST API** for custom clients such as an Android app, and a
 **CardDAV server** for syncing contacts with DAVx⁵.
 
+![Month view of the calendar with several calendars, tasks and birthdays](docs/screenshots/calendar-month.png)
+
+## Screenshots
+
+| Week view | Tasks |
+|---|---|
+| ![Week view with timed events, all-day events and tasks](docs/screenshots/calendar-week.png) | ![Task board with three task lists, subtasks and due dates](docs/screenshots/tasks.png) |
+| **Contacts (dark theme)** | **Mobile (event list)** |
+| ![Contact details in the dark theme](docs/screenshots/contacts.png) | <img src="docs/screenshots/mobile.png" alt="Event list on a phone" width="260"> |
+
 ## Features
 
 * Multi-user with registration/sign-in (Argon2 passwords, JWT bearer tokens)
@@ -421,6 +431,7 @@ frontend/           Vue 3 + Vuetify 3 (Material 3) + Pinia
   icons/            SVG sources of the PNG app icons (render with scripts/generate-icons.sh)
 Android/            Android app (Kotlin, Jetpack Compose, Material 3, MVVM)
 docs/API.md         API reference
+docs/screenshots/   Screenshots of the web UI used in this README
 Dockerfile          Multi-stage build → slim Debian image
 ```
 

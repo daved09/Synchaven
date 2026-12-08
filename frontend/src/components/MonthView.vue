@@ -169,7 +169,7 @@ function barStyle(ev: ViewEvent) {
               :style="{ left: `calc(${(i / 7) * 100}% + 3px)`, width: `calc(${100 / 7}% - 6px)`, top: `${HEAD + (maxLanes - 1) * LANE}px` }"
               @click.stop="emit('openDay', row.days[i])"
             >
-              +{{ count }} weitere
+              {{ $t('calendarView.moreEvents', { count }) }}
             </button>
           </template>
         </div>

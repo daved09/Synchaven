@@ -533,6 +533,7 @@
     "totpChip": "2FA"
   },
   "calendarView": {
+    "moreEvents": "+{count} more",
     "deleteOccurrence": "Only the event on {date} is removed from the series.",
     "deleteSeries": "All events in this series will be deleted.",
     "deleteEventTitle": "Delete event?",

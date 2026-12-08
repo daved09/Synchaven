@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use utoipa::ToSchema;
 
 use crate::{reminders, time::from_db};
 
@@ -29,26 +30,45 @@ pub struct CalendarRow {
     pub sync_error: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Calendar {
     pub id: String,
     pub name: String,
     pub color: String,
     pub description: String,
     pub visible: bool,
+    #[schema(value_type = CalendarKind)]
     pub kind: String,
     /// Default reminders (minutes before the start) for timed events
     pub default_reminders: Vec<i32>,
     /// Default reminders for all-day events (negative = time on the day itself)
     pub default_all_day_reminders: Vec<i32>,
     /// Subscriptions: address of the .ics file the events are fetched from
+    #[schema(required = true)]
     pub source_url: Option<String>,
     /// Subscriptions: last successful refresh
+    #[schema(required = true)]
     pub synced_at: Option<DateTime<Utc>>,
     /// Subscriptions: why the last refresh failed; `null` if it succeeded
+    #[schema(required = true)]
     pub sync_error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Kind of a calendar
+// Stored as a string (see `birthdays::KIND`, `subscriptions::KIND`): this type only describes the allowed values in
+// the OpenAPI description.
+#[allow(dead_code)]
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+pub enum CalendarKind {
+    /// A calendar of the user's own
+    Default,
+    /// Generated from the contacts' birthdays; its events are read-only
+    Birthdays,
+    /// Fetched by the server from `source_url`; its events are read-only
+    Subscription,
 }
 
 impl From<CalendarRow> for Calendar {
@@ -71,7 +91,7 @@ impl From<CalendarRow> for Calendar {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct CalendarInput {
     pub name: String,
     pub color: Option<String>,

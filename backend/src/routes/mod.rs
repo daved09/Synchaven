@@ -24,13 +24,17 @@ mod security;
 mod tasks;
 
 /// Description of the REST API (OpenAPI 3.1) for the routes that carry one (`#[utoipa::path]`), served at
-/// `/api/openapi.json`. So far only the task routes do; the others are described in `docs/API.md`.
+/// `/api/openapi.json`. So far the calendar, event and task routes do; the others are described in `docs/API.md`.
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Synchaven REST API", description = "See docs/API.md for authentication, errors and sync."),
     servers((url = "/api")),
     modifiers(&BearerAuth),
-    tags((name = "tasks", description = "Task lists and tasks"))
+    tags(
+        (name = "calendars", description = "Calendars, subscriptions and iCalendar import/export"),
+        (name = "events", description = "Events and their occurrences"),
+        (name = "tasks", description = "Task lists and tasks"),
+    )
 )]
 struct ApiDoc;
 
@@ -48,7 +52,11 @@ impl Modify for BearerAuth {
 
 /// The documented routes and their OpenAPI description.
 fn documented() -> (Router<AppState>, utoipa::openapi::OpenApi) {
-    let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi()).merge(tasks::router()).split_for_parts();
+    let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(calendars::router())
+        .merge(events::router())
+        .merge(tasks::router())
+        .split_for_parts();
     spec.info.version = env!("SYNCHAVEN_VERSION").into();
     (router, spec)
 }
@@ -76,15 +84,6 @@ pub fn api_router() -> Router<AppState> {
         .route("/auth/app-passwords", get(security::list_app_passwords).post(security::create_app_password))
         .route("/auth/app-passwords/{id}", axum::routing::delete(security::delete_app_password))
         .route("/changes", get(changes))
-        .route("/calendars", get(calendars::list).post(calendars::create))
-        .route("/calendars/{id}", get(calendars::get).put(calendars::update).delete(calendars::delete))
-        .route("/calendars/{id}/refresh", post(calendars::refresh))
-        .route("/calendars/{id}/events", get(events::list_series))
-        .route("/calendars/{id}/export", get(ical::export))
-        .route("/calendars/{id}/import", post(ical::import))
-        .route("/events", get(events::list).post(events::create))
-        .route("/events/{id}", get(events::get).put(events::update).delete(events::delete))
-        .route("/events/{id}/exdates", post(events::add_exdate))
         .route("/addressbooks", get(contacts::list_books).post(contacts::create_book))
         .route("/addressbooks/{id}", put(contacts::update_book).delete(contacts::delete_book))
         .route("/addressbooks/{id}/export", get(contacts::export_book))

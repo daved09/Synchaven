@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use utoipa::ToSchema;
 
 use crate::{reminders, time::from_db};
 
@@ -31,7 +32,7 @@ pub struct EventRow {
     pub subscribed: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Event {
     pub id: String,
     pub calendar_id: String,
@@ -43,11 +44,14 @@ pub struct Event {
     pub end: DateTime<Utc>,
     pub all_day: bool,
     pub timezone: String,
+    #[schema(required = true)]
     pub rrule: Option<String>,
     pub exdates: Vec<DateTime<Utc>>,
     /// Reminders in minutes before the start; `null` = the calendar's default reminders
+    #[schema(required = true)]
     pub reminders: Option<Vec<i32>>,
     /// Contact whose birthday the event was generated from
+    #[schema(required = true)]
     pub contact_id: Option<String>,
     /// Automatically generated events cannot be edited.
     pub read_only: bool,
@@ -80,7 +84,7 @@ impl From<EventRow> for Event {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct EventInput {
     pub calendar_id: String,
     pub title: String,
@@ -98,12 +102,13 @@ pub struct EventInput {
     /// Field missing: existing reminders are kept; `null`: calendar default;
     /// list: own reminders (empty = none).
     #[serde(default, deserialize_with = "super::present")]
+    #[schema(value_type = Option<Vec<i32>>, nullable)]
     pub reminders: Option<Option<Vec<i32>>>,
 }
 
 /// A concrete occurrence of an event in the requested range.
 /// Recurring events produce one entry per recurrence.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Occurrence {
     /// Unique ID of the occurrence: `<event_id>` or `<event_id>_<start time>`
     pub id: String,
@@ -117,9 +122,12 @@ pub struct Occurrence {
     pub all_day: bool,
     pub timezone: String,
     pub recurring: bool,
+    #[schema(required = true)]
     pub rrule: Option<String>,
+    #[schema(required = true)]
     pub contact_id: Option<String>,
     pub read_only: bool,
     /// The event's reminders in minutes before the start; `None` = calendar default
+    #[schema(required = true)]
     pub reminders: Option<Vec<i32>>,
 }

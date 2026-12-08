@@ -1,5 +1,7 @@
 import type { components } from './schema.gen'
 
+type Schemas = components['schemas']
+
 export type ViewMode = 'month' | 'week' | 'day' | 'list'
 
 export interface User {
@@ -128,101 +130,18 @@ export interface AuthResponse {
   user: User
 }
 
-export interface Calendar {
-  id: string
-  name: string
-  color: string
-  description: string
-  visible: boolean
-  /**
-   * `birthdays`: generated automatically from the contacts, events read-only;
-   * `subscription`: fetched from `source_url` by the server, events read-only
-   */
-  kind: 'default' | 'birthdays' | 'subscription'
-  /** Default reminders in minutes before the start (timed events) */
-  default_reminders: number[]
-  /** Default reminders for all-day events (negative = time on the day itself) */
-  default_all_day_reminders: number[]
-  /** Subscriptions: address of the .ics file */
-  source_url: string | null
-  /** Subscriptions: last successful refresh */
-  synced_at: string | null
-  /** Subscriptions: why the last refresh failed */
-  sync_error: string | null
-  created_at: string
-  updated_at: string
-}
+// ---------- Calendars and events ----------
+// Generated from the backend's OpenAPI description (src/api/schema.gen.ts, `npm run gen:api`).
 
-export interface CalendarInput {
-  name: string
-  color?: string
-  description?: string
-  visible?: boolean
-  /** If the field is missing, the existing default reminders are kept */
-  default_reminders?: number[]
-  default_all_day_reminders?: number[]
-  /** Creating: subscribe to this .ics address (name may be empty); updating a subscription: new address */
-  source_url?: string
-}
-
+export type Calendar = Schemas['Calendar']
+export type CalendarKind = Schemas['CalendarKind']
+export type CalendarInput = Schemas['CalendarInput']
 /** Event (for series: the series itself) */
-export interface CalEvent {
-  id: string
-  calendar_id: string
-  uid: string
-  title: string
-  description: string
-  location: string
-  start: string
-  end: string
-  all_day: boolean
-  timezone: string
-  rrule: string | null
-  exdates: string[]
-  /** Reminders in minutes before the start; `null` = calendar default */
-  reminders: number[] | null
-  /** Contact whose birthday the event was generated from */
-  contact_id: string | null
-  read_only: boolean
-  created_at: string
-  updated_at: string
-}
-
-export interface EventInput {
-  calendar_id: string
-  title: string
-  description: string
-  location: string
-  start: string
-  end: string
-  all_day: boolean
-  timezone: string
-  rrule: string | null
-  exdates?: string[]
-  /** `null` = calendar default; if the field is missing, the existing reminders are kept */
-  reminders?: number[] | null
-}
-
+export type CalEvent = Schemas['Event']
+export type EventInput = Schemas['EventInput']
 /** Single occurrence of an event in a range */
-export interface Occurrence {
-  id: string
-  event_id: string
-  calendar_id: string
-  title: string
-  description: string
-  location: string
-  start: string
-  end: string
-  all_day: boolean
-  timezone: string
-  recurring: boolean
-  rrule: string | null
-  contact_id: string | null
-  /** Automatically generated events (birthdays) cannot be edited */
-  read_only: boolean
-  /** The event's reminders; `null` = calendar default */
-  reminders: number[] | null
-}
+export type Occurrence = Schemas['Occurrence']
+export type ImportResult = Schemas['ImportResult']
 
 /** Occurrence with locally computed date values for display */
 export interface ViewEvent extends Occurrence {
@@ -237,7 +156,6 @@ export interface ViewEvent extends Occurrence {
 // ---------- Tasks ----------
 // Generated from the backend's OpenAPI description (src/api/schema.gen.ts, `npm run gen:api`).
 
-type Schemas = components['schemas']
 
 export type TaskList = Schemas['TaskList']
 /** Order of the open tasks: own order (`Task.position`) or by due date */
@@ -264,10 +182,6 @@ export interface PushSubscriptionInput {
   user_agent?: string
 }
 
-export interface ImportResult {
-  imported: number
-  skipped: string[]
-}
 
 // ---------- Contacts ----------
 

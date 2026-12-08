@@ -13,6 +13,22 @@ use crate::{
     models::{Calendar, CalendarInput, CalendarRow},
     reminders, subscriptions, time, validate, AppState,
 };
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+use crate::error::ErrorBody;
+
+const TAG: &str = "calendars";
+
+/// The calendar routes (with their events, import and export) together with their OpenAPI description.
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(list, create))
+        .routes(routes!(get, update, delete))
+        .routes(routes!(refresh))
+        .routes(routes!(super::events::list_series))
+        .routes(routes!(super::ical::export))
+        .routes(routes!(super::ical::import))
+}
 
 /// Events in this calendar are generated automatically and must not be changed by hand.
 pub fn ensure_writable(cal: &CalendarRow) -> AppResult<()> {
@@ -109,6 +125,13 @@ async fn create_subscription(
     Ok(id)
 }
 
+/// All of the user's calendars (the birthday calendar is created if it is missing).
+#[utoipa::path(get, path = "/calendars", operation_id = "list_calendars",
+    tag = TAG, security(("bearer" = [])),
+    responses(
+        (status = 200, body = Vec<Calendar>),
+        (status = 401, body = ErrorBody),
+    ))]
 pub async fn list(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<Calendar>>> {
     let mut conn = state.db.acquire().await?;
     let lang = crate::i18n::user_lang(&mut conn, &auth.id).await?;
@@ -121,10 +144,28 @@ pub async fn list(State(state): State<AppState>, auth: AuthUser) -> AppResult<Js
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }
 
+/// One calendar.
+#[utoipa::path(get, path = "/calendars/{id}", operation_id = "get_calendar",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Calendar")),
+    responses(
+        (status = 200, body = Calendar),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn get(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<Json<Calendar>> {
     Ok(Json(owned_calendar(&state, &auth.id, &id).await?.into()))
 }
 
+/// Creates a calendar, or subscribes to a calendar file with `source_url`.
+#[utoipa::path(post, path = "/calendars", operation_id = "create_calendar",
+    tag = TAG, security(("bearer" = [])),
+    request_body = CalendarInput,
+    responses(
+        (status = 201, body = Calendar),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+    ))]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -154,6 +195,17 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(owned_calendar(&state, &auth.id, &id).await?.into())))
 }
 
+/// Changes a calendar; for a subscription, a new `source_url` is fetched first.
+#[utoipa::path(put, path = "/calendars/{id}", operation_id = "update_calendar",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Calendar")),
+    request_body = CalendarInput,
+    responses(
+        (status = 200, body = Calendar),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -215,6 +267,15 @@ pub async fn update(
 
 /// Fetches a subscribed calendar now. A failed fetch is not an error of the request: the calendar is returned with
 /// `sync_error` set (and keeps its previous events).
+#[utoipa::path(post, path = "/calendars/{id}/refresh", operation_id = "refresh_calendar",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Calendar")),
+    responses(
+        (status = 200, body = Calendar),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn refresh(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -228,6 +289,16 @@ pub async fn refresh(
     Ok(Json(owned_calendar(&state, &auth.id, &id).await?.into()))
 }
 
+/// Deletes a calendar with its events. The birthday calendar cannot be deleted (`400`).
+#[utoipa::path(delete, path = "/calendars/{id}", operation_id = "delete_calendar",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Calendar")),
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<StatusCode> {
     let cal = owned_calendar(&state, &auth.id, &id).await?;
     if cal.kind == birthdays::KIND {

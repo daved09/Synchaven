@@ -17,6 +17,18 @@ use crate::{
     models::{Event, EventInput, EventRow, Occurrence},
     recurrence, time, validate, AppState,
 };
+use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+use crate::error::ErrorBody;
+
+const TAG: &str = "events";
+
+/// The event routes together with their OpenAPI description. The events of one calendar are in
+/// [`super::calendars::router`].
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(list, create)).routes(routes!(get, update, delete)).routes(routes!(add_exdate))
+}
 
 async fn owned_event(state: &AppState, user_id: &str, id: &str) -> AppResult<EventRow> {
     sqlx::query_as::<_, EventRow>(
@@ -41,9 +53,12 @@ async fn editable_event(state: &AppState, user_id: &str, id: &str) -> AppResult<
     Ok(row)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListQuery {
+    /// Start of the range
     start: DateTime<Utc>,
+    /// End of the range (exclusive), at most 800 days after `start`
     end: DateTime<Utc>,
     /// Comma-separated calendar IDs (optional)
     calendar_ids: Option<String>,
@@ -52,6 +67,14 @@ pub struct ListQuery {
 }
 
 /// Events in a range – recurring events are expanded into single occurrences.
+#[utoipa::path(get, path = "/events", operation_id = "list_occurrences",
+    tag = TAG, security(("bearer" = [])),
+    params(ListQuery),
+    responses(
+        (status = 200, body = Vec<Occurrence>),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+    ))]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -134,6 +157,14 @@ pub async fn list(
 
 /// All events of a calendar without expansion (series as one entry with `rrule`/`exdates`) –
 /// for clients that sync themselves (Android calendar).
+#[utoipa::path(get, path = "/calendars/{id}/events", operation_id = "list_calendar_events",
+    tag = "calendars", security(("bearer" = [])),
+    params(("id" = String, Path, description = "Calendar")),
+    responses(
+        (status = 200, body = Vec<Event>),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn list_series(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -147,10 +178,29 @@ pub async fn list_series(
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }
 
+/// One event (a series as a whole).
+#[utoipa::path(get, path = "/events/{id}", operation_id = "get_event",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Event")),
+    responses(
+        (status = 200, body = Event),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn get(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<Json<Event>> {
     Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
 }
 
+/// Creates an event.
+#[utoipa::path(post, path = "/events", operation_id = "create_event",
+    tag = TAG, security(("bearer" = [])),
+    request_body = EventInput,
+    responses(
+        (status = 201, body = Event),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -162,6 +212,18 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(owned_event(&state, &auth.id, &id).await?.into())))
 }
 
+/// Changes an event. Birthday events and events of subscriptions are read-only (`400`).
+#[utoipa::path(put, path = "/events/{id}", operation_id = "update_event",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Event")),
+    request_body = EventInput,
+    responses(
+        (status = 200, body = Event),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+    ))]
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -200,19 +262,39 @@ pub async fn update(
     Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
 }
 
+/// Deletes an event (a series as a whole). Read-only events cannot be deleted (`400`).
+#[utoipa::path(delete, path = "/events/{id}", operation_id = "delete_event",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Event")),
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<StatusCode> {
     editable_event(&state, &auth.id, &id).await?;
     sqlx::query("DELETE FROM events WHERE id = ?").bind(&id).execute(&state.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub struct ExdateInput {
     /// Start time of the occurrence to be removed
     occurrence_start: DateTime<Utc>,
 }
 
 /// Removes a single occurrence from a series (EXDATE).
+#[utoipa::path(post, path = "/events/{id}/exdates", operation_id = "add_event_exdate",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Event")),
+    request_body = ExdateInput,
+    responses(
+        (status = 200, body = Event),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn add_exdate(
     State(state): State<AppState>,
     auth: AuthUser,

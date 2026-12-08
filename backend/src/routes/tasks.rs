@@ -48,7 +48,8 @@ pub struct ClearedCount {
 }
 
 /// All of the user's task lists in their own order.
-#[utoipa::path(get, path = "/task-lists", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(get, path = "/task-lists", operation_id = "list_task_lists",
+    tag = TAG, security(("bearer" = [])),
     responses(
         (status = 200, body = Vec<TaskList>),
         (status = 401, body = ErrorBody),
@@ -58,7 +59,8 @@ pub async fn list_lists(State(state): State<AppState>, auth: AuthUser) -> AppRes
 }
 
 /// Creates a task list.
-#[utoipa::path(post, path = "/task-lists", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(post, path = "/task-lists", operation_id = "create_task_list",
+    tag = TAG, security(("bearer" = [])),
     request_body = TaskListInput,
     responses(
         (status = 201, body = TaskList),
@@ -74,7 +76,8 @@ pub async fn create_list(
 }
 
 /// Changes a task list.
-#[utoipa::path(put, path = "/task-lists/{id}", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(put, path = "/task-lists/{id}", operation_id = "update_task_list",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task list")),
     request_body = TaskListInput,
     responses(
@@ -93,7 +96,8 @@ pub async fn update_list(
 }
 
 /// Moves a list behind `after` among the user's lists (`null` = first). Returns all lists in their new order.
-#[utoipa::path(put, path = "/task-lists/{id}/position", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(put, path = "/task-lists/{id}/position", operation_id = "move_task_list",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task list")),
     request_body = MoveInput,
     responses(
@@ -112,7 +116,8 @@ pub async fn move_list(
 }
 
 /// Deletes a task list. The user's last list cannot be deleted (`400`).
-#[utoipa::path(delete, path = "/task-lists/{id}", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(delete, path = "/task-lists/{id}", operation_id = "delete_task_list",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task list")),
     responses(
         (status = 204),
@@ -130,7 +135,8 @@ pub async fn delete_list(
 }
 
 /// Deletes all completed tasks of a list.
-#[utoipa::path(post, path = "/task-lists/{id}/clear-completed", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(post, path = "/task-lists/{id}/clear-completed", operation_id = "clear_completed_tasks",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task list")),
     responses(
         (status = 200, body = ClearedCount),
@@ -154,7 +160,8 @@ pub struct TaskQuery {
 }
 
 /// All of the user's tasks: open before completed, then by due date (without date last).
-#[utoipa::path(get, path = "/tasks", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(get, path = "/tasks", operation_id = "list_tasks",
+    tag = TAG, security(("bearer" = [])),
     params(TaskQuery),
     responses(
         (status = 200, body = Vec<Task>),
@@ -171,7 +178,8 @@ pub async fn list(
 }
 
 /// One task.
-#[utoipa::path(get, path = "/tasks/{id}", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(get, path = "/tasks/{id}", operation_id = "get_task",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task")),
     responses(
         (status = 200, body = Task),
@@ -183,7 +191,8 @@ pub async fn get(State(state): State<AppState>, auth: AuthUser, Path(id): Path<S
 }
 
 /// Creates a task (or a subtask with `parent_id`).
-#[utoipa::path(post, path = "/tasks", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(post, path = "/tasks", operation_id = "create_task",
+    tag = TAG, security(("bearer" = [])),
     request_body = TaskInput,
     responses(
         (status = 201, body = Task),
@@ -200,7 +209,8 @@ pub async fn create(
 }
 
 /// Changes a task. Fields that are missing keep their value where [`TaskInput`] says so.
-#[utoipa::path(put, path = "/tasks/{id}", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(put, path = "/tasks/{id}", operation_id = "update_task",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task")),
     request_body = TaskInput,
     responses(
@@ -224,7 +234,8 @@ pub struct CompletedInput {
 }
 
 /// Checks off a task or reopens it. A recurring task moves on to its next due date instead.
-#[utoipa::path(put, path = "/tasks/{id}/completed", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(put, path = "/tasks/{id}/completed", operation_id = "set_task_completed",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task")),
     request_body = CompletedInput,
     responses(
@@ -243,7 +254,8 @@ pub async fn set_completed(
 
 /// Moves a task within its list and parent task (manual order). Returns all tasks of that level with their
 /// new positions.
-#[utoipa::path(put, path = "/tasks/{id}/position", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(put, path = "/tasks/{id}/position", operation_id = "move_task",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task")),
     request_body = MoveInput,
     responses(
@@ -263,7 +275,8 @@ pub async fn move_task(
 }
 
 /// Deletes a task.
-#[utoipa::path(delete, path = "/tasks/{id}", tag = TAG, security(("bearer" = [])),
+#[utoipa::path(delete, path = "/tasks/{id}", operation_id = "delete_task",
+    tag = TAG, security(("bearer" = [])),
     params(("id" = String, Path, description = "Task")),
     responses(
         (status = 204),

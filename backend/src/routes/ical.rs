@@ -5,8 +5,7 @@ use axum::{
     response::IntoResponse,
     Json,
 };
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 
 use super::calendars::{ensure_writable, owned_calendar};
 use crate::{
@@ -17,7 +16,30 @@ use crate::{
     models::{Event, EventInput, EventRow},
     reminders, time, AppState,
 };
+use utoipa::{IntoParams, ToSchema};
 
+use crate::error::ErrorBody;
+
+const TAG: &str = "calendars";
+
+/// Result of an import
+#[derive(Serialize, ToSchema)]
+pub struct ImportResult {
+    /// Number of imported (created or updated) events
+    imported: usize,
+    /// Events that were skipped or adjusted, with the reason
+    skipped: Vec<String>,
+}
+
+/// Exports a calendar as an iCalendar file (.ics).
+#[utoipa::path(get, path = "/calendars/{id}/export", operation_id = "export_calendar",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Calendar")),
+    responses(
+        (status = 200, content_type = "text/calendar", body = String, description = "iCalendar file"),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn export(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -41,7 +63,8 @@ pub async fn export(
     ))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ImportQuery {
     /// Time zone for times without TZID (e.g. `Europe/Berlin`)
     timezone: Option<String>,
@@ -49,13 +72,23 @@ pub struct ImportQuery {
 
 /// Imports an .ics file (request body as text). Existing events with
 /// the same UID are updated.
+#[utoipa::path(post, path = "/calendars/{id}/import", operation_id = "import_calendar",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Calendar"), ImportQuery),
+    request_body(content = String, content_type = "text/calendar", description = "iCalendar file"),
+    responses(
+        (status = 200, body = ImportResult),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn import(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(id): Path<String>,
     Query(q): Query<ImportQuery>,
     body: String,
-) -> AppResult<Json<Value>> {
+) -> AppResult<Json<ImportResult>> {
     ensure_writable(&owned_calendar(&state, &auth.id, &id).await?)?;
     let default_tz = q.timezone.as_deref().and_then(time::parse_tz).unwrap_or(chrono_tz::UTC);
     let parsed = ical::parse(&body, default_tz).map_err(AppError::BadRequest)?;
@@ -141,5 +174,5 @@ pub async fn import(
     for s in &skipped {
         tracing::debug!("Calendar {id}: import skipped/adjusted – {s}");
     }
-    Ok(Json(json!({ "imported": imported, "skipped": skipped })))
+    Ok(Json(ImportResult { imported, skipped }))
 }

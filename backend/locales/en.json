@@ -64,6 +64,7 @@
   "contacts.photo_format": "The photo must be passed as a data: URL (Base64)",
   "contacts.photo_too_large": "The photo is too large (max. 3.5 MB)",
   "contacts.too_long": "Name or note is too long",
+  "contacts.unnamed": "(No name)",
   "contacts.uid_too_long": "%{name}: UID too long",
   "dav.info": "Synchaven CardDAV server. Use this address with your email address and password in DAVx⁵.",
   "error.internal": "Internal error",

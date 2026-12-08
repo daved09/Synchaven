@@ -1,7 +1,8 @@
 //! Address books and contacts: the operations behind the REST API. CardDAV uses [`store`] directly.
 //!
 //! Contacts are stored as complete vCard text (see [`crate::vcard`]); the columns `uid`, `kind`, `full_name` and
-//! `search` are derived from it ([`rules::index`]). Writes that touch several rows run in one write transaction.
+//! `search` are derived from it ([`rules::index`]). Every write runs in one write transaction that also reads the
+//! rows it changes, so concurrent changes are neither lost nor half applied.
 
 mod rules;
 pub mod store;
@@ -21,12 +22,10 @@ pub use rules::{etag_of, index};
 
 /// Every user has at least one address book (the first one named in the user's language).
 pub async fn ensure_default_book(db: &SqlitePool, user_id: &str) -> AppResult<()> {
-    if store::count_books(db, user_id).await? == 0 {
-        let lang = crate::i18n::user_lang(&mut *db.acquire().await?, user_id).await?;
-        let name = crate::i18n::tr_in!(lang, "contacts.default_book_name");
-        store::create_book(db, user_id, &uuid::Uuid::new_v4().to_string(), &name, "").await?;
-    }
-    Ok(())
+    let mut conn = db.acquire().await?;
+    let lang = crate::i18n::user_lang(&mut conn, user_id).await?;
+    let name = crate::i18n::tr_in!(lang, "contacts.default_book_name");
+    store::create_first_book(&mut conn, user_id, &uuid::Uuid::new_v4().to_string(), &name).await
 }
 
 // ---------- Address books ----------
@@ -102,13 +101,16 @@ pub async fn import_book(db: &SqlitePool, user_id: &str, id: &str, text: &str) -
     if cards.is_empty() {
         return Err(AppError::BadRequest(tr!("contacts.no_vcards")));
     }
+    // Stored in the card, so in the user's language rather than the request's
+    let lang = crate::i18n::user_lang(&mut *db.acquire().await?, user_id).await?;
+    let unnamed = crate::i18n::tr_in!(lang, "contacts.unnamed");
     let mut summary = ImportSummary { created: 0, updated: 0, unchanged: 0, skipped: Vec::new() };
     let mut tx = crate::db::begin_write(db).await?;
     for card in cards {
         // Cards without a UID (e.g. vCard 2.1 exports from phones) get a UID derived from
         // their content, so importing the same file again doesn't create duplicates.
         let uid = rules::stable_uid(&card);
-        let card = vcard::normalize_import(card, || uid);
+        let card = vcard::normalize_import(card, || uid, &unnamed);
         let text = card.serialize();
         let idx = rules::index(&card, "");
         if idx.uid.len() > rules::MAX_UID {
@@ -191,17 +193,21 @@ pub async fn create(db: &SqlitePool, user_id: &str, input: ContactInput) -> AppR
     let mut card = vcard::create(&uid, &data, time::now());
     rules::apply_photo(&mut card, photo.as_deref())?;
     let text = card.serialize();
-    let id = {
-        let mut conn = db.acquire().await?;
-        store::insert(&mut conn, &book_id, &rules::href_for(&uid), &text, &rules::index(&card, &uid)).await?
-    };
-    store::owned_contact(db, user_id, &id).await
+    // The contact, its book's revision and its birthday event are written together
+    let mut tx = crate::db::begin_write(db).await?;
+    store::owned_book(&mut *tx, user_id, &book_id).await?;
+    let id = store::insert(&mut tx, &book_id, &rules::href_for(&uid), &text, &rules::index(&card, &uid)).await?;
+    let row = store::owned_contact(&mut *tx, user_id, &id).await?;
+    tx.commit().await?;
+    Ok(row)
 }
 
 /// Applies the changes from the web UI to the stored card (see [`vcard::apply`]), possibly moving it to another
 /// of the user's address books.
 pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInput) -> AppResult<ContactRow> {
-    let row = store::owned_contact(db, user_id, id).await?;
+    // Read inside the write transaction, so a concurrent change cannot slip in between reading and writing
+    let mut tx = crate::db::begin_write(db).await?;
+    let row = store::owned_contact(&mut *tx, user_id, id).await?;
     let mut card = card_of(&row);
     let old = vcard::extract(&card);
     rules::apply_photo(&mut card, input.photo.as_deref())?;
@@ -212,9 +218,8 @@ pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInpu
     let text = card.serialize();
     let idx = rules::index(&card, &row.uid);
 
-    let mut tx = crate::db::begin_write(db).await?;
     if target != row.addressbook_id {
-        store::owned_book(db, user_id, &target).await?;
+        store::owned_book(&mut *tx, user_id, &target).await?;
         if store::find_by_uid(&mut tx, &target, &idx.uid).await?.is_some() {
             return Err(AppError::Conflict(tr!("contacts.exists_in_target")));
         }
@@ -229,14 +234,17 @@ pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInpu
     } else {
         store::update(&mut tx, &row, &text, &idx).await?;
     }
+    let row = store::owned_contact(&mut *tx, user_id, id).await?;
     tx.commit().await?;
-    store::owned_contact(db, user_id, id).await
+    Ok(row)
 }
 
 pub async fn delete(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<()> {
-    let row = store::owned_contact(db, user_id, id).await?;
-    let mut conn = db.acquire().await?;
-    store::delete(&mut conn, &row).await
+    let mut tx = crate::db::begin_write(db).await?;
+    let row = store::owned_contact(&mut *tx, user_id, id).await?;
+    store::delete(&mut tx, &row).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 // ---------- Categories ----------
@@ -251,9 +259,10 @@ pub async fn rewrite_category(db: &SqlitePool, user_id: &str, name: &str, new_na
     if let Some(n) = new_name {
         validate::name(n)?;
     }
+    // Read inside the write transaction, so a contact changed concurrently is not overwritten with its old state.
     // The categories are part of the search text – a pre-selection, the actual check is done on the card.
-    let rows = store::matching(db, user_id, &validate::like_pattern(&name)).await?;
     let mut tx = crate::db::begin_write(db).await?;
+    let rows = store::matching(&mut tx, user_id, &validate::like_pattern(&name)).await?;
     let mut updated = 0;
     for row in rows {
         let Some(mut card) = vcard::parse_cards(&row.vcard).into_iter().next() else { continue };

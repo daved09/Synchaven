@@ -4,7 +4,11 @@ use axum::{
     http::{header, StatusCode},
     response::{IntoResponse, Response},
 };
-use quick_xml::{events::Event, name::ResolveResult, NsReader};
+use quick_xml::{
+    events::{BytesStart, Event},
+    name::ResolveResult,
+    NsReader, XmlVersion,
+};
 
 pub(super) const NS_DAV: &str = "DAV:";
 pub(super) const NS_CARD: &str = "urn:ietf:params:xml:ns:carddav";
@@ -16,11 +20,16 @@ pub(super) struct El {
     pub name: String,
     pub children: Vec<El>,
     pub text: String,
+    /// Attributes by local name (namespace declarations left out)
+    pub attrs: Vec<(String, String)>,
 }
 
 impl El {
     pub(super) fn is(&self, ns: &str, name: &str) -> bool {
         self.ns == ns && self.name == name
+    }
+    pub(super) fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
     pub(super) fn child(&self, ns: &str, name: &str) -> Option<&El> {
         self.children.iter().find(|c| c.is(ns, name))
@@ -35,19 +44,28 @@ pub(super) fn parse_xml(body: &[u8]) -> Option<El> {
     let text = std::str::from_utf8(body).ok()?;
     let mut reader = NsReader::from_str(text);
     let mut stack = vec![El::default()];
-    let element = |ns: ResolveResult, local: &str| El {
+    let element = |ns: ResolveResult, e: &BytesStart| El {
         ns: match ns {
             ResolveResult::Bound(n) => n.0.to_string(),
             _ => String::new(),
         },
-        name: local.to_string(),
+        name: e.local_name().as_ref().to_string(),
+        attrs: e
+            .attributes()
+            .flatten()
+            .filter(|a| a.key.as_namespace_binding().is_none())
+            .filter_map(|a| {
+                let value = a.normalized_value(XmlVersion::Implicit1_0).ok()?.into_owned();
+                Some((a.key.local_name().as_ref().to_string(), value))
+            })
+            .collect(),
         ..El::default()
     };
     loop {
         match reader.read_resolved_event().ok()? {
-            (ns, Event::Start(e)) => stack.push(element(ns, e.local_name().as_ref())),
+            (ns, Event::Start(e)) => stack.push(element(ns, &e)),
             (ns, Event::Empty(e)) => {
-                let el = element(ns, e.local_name().as_ref());
+                let el = element(ns, &e);
                 stack.last_mut()?.children.push(el);
             }
             (_, Event::End(_)) => {

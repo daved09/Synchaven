@@ -222,8 +222,10 @@ pub(super) async fn delete_object(
     if !preconditions_ok(headers, Some(&row.etag)) {
         return Ok(StatusCode::PRECONDITION_FAILED.into_response());
     }
-    let mut conn = db.acquire().await?;
-    store::delete(&mut conn, &row).await?;
+    // Contact and its book's revision change together
+    let mut tx = crate::db::begin_write(db).await?;
+    store::delete(&mut tx, &row).await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

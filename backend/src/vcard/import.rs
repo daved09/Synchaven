@@ -44,8 +44,8 @@ const STRUCTURED: [&str; 3] = ["N", "ADR", "ORG"];
 const TEXT: [&str; 9] = ["FN", "NICKNAME", "TITLE", "ROLE", "NOTE", "LABEL", "CATEGORIES", "X-ABLABEL", "SORT-STRING"];
 
 /// Prepares an imported card for storage: vCard 2.1 is converted to 3.0,
-/// missing required fields (UID, FN, N) are added.
-pub fn normalize_import(mut card: Card, new_uid: impl FnOnce() -> String) -> Card {
+/// missing required fields (UID, FN, N) are added. A card without any name gets `unnamed` as its FN.
+pub fn normalize_import(mut card: Card, new_uid: impl FnOnce() -> String, unnamed: &str) -> Card {
     let v21 = card.version().starts_with('2');
     for line in &mut card.lines {
         let qp = line.param("ENCODING").is_some_and(|e| e.eq_ignore_ascii_case("QUOTED-PRINTABLE"));
@@ -97,7 +97,7 @@ pub fn normalize_import(mut card: Card, new_uid: impl FnOnce() -> String) -> Car
     }
     let data = extract(&card);
     if card.text("FN").trim().is_empty() {
-        let name = if data.full_name.is_empty() { "(Ohne Namen)".to_string() } else { data.full_name.clone() };
+        let name = if data.full_name.is_empty() { unnamed.to_string() } else { data.full_name.clone() };
         card.set("FN", Some(escape(&name)));
     }
     if card.get("N").is_none() && !card.version().starts_with('4') {

@@ -61,8 +61,28 @@ pub async fn create_book(db: &SqlitePool, user_id: &str, id: &str, name: &str, d
     Ok(())
 }
 
-pub(super) async fn count_books(db: &SqlitePool, user_id: &str) -> AppResult<i64> {
-    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM addressbooks WHERE user_id = ?").bind(user_id).fetch_one(db).await?)
+/// Creates the address book only if the user has none yet. One statement, so two concurrent first requests
+/// cannot both create one.
+pub(super) async fn create_first_book(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    id: &str,
+    name: &str,
+) -> AppResult<()> {
+    let now = time::to_db(time::now());
+    sqlx::query(
+        "INSERT INTO addressbooks (id, user_id, name, description, revision, created_at, updated_at)
+         SELECT ?, ?, ?, '', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM addressbooks WHERE user_id = ?)",
+    )
+    .bind(id)
+    .bind(user_id)
+    .bind(name)
+    .bind(&now)
+    .bind(&now)
+    .bind(user_id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 pub async fn list_books(db: &SqlitePool, user_id: &str) -> AppResult<Vec<AddressBookRow>> {
@@ -72,7 +92,10 @@ pub async fn list_books(db: &SqlitePool, user_id: &str) -> AppResult<Vec<Address
         .await?)
 }
 
-pub async fn owned_book(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<AddressBookRow> {
+pub async fn owned_book<'e, E>(db: E, user_id: &str, id: &str) -> AppResult<AddressBookRow>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query_as::<_, AddressBookRow>("SELECT * FROM addressbooks WHERE id = ? AND user_id = ?")
         .bind(id)
         .bind(user_id)
@@ -132,7 +155,10 @@ async fn bump(conn: &mut SqliteConnection, book_id: &str) -> AppResult<()> {
 
 // ---------- Contacts ----------
 
-pub(super) async fn owned_contact(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<ContactRow> {
+pub(super) async fn owned_contact<'e, E>(db: E, user_id: &str, id: &str) -> AppResult<ContactRow>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query_as::<_, ContactRow>(
         "SELECT c.* FROM contacts c JOIN addressbooks b ON b.id = c.addressbook_id WHERE c.id = ? AND b.user_id = ?",
     )
@@ -168,14 +194,14 @@ pub(super) async fn search(
 }
 
 /// All of the user's contacts (groups too) whose search column matches a `LIKE` pattern
-pub(super) async fn matching(db: &SqlitePool, user_id: &str, pattern: &str) -> AppResult<Vec<ContactRow>> {
+pub(super) async fn matching(conn: &mut SqliteConnection, user_id: &str, pattern: &str) -> AppResult<Vec<ContactRow>> {
     Ok(sqlx::query_as::<_, ContactRow>(
         "SELECT c.* FROM contacts c JOIN addressbooks b ON b.id = c.addressbook_id
          WHERE b.user_id = ? AND c.search LIKE ? ESCAPE '\\'",
     )
     .bind(user_id)
     .bind(pattern)
-    .fetch_all(db)
+    .fetch_all(conn)
     .await?)
 }
 

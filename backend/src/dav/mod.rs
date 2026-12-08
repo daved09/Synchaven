@@ -10,6 +10,7 @@
 //! - [`resource`]: GET, PUT, DELETE, MKCOL, PROPPATCH
 
 mod auth;
+mod filter;
 mod paths;
 mod props;
 mod query;

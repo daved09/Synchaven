@@ -72,7 +72,7 @@ fn custom_label_and_removal() {
 #[test]
 fn imports_v21() {
     let v21 = "BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=BCrgen;;;\r\nFN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:J=C3=BCrgen M=C3=BCller, Sen.\r\nTEL;CELL;PREF:+491701234\r\nTEL;HOME:030 12\r\nNOTE;ENCODING=QUOTED-PRINTABLE:Sehr lange Notiz, die umbro=\r\nchen wird=0D=0Aneue Zeile\r\nEND:VCARD\r\n";
-    let card = normalize_import(parse_cards(v21).remove(0), || "neu".into());
+    let card = normalize_import(parse_cards(v21).remove(0), || "neu".into(), "(No name)");
     let d = extract(&card);
     assert_eq!(card.version(), "3.0");
     assert_eq!(card.uid().as_deref(), Some("neu"));
@@ -174,7 +174,7 @@ fn categories() {
 
     // vCard 2.1: commas separate the categories
     let v21 = parse_cards("BEGIN:VCARD\nVERSION:2.1\nN:A;B\nCATEGORIES:Familie,Arbeit\nEND:VCARD\n").remove(0);
-    assert_eq!(extract(&normalize_import(v21, || "x".into())).categories, ["Familie", "Arbeit"]);
+    assert_eq!(extract(&normalize_import(v21, || "x".into(), "(No name)")).categories, ["Familie", "Arbeit"]);
 }
 
 #[test]

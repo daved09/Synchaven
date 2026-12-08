@@ -12,7 +12,10 @@ use crate::{
 
 // ---------- Lists ----------
 
-pub(super) async fn owned_list(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<TaskListRow> {
+pub(super) async fn owned_list<'e, E>(db: E, user_id: &str, id: &str) -> AppResult<TaskListRow>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query_as::<_, TaskListRow>("SELECT * FROM task_lists WHERE id = ? AND user_id = ?")
         .bind(id)
         .bind(user_id)
@@ -130,7 +133,10 @@ pub(super) async fn delete_completed(db: &SqlitePool, list_id: &str) -> AppResul
 
 // ---------- Tasks ----------
 
-pub(super) async fn owned_task(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<TaskRow> {
+pub(super) async fn owned_task<'e, E>(db: E, user_id: &str, id: &str) -> AppResult<TaskRow>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query_as::<_, TaskRow>(
         "SELECT t.* FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE t.id = ? AND l.user_id = ?",
     )
@@ -157,17 +163,21 @@ pub(super) async fn user_tasks(db: &SqlitePool, user_id: &str, list_id: Option<&
 
 /// Position for a task that newly joins the tasks with this list and parent task: new top-level tasks
 /// come first (as in Google Tasks), new subtasks last – they are usually entered one after another.
-pub(super) async fn new_position(db: &SqlitePool, list_id: &str, parent_id: Option<&str>) -> AppResult<i64> {
+pub(super) async fn new_position(
+    conn: &mut SqliteConnection,
+    list_id: &str,
+    parent_id: Option<&str>,
+) -> AppResult<i64> {
     let sql = if parent_id.is_none() {
         "SELECT COALESCE(MIN(position) - 1, 0) FROM tasks WHERE list_id = ? AND parent_id IS ?"
     } else {
         "SELECT COALESCE(MAX(position) + 1, 0) FROM tasks WHERE list_id = ? AND parent_id IS ?"
     };
-    Ok(sqlx::query_scalar(sql).bind(list_id).bind(parent_id).fetch_one(db).await?)
+    Ok(sqlx::query_scalar(sql).bind(list_id).bind(parent_id).fetch_one(conn).await?)
 }
 
-pub(super) async fn count_subtasks(db: &SqlitePool, task_id: &str) -> AppResult<i64> {
-    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE parent_id = ?").bind(task_id).fetch_one(db).await?)
+pub(super) async fn count_subtasks(conn: &mut SqliteConnection, task_id: &str) -> AppResult<i64> {
+    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE parent_id = ?").bind(task_id).fetch_one(conn).await?)
 }
 
 /// Everything stored for a task besides its ID and timestamps, after all checks.
@@ -180,7 +190,7 @@ pub(super) struct TaskValues<'a> {
     pub completed_at: Option<String>,
 }
 
-pub(super) async fn insert_task(db: &SqlitePool, id: &str, v: &TaskValues<'_>, now: &str) -> AppResult<()> {
+pub(super) async fn insert_task(conn: &mut SqliteConnection, id: &str, v: &TaskValues<'_>, now: &str) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO tasks (id, list_id, parent_id, title, notes, due_at, all_day, completed_at, position, rrule, timezone,
          created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -198,12 +208,12 @@ pub(super) async fn insert_task(db: &SqlitePool, id: &str, v: &TaskValues<'_>, n
     .bind(&v.timezone)
     .bind(now)
     .bind(now)
-    .execute(db)
+    .execute(conn)
     .await?;
     Ok(())
 }
 
-pub(super) async fn update_task(db: &SqlitePool, id: &str, v: &TaskValues<'_>, now: &str) -> AppResult<()> {
+pub(super) async fn update_task(conn: &mut SqliteConnection, id: &str, v: &TaskValues<'_>, now: &str) -> AppResult<()> {
     sqlx::query(
         "UPDATE tasks SET list_id = ?, parent_id = ?, title = ?, notes = ?, due_at = ?, all_day = ?, completed_at = ?,
          position = ?, rrule = ?, timezone = ?, updated_at = ? WHERE id = ?",
@@ -220,23 +230,28 @@ pub(super) async fn update_task(db: &SqlitePool, id: &str, v: &TaskValues<'_>, n
     .bind(&v.timezone)
     .bind(now)
     .bind(id)
-    .execute(db)
+    .execute(conn)
     .await?;
     Ok(())
 }
 
-pub(super) async fn move_subtasks_to_list(db: &SqlitePool, parent_id: &str, list_id: &str, now: &str) -> AppResult<()> {
+pub(super) async fn move_subtasks_to_list(
+    conn: &mut SqliteConnection,
+    parent_id: &str,
+    list_id: &str,
+    now: &str,
+) -> AppResult<()> {
     sqlx::query("UPDATE tasks SET list_id = ?, updated_at = ? WHERE parent_id = ?")
         .bind(list_id)
         .bind(now)
         .bind(parent_id)
-        .execute(db)
+        .execute(conn)
         .await?;
     Ok(())
 }
 
 pub(super) async fn set_completed_at(
-    db: &SqlitePool,
+    conn: &mut SqliteConnection,
     id: &str,
     completed_at: Option<&str>,
     now: &str,
@@ -245,49 +260,60 @@ pub(super) async fn set_completed_at(
         .bind(completed_at)
         .bind(now)
         .bind(id)
-        .execute(db)
+        .execute(conn)
         .await?;
     Ok(())
 }
 
-pub(super) async fn complete_open_subtasks(db: &SqlitePool, parent_id: &str, done: &str, now: &str) -> AppResult<()> {
+pub(super) async fn complete_open_subtasks(
+    conn: &mut SqliteConnection,
+    parent_id: &str,
+    done: &str,
+    now: &str,
+) -> AppResult<()> {
     sqlx::query("UPDATE tasks SET completed_at = ?, updated_at = ? WHERE parent_id = ? AND completed_at IS NULL")
         .bind(done)
         .bind(now)
         .bind(parent_id)
-        .execute(db)
+        .execute(conn)
         .await?;
     Ok(())
 }
 
-pub(super) async fn reopen_subtasks(db: &SqlitePool, parent_id: &str, now: &str) -> AppResult<()> {
+pub(super) async fn reopen_subtasks(conn: &mut SqliteConnection, parent_id: &str, now: &str) -> AppResult<()> {
     sqlx::query(
         "UPDATE tasks SET completed_at = NULL, updated_at = ? WHERE parent_id = ? AND completed_at IS NOT NULL",
     )
     .bind(now)
     .bind(parent_id)
-    .execute(db)
+    .execute(conn)
     .await?;
     Ok(())
 }
 
-pub(super) async fn reopen_task(db: &SqlitePool, id: &str, now: &str) -> AppResult<()> {
+pub(super) async fn reopen_task(conn: &mut SqliteConnection, id: &str, now: &str) -> AppResult<()> {
     sqlx::query("UPDATE tasks SET completed_at = NULL, updated_at = ? WHERE id = ? AND completed_at IS NOT NULL")
         .bind(now)
         .bind(id)
-        .execute(db)
+        .execute(conn)
         .await?;
     Ok(())
 }
 
 /// Moves a recurring task on to its next due date and leaves it open.
-pub(super) async fn advance_recurring(db: &SqlitePool, id: &str, due: &str, rule: &str, now: &str) -> AppResult<()> {
+pub(super) async fn advance_recurring(
+    conn: &mut SqliteConnection,
+    id: &str,
+    due: &str,
+    rule: &str,
+    now: &str,
+) -> AppResult<()> {
     sqlx::query("UPDATE tasks SET due_at = ?, rrule = ?, completed_at = NULL, updated_at = ? WHERE id = ?")
         .bind(due)
         .bind(rule)
         .bind(now)
         .bind(id)
-        .execute(db)
+        .execute(conn)
         .await?;
     Ok(())
 }

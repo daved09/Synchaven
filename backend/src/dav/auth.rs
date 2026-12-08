@@ -119,7 +119,7 @@ pub(super) async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppRe
     // App passwords are long random strings: a SHA-256 lookup is enough, no cache needed – a deleted one
     // stops working immediately. They can't be guessed, so they are not throttled: someone guessing the account
     // password doesn't stop sync clients that use one.
-    if let Some(app_id) = app_password(state, &user.id, password).await? {
+    if let Some(app_id) = crate::accounts::app_passwords::check(&state.db, &user.id, password).await? {
         tracing::debug!("CardDAV: account {} signed in with app password {app_id}", user.id);
         return Ok(DavAuth::User(DavUser { id: user.id, name: user.name }));
     }
@@ -151,27 +151,6 @@ pub(super) async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppRe
         state.dav_auth.remember(key);
     }
     Ok(DavAuth::User(DavUser { id: user.id, name: user.name }))
-}
-
-/// ID of the account's app password `password`, if it is one; records its use (at most once per hour).
-async fn app_password(state: &AppState, user_id: &str, password: &str) -> AppResult<Option<String>> {
-    let hash = crate::totp::hash_code(password);
-    let id: Option<(String,)> = sqlx::query_as("SELECT id FROM app_passwords WHERE user_id = ? AND password_hash = ?")
-        .bind(user_id)
-        .bind(&hash)
-        .fetch_optional(&state.db)
-        .await?;
-    let Some((id,)) = id else { return Ok(None) };
-    let now = crate::time::now();
-    sqlx::query(
-        "UPDATE app_passwords SET last_used_at = ? WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)",
-    )
-    .bind(crate::time::to_db(now))
-    .bind(&id)
-    .bind(crate::time::to_db(now - chrono::Duration::hours(1)))
-    .execute(&state.db)
-    .await?;
-    Ok(Some(id))
 }
 
 pub(super) fn unauthorized() -> Response {

@@ -1,4 +1,7 @@
 use super::*;
+use chrono::Utc;
+use fetch::{is_public, literal_allowed};
+use reqwest::Url;
 
 #[test]
 fn webcal_becomes_https_and_other_schemes_are_refused() {

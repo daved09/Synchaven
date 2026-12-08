@@ -4,8 +4,9 @@
 //! parent task also checks off its open subtasks, reopening a subtask reopens its parent. A recurring task that is
 //! checked off moves on to its next due date and stays open (see [`recurrence::next_task_due`]).
 //!
-//! [`rules`] holds what needs no database, [`store`] the SQL; this module combines them. The operations keep the
-//! transaction boundaries of the original handlers: only reordering runs in a write transaction.
+//! [`rules`] holds what needs no database, [`store`] the SQL; this module combines them. Creating, changing,
+//! checking off and reordering tasks each run in one write transaction that also reads what they depend on, so an
+//! aborted request leaves nothing half done and concurrent changes cannot slip in between.
 
 mod rules;
 mod store;
@@ -126,64 +127,71 @@ pub async fn task(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<TaskRow
 
 pub async fn create(db: &SqlitePool, user_id: &str, input: TaskInput) -> AppResult<TaskRow> {
     let data = rules::validate_task(input)?;
-    store::owned_list(db, user_id, &data.list_id).await?;
-    let parent_id = resolve_parent(db, user_id, None, &data).await?;
+    let mut tx = crate::db::begin_write(db).await?;
+    store::owned_list(&mut *tx, user_id, &data.list_id).await?;
+    let parent_id = resolve_parent(&mut tx, user_id, None, &data).await?;
     let (rrule, timezone) = rules::resolve_recurrence(None, &data, parent_id.as_deref())?;
-    let position = store::new_position(db, &data.list_id, parent_id.as_deref()).await?;
+    let position = store::new_position(&mut tx, &data.list_id, parent_id.as_deref()).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = time::to_db(time::now());
     let completed_at = data.completed.unwrap_or(false).then(|| now.clone());
     let values = TaskValues { data: &data, parent_id, rrule, timezone, position, completed_at };
-    store::insert_task(db, &id, &values, &now).await?;
-    let row = store::owned_task(db, user_id, &id).await?;
+    store::insert_task(&mut tx, &id, &values, &now).await?;
+    let mut row = store::owned_task(&mut *tx, user_id, &id).await?;
     if data.completed.is_some() {
-        return after_completion(db, user_id, row).await;
+        row = after_completion(&mut tx, user_id, row).await?;
     }
+    tx.commit().await?;
     Ok(row)
 }
 
 /// Changes a task; fields missing in `input` keep their value (see [`TaskInput`]).
 pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: TaskInput) -> AppResult<TaskRow> {
-    let existing = store::owned_task(db, user_id, id).await?;
     let data = rules::validate_task(input)?;
-    store::owned_list(db, user_id, &data.list_id).await?;
-    let parent_id = resolve_parent(db, user_id, Some(&existing), &data).await?;
+    let mut tx = crate::db::begin_write(db).await?;
+    let existing = store::owned_task(&mut *tx, user_id, id).await?;
+    store::owned_list(&mut *tx, user_id, &data.list_id).await?;
+    let parent_id = resolve_parent(&mut tx, user_id, Some(&existing), &data).await?;
     let (rrule, timezone) = rules::resolve_recurrence(Some(&existing), &data, parent_id.as_deref())?;
     let other_list = data.list_id != existing.list_id;
     // In another list or under another parent task, it gets a place among its new siblings
     let position = if other_list || parent_id != existing.parent_id {
-        store::new_position(db, &data.list_id, parent_id.as_deref()).await?
+        store::new_position(&mut tx, &data.list_id, parent_id.as_deref()).await?
     } else {
         existing.position
     };
     let now = time::to_db(time::now());
     let completed_at = rules::completed_at(&existing, data.completed);
     let values = TaskValues { data: &data, parent_id, rrule, timezone, position, completed_at };
-    store::update_task(db, id, &values, &now).await?;
+    store::update_task(&mut tx, id, &values, &now).await?;
     // Subtasks move along with their parent task to the other list
     if other_list {
-        store::move_subtasks_to_list(db, id, &data.list_id, &now).await?;
+        store::move_subtasks_to_list(&mut tx, id, &data.list_id, &now).await?;
     }
-    let row = store::owned_task(db, user_id, id).await?;
+    let mut row = store::owned_task(&mut *tx, user_id, id).await?;
     if row.completed_at.is_some() != existing.completed_at.is_some() {
-        return after_completion(db, user_id, row).await;
+        row = after_completion(&mut tx, user_id, row).await?;
     }
+    tx.commit().await?;
     Ok(row)
 }
 
 /// Checks off a task or reopens it. A recurring task moves on to its next due date instead (see
 /// [`after_completion`]).
 pub async fn set_completed(db: &SqlitePool, user_id: &str, id: &str, completed: bool) -> AppResult<TaskRow> {
-    let existing = store::owned_task(db, user_id, id).await?;
+    let mut tx = crate::db::begin_write(db).await?;
+    let existing = store::owned_task(&mut *tx, user_id, id).await?;
     let completed_at = rules::completed_at(&existing, Some(completed));
-    store::set_completed_at(db, id, completed_at.as_deref(), &time::to_db(time::now())).await?;
-    let row = store::owned_task(db, user_id, id).await?;
+    store::set_completed_at(&mut tx, id, completed_at.as_deref(), &time::to_db(time::now())).await?;
+    let mut row = store::owned_task(&mut *tx, user_id, id).await?;
     // Checking off an already completed task again doesn't move a recurrence on
     if row.completed_at.is_some() && existing.completed_at.is_some() {
-        cascade_completed(db, &row).await?;
-        return Ok(row);
+        cascade_completed(&mut tx, &row).await?;
+    } else {
+        row = after_completion(&mut tx, user_id, row).await?;
     }
-    after_completion(db, user_id, row).await
+    tx.commit().await?;
+    Ok(row)
 }
 
 /// Moves a task within its list and parent task (manual order) behind `after` (`None` = first). Returns all tasks
@@ -208,7 +216,7 @@ pub async fn delete(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<()> {
 /// Parent task after saving. Subtasks are only one level deep and only within one
 /// list: if a subtask changes its list, it becomes a top-level task.
 async fn resolve_parent(
-    db: &SqlitePool,
+    conn: &mut SqliteConnection,
     user_id: &str,
     existing: Option<&TaskRow>,
     data: &TaskData,
@@ -221,7 +229,7 @@ async fn resolve_parent(
     if existing.is_some_and(|t| t.id == parent_id) {
         return Err(AppError::BadRequest(tr!("tasks.own_subtask")));
     }
-    let parent = store::owned_task(db, user_id, &parent_id)
+    let parent = store::owned_task(&mut *conn, user_id, &parent_id)
         .await
         .map_err(|_| AppError::BadRequest(tr!("tasks.parent_missing")))?;
     if parent.parent_id.is_some() {
@@ -231,7 +239,7 @@ async fn resolve_parent(
         return Ok(None);
     }
     if let Some(t) = existing {
-        if store::count_subtasks(db, &t.id).await? > 0 {
+        if store::count_subtasks(conn, &t.id).await? > 0 {
             return Err(AppError::BadRequest(tr!("tasks.parent_with_subtasks")));
         }
     }
@@ -240,12 +248,12 @@ async fn resolve_parent(
 
 /// Consequences of checking off, as in Google Tasks: completing a parent task also checks off its open subtasks,
 /// reopening a subtask also reopens its parent task.
-async fn cascade_completed(db: &SqlitePool, task: &TaskRow) -> AppResult<()> {
+async fn cascade_completed(conn: &mut SqliteConnection, task: &TaskRow) -> AppResult<()> {
     let now = time::to_db(time::now());
     if let Some(done) = &task.completed_at {
-        store::complete_open_subtasks(db, &task.id, done, &now).await
+        store::complete_open_subtasks(conn, &task.id, done, &now).await
     } else if let Some(parent) = &task.parent_id {
-        store::reopen_task(db, parent, &now).await
+        store::reopen_task(conn, parent, &now).await
     } else {
         Ok(())
     }
@@ -254,16 +262,16 @@ async fn cascade_completed(db: &SqlitePool, task: &TaskRow) -> AppResult<()> {
 /// After a task was checked off or reopened: a recurring task that was just checked off moves on to its next due
 /// date and stays open, with its subtasks open again; otherwise the consequences of [`cascade_completed`] apply.
 /// Returns the task as stored afterwards.
-async fn after_completion(db: &SqlitePool, user_id: &str, task: TaskRow) -> AppResult<TaskRow> {
+async fn after_completion(conn: &mut SqliteConnection, user_id: &str, task: TaskRow) -> AppResult<TaskRow> {
     if let (Some(_), Some(rule), Some(due)) = (&task.completed_at, task.rrule.as_deref(), task.due_at.as_deref()) {
         let tz = time::parse_tz(&task.timezone).unwrap_or(chrono_tz::UTC);
         if let Some((next, rule)) = recurrence::next_task_due(rule, time::from_db(due), tz, task.all_day, time::now()) {
             let now = time::to_db(time::now());
-            store::advance_recurring(db, &task.id, &time::to_db(next), &rule, &now).await?;
-            store::reopen_subtasks(db, &task.id, &now).await?;
-            return store::owned_task(db, user_id, &task.id).await;
+            store::advance_recurring(&mut *conn, &task.id, &time::to_db(next), &rule, &now).await?;
+            store::reopen_subtasks(&mut *conn, &task.id, &now).await?;
+            return store::owned_task(&mut *conn, user_id, &task.id).await;
         }
     }
-    cascade_completed(db, &task).await?;
+    cascade_completed(conn, &task).await?;
     Ok(task)
 }

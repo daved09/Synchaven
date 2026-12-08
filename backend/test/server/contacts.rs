@@ -167,3 +167,49 @@ TEL;CELL;PREF:0170\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nUID:x-1\r\nFN:X
     assert!(r.body.contains("X-OTHER:1\r\n"));
     assert_eq!(r.body.matches("BEGIN:VCARD").count(), 2);
 }
+
+#[tokio::test]
+async fn imported_cards_without_name_are_named_in_the_users_language() {
+    let app = TestApp::start().await;
+    let user = app.user("anna@example.org").await;
+    let home = book(&app, &user, "Privat").await;
+    let card = |uid: &str| format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nNOTE:only a note\r\nEND:VCARD\r\n");
+    let names = || async {
+        let list = app.api(&user, "GET", "/contacts", Value::Null).await.json();
+        list.as_array().unwrap().iter().map(|c| c["full_name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    let set_lang = |lang: &'static str| {
+        sqlx::query("UPDATE users SET language = ? WHERE id = ?").bind(lang).bind(&user.id).execute(&app.state.db)
+    };
+    set_lang("en").await.unwrap();
+    assert_eq!(app.api_raw(&user, "POST", &format!("/addressbooks/{home}/import"), &card("a")).await.status, 200);
+    assert_eq!(names().await, ["(No name)"]);
+    set_lang("de").await.unwrap();
+    assert_eq!(app.api_raw(&user, "POST", &format!("/addressbooks/{home}/import"), &card("b")).await.status, 200);
+    assert_eq!(names().await, ["(No name)", "(Ohne Namen)"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_first_access_creates_one_default_book() {
+    let app = TestApp::start().await;
+    let user = app.user("anna@example.org").await;
+    let db = app.state.db.clone();
+    for _ in 0..20 {
+        sqlx::query("DELETE FROM addressbooks WHERE user_id = ?").bind(&user.id).execute(&db).await.unwrap();
+        let tasks: Vec<_> = (0..8)
+            .map(|_| {
+                let (db, id) = (db.clone(), user.id.clone());
+                tokio::spawn(async move { crate::contacts::ensure_default_book(&db, &id).await })
+            })
+            .collect();
+        for t in tasks {
+            t.await.unwrap().unwrap();
+        }
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM addressbooks WHERE user_id = ?")
+            .bind(&user.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
+    }
+}

@@ -261,3 +261,72 @@ async fn web_edit_keeps_unknown_vcard_properties() {
     assert!(card.contains("NOTE:Neu"));
     assert!(card.contains("\r\nREV:"));
 }
+
+#[tokio::test]
+async fn addressbook_query_evaluates_filters() {
+    let app = TestApp::start().await;
+    let user = app.user("anna@example.org").await;
+    let book = default_book(&app, &user).await;
+    let base = format!("/dav/addressbooks/{}/{book}/", user.id);
+    assert_eq!(app.dav(&user, "PUT", &format!("{base}anna-1.vcf"), &[], CARD).await.status, 201);
+    let ben = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:ben-1\r\nFN:Ben Beispiel\r\nN:Beispiel;Ben;;;\r\n\
+EMAIL;TYPE=WORK:ben@work.example\r\nTEL;TYPE=WORK:0221 5\r\nEND:VCARD\r\n";
+    assert_eq!(app.dav(&user, "PUT", &format!("{base}ben-1.vcf"), &[], ben).await.status, 201);
+
+    let query = |filter: &str, extra: &str| {
+        format!(
+            r#"<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop>{filter}{extra}</C:addressbook-query>"#
+        )
+    };
+    let found = |body: &str| -> Vec<&str> {
+        ["anna-1", "ben-1"].into_iter().filter(|n| body.contains(&format!("{base}{n}.vcf"))).collect()
+    };
+    let cases = [
+        // Case-insensitive "contains" is the default
+        (
+            r#"<C:filter><C:prop-filter name="EMAIL"><C:text-match>ANNA@</C:text-match></C:prop-filter></C:filter>"#,
+            vec!["anna-1"],
+        ),
+        (
+            r#"<C:filter><C:prop-filter name="FN"><C:text-match match-type="starts-with" negate-condition="yes">ben</C:text-match></C:prop-filter></C:filter>"#,
+            vec!["anna-1"],
+        ),
+        (
+            r#"<C:filter><C:prop-filter name="FN"><C:text-match match-type="equals" collation="i;octet">ben beispiel</C:text-match></C:prop-filter></C:filter>"#,
+            vec![],
+        ),
+        (r#"<C:filter><C:prop-filter name="PHOTO"><C:is-not-defined/></C:prop-filter></C:filter>"#, vec!["ben-1"]),
+        (
+            r#"<C:filter><C:prop-filter name="TEL"><C:param-filter name="TYPE"><C:text-match match-type="equals">cell</C:text-match></C:param-filter></C:prop-filter></C:filter>"#,
+            vec!["anna-1"],
+        ),
+        // anyof (the default) and allof over several prop-filters
+        (
+            r#"<C:filter><C:prop-filter name="FN"><C:text-match>Muster</C:text-match></C:prop-filter><C:prop-filter name="EMAIL"><C:text-match match-type="ends-with">work.example</C:text-match></C:prop-filter></C:filter>"#,
+            vec!["anna-1", "ben-1"],
+        ),
+        (
+            r#"<C:filter test="allof"><C:prop-filter name="FN"><C:text-match>Muster</C:text-match></C:prop-filter><C:prop-filter name="EMAIL"><C:text-match match-type="ends-with">work.example</C:text-match></C:prop-filter></C:filter>"#,
+            vec![],
+        ),
+        (r#"<C:filter/>"#, vec!["anna-1", "ben-1"]),
+    ];
+    for (filter, expected) in cases {
+        let r = app.dav(&user, "REPORT", &base, &[], &query(filter, "")).await;
+        assert_eq!(r.status, 207, "{filter}: {}", r.body);
+        assert_eq!(found(&r.body), expected, "{filter}");
+        assert!(!r.body.contains("address-data"), "only the requested properties");
+    }
+
+    // A limit truncates the result and says so
+    let r = app
+        .dav(&user, "REPORT", &base, &[], &query("<C:filter/>", "<C:limit><C:nresults>1</C:nresults></C:limit>"))
+        .await;
+    assert_eq!(found(&r.body).len(), 1);
+    assert!(r.body.contains(&format!("<D:href>{base}</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status>")));
+
+    let filter = r#"<C:filter><C:prop-filter name="FN"><C:text-match collation="i;klingon">x</C:text-match></C:prop-filter></C:filter>"#;
+    let r = app.dav(&user, "REPORT", &base, &[], &query(filter, "")).await;
+    assert_eq!(r.status, 403);
+    assert!(r.body.contains("<C:supported-collation/>"));
+}

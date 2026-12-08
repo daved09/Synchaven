@@ -7,11 +7,12 @@ use axum::{
 use sqlx::SqlitePool;
 
 use super::{
+    filter::Filter,
     paths::{depth, percent_decode, Target},
     props::{parse_propfind, Ctx, ObjMeta, PropReq, Res},
     xml::{parse_xml, precondition, Multistatus, NS_CARD, NS_DAV},
 };
-use crate::{contacts::store as contacts, error::AppResult};
+use crate::{contacts::store as contacts, error::AppResult, vcard};
 
 pub(super) async fn list_objects(db: &SqlitePool, book_id: &str, with_data: bool) -> AppResult<Vec<ObjMeta>> {
     Ok(sqlx::query_as::<_, ObjMeta>(
@@ -127,9 +128,33 @@ pub(super) async fn report(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, body: 
     }
 
     if root.is(NS_CARD, "addressbook-query") {
-        // Filters are not evaluated: all contacts are returned.
-        for o in list_objects(db, &book.id, req.wants_data()).await? {
+        let filter = match Filter::parse(root.child(NS_CARD, "filter")) {
+            Ok(f) => f,
+            Err(condition) => return Ok(precondition(StatusCode::FORBIDDEN, condition)),
+        };
+        let limit = root
+            .child(NS_CARD, "limit")
+            .and_then(|l| l.child(NS_CARD, "nresults"))
+            .and_then(|n| n.text.trim().parse::<usize>().ok());
+        let wants_data = req.wants_data();
+        let mut found = 0;
+        for mut o in list_objects(db, &book.id, wants_data || !filter.is_empty()).await? {
+            if !filter.is_empty() {
+                let card = o.vcard.as_deref().and_then(|t| vcard::parse_cards(t).into_iter().next());
+                if !card.is_some_and(|c| filter.matches(&c)) {
+                    continue;
+                }
+            }
+            if limit.is_some_and(|l| found >= l) {
+                // RFC 6352, section 8.6.1: the result was truncated
+                ms.status(&base, "507 Insufficient Storage");
+                break;
+            }
+            if !wants_data {
+                o.vcard = None;
+            }
             ctx.respond(&mut ms, &format!("{base}{}", o.href), &Res::Object(&o), &req);
+            found += 1;
         }
         return Ok(ms.finish());
     }

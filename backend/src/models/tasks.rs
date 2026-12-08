@@ -29,6 +29,7 @@ pub struct TaskList {
     /// Show this list's tasks in the calendar
     pub visible: bool,
     /// Order of the open tasks: `manual` (own order, see `Task::position`) or `due` (by due date)
+    #[schema(value_type = TaskSortBy)]
     pub sort_by: String,
     /// Own order among the user's lists (smaller first)
     pub position: i64,
@@ -36,6 +37,19 @@ pub struct TaskList {
     pub open_count: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Order of a list's open tasks
+// Stored and validated as a string (see `tasks::rules`): this type only describes the allowed values in the OpenAPI
+// description.
+#[allow(dead_code)]
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+pub enum TaskSortBy {
+    /// Own order (`Task::position`)
+    Manual,
+    /// By due date
+    Due,
 }
 
 impl TaskList {
@@ -60,6 +74,7 @@ pub struct TaskListInput {
     pub color: Option<String>,
     pub visible: Option<bool>,
     /// `manual` or `due`; if the field is missing, it is kept (new lists: `manual`)
+    #[schema(value_type = Option<TaskSortBy>)]
     pub sort_by: Option<String>,
 }
 
@@ -85,18 +100,22 @@ pub struct Task {
     pub id: String,
     pub list_id: String,
     /// Parent task if this is a subtask
+    #[schema(required = true)]
     pub parent_id: Option<String>,
     pub title: String,
     pub notes: String,
     /// Due date; all-day as midnight UTC. `null` = without date
+    #[schema(required = true)]
     pub due: Option<DateTime<Utc>>,
     pub all_day: bool,
     pub completed: bool,
+    #[schema(required = true)]
     pub completed_at: Option<DateTime<Utc>>,
     /// Manual order among the tasks with the same list and parent task (smaller first)
     pub position: i64,
     /// Recurrence (RFC 5545 RRULE without `RRULE:`); `null` = one-off. Checking off moves the due date to the next
     /// occurrence instead of completing the task.
+    #[schema(required = true)]
     pub rrule: Option<String>,
     /// Time zone the recurrence is computed in
     pub timezone: String,

@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "node scripts/check-i18n.mjs && vite build",
     "typecheck": "vue-tsc --noEmit && tsc -p e2e/tsconfig.json",
+    "gen:api": "node scripts/generate-api-types.mjs",
+    "check:api": "node scripts/generate-api-types.mjs --check",
     "preview": "vite preview",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:e2e": "npm run build && playwright test",
@@ -27,6 +29,7 @@
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
     "@vitejs/plugin-vue": "^6.0.11",
+    "openapi-typescript": "^7.13.0",
     "typescript": "~5.9",
     "vite": "^8.3.8",
     "vue-tsc": "^3.3.14"

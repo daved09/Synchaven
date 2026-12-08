@@ -1,3 +1,5 @@
+import type { components } from './schema.gen'
+
 export type ViewMode = 'month' | 'week' | 'day' | 'list'
 
 export interface User {
@@ -233,70 +235,17 @@ export interface ViewEvent extends Occurrence {
 }
 
 // ---------- Tasks ----------
+// Generated from the backend's OpenAPI description (src/api/schema.gen.ts, `npm run gen:api`).
 
-export interface TaskList {
-  id: string
-  name: string
-  color: string
-  /** Show this list's tasks in the calendar */
-  visible: boolean
-  /** Order of the open tasks: own order (`Task.position`) or by due date */
-  sort_by: TaskSortBy
-  /** Own order among the user's lists (smaller first) */
-  position: number
-  /** Number of open tasks */
-  open_count: number
-  created_at: string
-  updated_at: string
-}
+type Schemas = components['schemas']
 
-export type TaskSortBy = 'manual' | 'due'
-
-export interface TaskListInput {
-  name: string
-  color?: string
-  visible?: boolean
-  /** If the field is missing, it is kept */
-  sort_by?: TaskSortBy
-}
-
-export interface Task {
-  id: string
-  list_id: string
-  /** Parent task if this is a subtask */
-  parent_id: string | null
-  title: string
-  notes: string
-  /** Due date; all-day as midnight UTC, `null` = without date */
-  due: string | null
-  all_day: boolean
-  completed: boolean
-  completed_at: string | null
-  /** Manual order among the tasks with the same list and parent task (smaller first) */
-  position: number
-  /** Recurrence (RRULE without `RRULE:`), `null` = one-off. Checking off moves the due date to the next occurrence. */
-  rrule: string | null
-  /** Time zone the recurrence is computed in */
-  timezone: string
-  created_at: string
-  updated_at: string
-}
-
-export interface TaskInput {
-  list_id: string
-  title: string
-  notes: string
-  due: string | null
-  all_day: boolean
-  /** If the field is missing, the status is kept */
-  completed?: boolean
-  /** Parent task; `null` = top-level task; if the field is missing, the assignment is kept */
-  parent_id?: string | null
-  /** Recurrence (needs a due date, not for subtasks); `null` ends it; if the field is missing, it is kept */
-  rrule?: string | null
-  /** IANA time zone for the recurrence; if the field is missing, it is kept */
-  timezone?: string
-}
+export type TaskList = Schemas['TaskList']
+/** Order of the open tasks: own order (`Task.position`) or by due date */
+export type TaskSortBy = Schemas['TaskSortBy']
+export type TaskListInput = Schemas['TaskListInput']
+export type Task = Schemas['Task']
+export type TaskInput = Schemas['TaskInput']
+export type ClearedCount = Schemas['ClearedCount']
 
 export interface ServerInfo {
   name: string

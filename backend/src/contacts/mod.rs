@@ -143,7 +143,7 @@ pub async fn import_book(db: &SqlitePool, user_id: &str, id: &str, text: &str) -
 // ---------- Contacts ----------
 
 /// A contact as entered in the web UI.
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct ContactInput {
     pub addressbook_id: String,
     /// New photo as a data: URL, `""` removes it; if the field is missing, the photo stays unchanged.

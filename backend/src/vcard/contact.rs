@@ -1,6 +1,7 @@
 //! The structured contact data of the web UI and how it is read from a card.
 
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use super::{
     card::Card,
@@ -8,16 +9,16 @@ use super::{
     line::{components, split_escaped, unescape, Line},
 };
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
 pub struct TypedValue {
     /// e.g. `mobile`, `home`, `work`, `other` or a custom label
-    #[serde(rename = "type", default)]
+    #[serde(rename = "type")]
     pub kind: String,
-    #[serde(default)]
     pub value: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct Address {
     #[serde(rename = "type")]
@@ -31,7 +32,7 @@ pub struct Address {
     pub country: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct ContactData {
     pub full_name: String,

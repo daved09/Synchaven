@@ -35,6 +35,14 @@ async fn describes_every_documented_route() {
         ("/events", &["get", "post"]),
         ("/events/{id}", &["get", "put", "delete"]),
         ("/events/{id}/exdates", &["post"]),
+        ("/addressbooks", &["get", "post"]),
+        ("/addressbooks/{id}", &["put", "delete"]),
+        ("/addressbooks/{id}/export", &["get"]),
+        ("/addressbooks/{id}/import", &["post"]),
+        ("/contacts", &["get", "post"]),
+        ("/contacts/{id}", &["get", "put", "delete"]),
+        ("/contact-categories/rename", &["post"]),
+        ("/contact-categories/delete", &["post"]),
         ("/task-lists", &["get", "post"]),
         ("/task-lists/{id}", &["put", "delete"]),
         ("/task-lists/{id}/position", &["put"]),
@@ -69,16 +77,36 @@ async fn operation_ids_are_unique() {
     assert_eq!(ids.len(), count, "operationIds must be unique");
 }
 
-/// Every field the API returns is in the schema, and every field the schema requires is returned.
+/// Collects the properties of a schema, following `$ref` and `allOf` (flattened structs). A property counts as
+/// always present if it is required or has a default: the generated client types treat both as present.
+fn collect<'a>(spec: &'a Value, schema: &'a Value, properties: &mut Vec<&'a str>, present: &mut Vec<&'a str>) {
+    if let Some(reference) = schema["$ref"].as_str() {
+        let name = reference.trim_start_matches("#/components/schemas/");
+        return collect(spec, &spec["components"]["schemas"][name], properties, present);
+    }
+    for part in schema["allOf"].as_array().into_iter().flatten() {
+        collect(spec, part, properties, present);
+    }
+    for (key, property) in schema["properties"].as_object().into_iter().flatten() {
+        properties.push(key);
+        if property.get("default").is_some() {
+            present.push(key);
+        }
+    }
+    present.extend(schema["required"].as_array().into_iter().flatten().map(|k| k.as_str().unwrap()));
+}
+
+/// Every field the API returns is in the schema, and every field the schema says is always there is returned.
 fn matches_schema(spec: &Value, name: &str, object: &Value) {
-    let schema = &spec["components"]["schemas"][name];
-    let properties = schema["properties"].as_object().unwrap();
+    let (mut properties, mut present) = (Vec::new(), Vec::new());
+    collect(spec, &spec["components"]["schemas"][name], &mut properties, &mut present);
+    assert!(!properties.is_empty(), "schema {name} is missing");
     let object = object.as_object().unwrap();
     for key in object.keys() {
-        assert!(properties.contains_key(key), "{name}.{key} is returned but not described");
+        assert!(properties.contains(&key.as_str()), "{name}.{key} is returned but not described");
     }
-    for key in schema["required"].as_array().unwrap() {
-        assert!(object.contains_key(key.as_str().unwrap()), "{name}.{key} is required but not returned");
+    for key in present {
+        assert!(object.contains_key(key), "{name}.{key} is described as always present but not returned");
     }
 }
 
@@ -140,4 +168,48 @@ async fn calendar_schemas_match_the_responses() {
     let r = app.api_raw(&user, "POST", &format!("/calendars/{calendar}/import"), ics).await;
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "ImportResult", &r.json());
+}
+
+#[tokio::test]
+async fn contact_schemas_match_the_responses() {
+    let app = TestApp::start().await;
+    let spec = spec(&app).await;
+    let user = app.user("anna@example.org").await;
+    let r = app.api(&user, "POST", "/addressbooks", json!({ "name": "Freunde" })).await;
+    assert_eq!(r.status, 201, "{}", r.body);
+    matches_schema(&spec, "AddressBook", &r.json());
+    let book = r.json()["id"].as_str().unwrap().to_string();
+
+    let r = app
+        .api(
+            &user,
+            "POST",
+            "/contacts",
+            json!({ "addressbook_id": book, "given_name": "Ben", "family_name": "Huber",
+                    "phones": [{ "type": "mobile", "value": "+49 170 1234567" }],
+                    "addresses": [{ "type": "home", "street": "Hauptstr. 1", "locality": "Berlin" }],
+                    "categories": ["Familie"] }),
+        )
+        .await;
+    assert_eq!(r.status, 201, "{}", r.body);
+    let contact = r.json();
+    matches_schema(&spec, "Contact", &contact);
+    matches_schema(&spec, "TypedValue", &contact["phones"][0]);
+    matches_schema(&spec, "Address", &contact["addresses"][0]);
+    let list = app.api(&user, "GET", &format!("/contacts?addressbook_id={book}"), Value::Null).await.json();
+    matches_schema(&spec, "Contact", &list[0]);
+    assert!(list[0].get("photo").is_none(), "lists come without photos");
+
+    let r = app
+        .api(&user, "POST", "/contact-categories/rename", json!({ "name": "Familie", "new_name": "Verwandte" }))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "CategoryUpdate", &r.json());
+
+    let vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:c@example.org\r\nFN:Clara\r\nEND:VCARD\r\n";
+    let r = app.api_raw(&user, "POST", &format!("/addressbooks/{book}/import"), vcf).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "ContactImportResult", &r.json());
+    let books = app.api(&user, "GET", "/addressbooks", Value::Null).await.json();
+    matches_schema(&spec, "AddressBook", &books[0]);
 }

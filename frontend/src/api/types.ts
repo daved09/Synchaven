@@ -184,79 +184,15 @@ export interface PushSubscriptionInput {
 
 
 // ---------- Contacts ----------
+// Generated from the backend's OpenAPI description (src/api/schema.gen.ts, `npm run gen:api`).
 
-export interface AddressBook {
-  id: string
-  name: string
-  description: string
-  contact_count: number
-  created_at: string
-  updated_at: string
-}
-
-export interface AddressBookInput {
-  name: string
-  description?: string
-}
-
+export type AddressBook = Schemas['AddressBook']
+export type AddressBookInput = Schemas['AddressBookInput']
 /** Phone number, email address or website with a type (`mobile`, `home`, `work`, … or a custom label) */
-export interface TypedValue {
-  type: string
-  value: string
-}
-
-export interface PostalAddress {
-  type: string
-  po_box: string
-  extended: string
-  street: string
-  locality: string
-  region: string
-  postal_code: string
-  country: string
-}
-
-export interface ContactData {
-  full_name: string
-  prefix: string
-  given_name: string
-  additional_names: string
-  family_name: string
-  suffix: string
-  nickname: string
-  organization: string
-  department: string
-  title: string
-  phones: TypedValue[]
-  emails: TypedValue[]
-  addresses: PostalAddress[]
-  urls: TypedValue[]
-  /** `YYYY-MM-DD` or `--MM-DD` (without year) */
-  birthday: string
-  note: string
-  /** Categories (vCard `CATEGORIES`) */
-  categories: string[]
-}
-
-export interface Contact extends ContactData {
-  id: string
-  addressbook_id: string
-  uid: string
-  has_photo: boolean
-  /** only for single queries: data: URL */
-  photo?: string
-  created_at: string
-  updated_at: string
-}
-
-export interface ContactInput extends ContactData {
-  addressbook_id: string
-}
-
-export interface ContactImportResult {
-  imported: number
-  created: number
-  updated: number
-  unchanged: number
-  skipped: string[]
-}
+export type TypedValue = Schemas['TypedValue']
+export type PostalAddress = Schemas['Address']
+export type ContactData = Schemas['ContactData']
+export type Contact = Schemas['Contact']
+export type ContactInput = Schemas['ContactInput']
+export type ContactImportResult = Schemas['ContactImportResult']
+export type CategoryUpdate = Schemas['CategoryUpdate']

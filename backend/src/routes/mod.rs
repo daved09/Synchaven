@@ -4,6 +4,12 @@ use axum::{
     Json, Router,
 };
 use serde_json::{json, Value};
+use std::sync::Arc;
+use utoipa::{
+    openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
+    Modify, OpenApi,
+};
+use utoipa_axum::router::OpenApiRouter;
 
 use crate::{error::AppError, AppState};
 
@@ -17,8 +23,46 @@ mod push;
 mod security;
 mod tasks;
 
+/// Description of the REST API (OpenAPI 3.1) for the routes that carry one (`#[utoipa::path]`), served at
+/// `/api/openapi.json`. So far only the task routes do; the others are described in `docs/API.md`.
+#[derive(OpenApi)]
+#[openapi(
+    info(title = "Synchaven REST API", description = "See docs/API.md for authentication, errors and sync."),
+    servers((url = "/api")),
+    modifiers(&BearerAuth),
+    tags((name = "tasks", description = "Task lists and tasks"))
+)]
+struct ApiDoc;
+
+struct BearerAuth;
+
+impl Modify for BearerAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let scheme = HttpBuilder::new().scheme(HttpAuthScheme::Bearer).bearer_format("JWT").build();
+        openapi
+            .components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme("bearer", SecurityScheme::Http(scheme));
+    }
+}
+
+/// The documented routes and their OpenAPI description.
+fn documented() -> (Router<AppState>, utoipa::openapi::OpenApi) {
+    let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi()).merge(tasks::router()).split_for_parts();
+    spec.info.version = env!("SYNCHAVEN_VERSION").into();
+    (router, spec)
+}
+
+/// The OpenAPI description of the REST API (also used by tests and to generate client types).
+pub fn openapi() -> utoipa::openapi::OpenApi {
+    documented().1
+}
+
 pub fn api_router() -> Router<AppState> {
-    Router::new()
+    let (documented, spec) = documented();
+    let spec = Arc::new(spec);
+    documented
+        .route("/openapi.json", get(move || async move { Json(spec.as_ref().clone()) }))
         .route("/info", get(info))
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))
@@ -49,14 +93,6 @@ pub fn api_router() -> Router<AppState> {
         .route("/contacts/{id}", get(contacts::get).put(contacts::update).delete(contacts::delete))
         .route("/contact-categories/rename", post(contacts::rename_category))
         .route("/contact-categories/delete", post(contacts::delete_category))
-        .route("/task-lists", get(tasks::list_lists).post(tasks::create_list))
-        .route("/task-lists/{id}", put(tasks::update_list).delete(tasks::delete_list))
-        .route("/task-lists/{id}/position", put(tasks::move_list))
-        .route("/task-lists/{id}/clear-completed", post(tasks::clear_completed))
-        .route("/tasks", get(tasks::list).post(tasks::create))
-        .route("/tasks/{id}", get(tasks::get).put(tasks::update).delete(tasks::delete))
-        .route("/tasks/{id}/completed", put(tasks::set_completed))
-        .route("/tasks/{id}/position", put(tasks::move_task))
         .route("/push/public-key", get(push::public_key))
         .route("/push/subscriptions", post(push::subscribe).delete(push::unsubscribe))
         .route("/push/test", post(push::test))

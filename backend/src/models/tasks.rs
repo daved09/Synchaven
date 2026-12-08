@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use utoipa::ToSchema;
 
 use crate::time::from_db;
 
@@ -20,7 +21,7 @@ pub struct TaskListRow {
     pub updated_at: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct TaskList {
     pub id: String,
     pub name: String,
@@ -53,7 +54,7 @@ impl TaskList {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct TaskListInput {
     pub name: String,
     pub color: Option<String>,
@@ -79,7 +80,7 @@ pub struct TaskRow {
     pub updated_at: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Task {
     pub id: String,
     pub list_id: String,
@@ -124,7 +125,7 @@ impl From<TaskRow> for Task {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct TaskInput {
     pub list_id: String,
     pub title: String,
@@ -138,10 +139,12 @@ pub struct TaskInput {
     /// Parent task. If the field is missing, the assignment is kept (new tasks: top-level task);
     /// `null` turns a subtask into a top-level task.
     #[serde(default, deserialize_with = "super::present")]
+    #[schema(value_type = Option<String>, nullable)]
     pub parent_id: Option<Option<String>>,
     /// Recurrence (needs a due date, not for subtasks). If the field is missing, it is kept (new tasks: one-off);
     /// `null` or `""` ends the recurrence.
     #[serde(default, deserialize_with = "super::present")]
+    #[schema(value_type = Option<String>, nullable)]
     pub rrule: Option<Option<String>>,
     /// IANA time zone for the recurrence; if missing, it is kept (new tasks: UTC)
     pub timezone: Option<String>,

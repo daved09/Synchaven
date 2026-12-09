@@ -236,8 +236,10 @@ async fn account_schemas_match_the_responses() {
     let r = app.send("GET", "/api/info", &[], "").await;
     matches_schema(&spec, "ServerInfo", &r.json());
 
-    let user = app.user_with_password("anna@example.org", "correct-horse").await;
-    let body = json!({ "email": "anna@example.org", "password": "correct-horse" }).to_string();
+    // Passwords made at run time: the test only needs some valid ones
+    let (password, new_password) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
+    let user = app.user_with_password("anna@example.org", &password).await;
+    let body = json!({ "email": "anna@example.org", "password": password }).to_string();
     let r = app.send("POST", "/api/auth/login", &[("content-type", "application/json")], body).await;
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "AuthResponse", &r.json());
@@ -251,16 +253,15 @@ async fn account_schemas_match_the_responses() {
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "UpdateMeResponse", &r.json());
     assert!(r.json().get("token").is_none());
-    let r = app
-        .api(&user, "PUT", "/auth/me", json!({ "current_password": "correct-horse", "new_password": "battery-staple" }))
-        .await;
+    let r =
+        app.api(&user, "PUT", "/auth/me", json!({ "current_password": password, "new_password": new_password })).await;
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "UpdateMeResponse", &r.json());
     assert!(r.json()["token"].is_string() && r.json()["expires_at"].is_string());
     let user = super::support::TestUser { token: r.json()["token"].as_str().unwrap().to_string(), ..user };
 
     matches_schema(&spec, "TotpStatus", &app.api(&user, "GET", "/auth/totp", Value::Null).await.json());
-    let r = app.api(&user, "POST", "/auth/totp/setup", json!({ "current_password": "battery-staple" })).await;
+    let r = app.api(&user, "POST", "/auth/totp/setup", json!({ "current_password": new_password })).await;
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "TotpSetup", &r.json());
     let secret = crate::totp::base32_decode(r.json()["secret"].as_str().unwrap()).unwrap();
@@ -270,13 +271,13 @@ async fn account_schemas_match_the_responses() {
     matches_schema(&spec, "RecoveryCodes", &r.json());
     let recovery = r.json()["recovery_codes"][0].clone();
     let r = app
-        .api(&user, "POST", "/auth/totp/recovery-codes", json!({ "current_password": "battery-staple", "code": recovery }))
+        .api(&user, "POST", "/auth/totp/recovery-codes", json!({ "current_password": new_password, "code": recovery }))
         .await;
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "RecoveryCodes", &r.json());
 
     let r = app
-        .api(&user, "POST", "/auth/app-passwords", json!({ "name": "Phone", "current_password": "battery-staple" }))
+        .api(&user, "POST", "/auth/app-passwords", json!({ "name": "Phone", "current_password": new_password }))
         .await;
     assert_eq!(r.status, 201, "{}", r.body);
     matches_schema(&spec, "AppPassword", &r.json());

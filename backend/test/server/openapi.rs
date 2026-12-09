@@ -26,7 +26,17 @@ async fn describes_every_documented_route() {
     let app = TestApp::start().await;
     let spec = spec(&app).await;
     let expected = [
-        ("/calendars", &["get", "post"][..]),
+        ("/changes", &["get"][..]),
+        ("/auth/me", &["get", "put"]),
+        ("/auth/refresh", &["post"]),
+        ("/auth/totp", &["get"]),
+        ("/auth/totp/setup", &["post"]),
+        ("/auth/totp/enable", &["post"]),
+        ("/auth/totp/disable", &["post"]),
+        ("/auth/totp/recovery-codes", &["post"]),
+        ("/auth/app-passwords", &["get", "post"]),
+        ("/auth/app-passwords/{id}", &["delete"]),
+        ("/calendars", &["get", "post"]),
         ("/calendars/{id}", &["get", "put", "delete"]),
         ("/calendars/{id}/refresh", &["post"]),
         ("/calendars/{id}/events", &["get"]),
@@ -58,6 +68,11 @@ async fn describes_every_documented_route() {
             assert!(op.is_object(), "{method} {path} is missing");
             assert_eq!(op["security"][0]["bearer"], json!([]), "{method} {path} needs a token");
         }
+    }
+    for (path, method) in [("/info", "get"), ("/auth/register", "post"), ("/auth/login", "post")] {
+        let op = &spec["paths"][path][method];
+        assert!(op.is_object(), "{method} {path} is missing");
+        assert!(op.get("security").is_none(), "{method} {path} is public");
     }
 }
 
@@ -212,4 +227,60 @@ async fn contact_schemas_match_the_responses() {
     matches_schema(&spec, "ContactImportResult", &r.json());
     let books = app.api(&user, "GET", "/addressbooks", Value::Null).await.json();
     matches_schema(&spec, "AddressBook", &books[0]);
+}
+
+#[tokio::test]
+async fn account_schemas_match_the_responses() {
+    let app = TestApp::start().await;
+    let spec = spec(&app).await;
+    let r = app.send("GET", "/api/info", &[], "").await;
+    matches_schema(&spec, "ServerInfo", &r.json());
+
+    let user = app.user_with_password("anna@example.org", "correct-horse").await;
+    let body = json!({ "email": "anna@example.org", "password": "correct-horse" }).to_string();
+    let r = app.send("POST", "/api/auth/login", &[("content-type", "application/json")], body).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "AuthResponse", &r.json());
+    matches_schema(&spec, "User", &r.json()["user"]);
+    let r = app.api(&user, "POST", "/auth/refresh", Value::Null).await;
+    matches_schema(&spec, "AuthResponse", &r.json());
+    matches_schema(&spec, "User", &app.api(&user, "GET", "/auth/me", Value::Null).await.json());
+    matches_schema(&spec, "DataRevision", &app.api(&user, "GET", "/changes", Value::Null).await.json());
+
+    let r = app.api(&user, "PUT", "/auth/me", json!({ "name": "Anna" })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "UpdateMeResponse", &r.json());
+    assert!(r.json().get("token").is_none());
+    let r = app
+        .api(&user, "PUT", "/auth/me", json!({ "current_password": "correct-horse", "new_password": "battery-staple" }))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "UpdateMeResponse", &r.json());
+    assert!(r.json()["token"].is_string() && r.json()["expires_at"].is_string());
+    let user = super::support::TestUser { token: r.json()["token"].as_str().unwrap().to_string(), ..user };
+
+    matches_schema(&spec, "TotpStatus", &app.api(&user, "GET", "/auth/totp", Value::Null).await.json());
+    let r = app.api(&user, "POST", "/auth/totp/setup", json!({ "current_password": "battery-staple" })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "TotpSetup", &r.json());
+    let secret = crate::totp::base32_decode(r.json()["secret"].as_str().unwrap()).unwrap();
+    let code = format!("{:06}", crate::totp::code_at(&secret, crate::totp::current_step()));
+    let r = app.api(&user, "POST", "/auth/totp/enable", json!({ "code": code })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "RecoveryCodes", &r.json());
+    let recovery = r.json()["recovery_codes"][0].clone();
+    let r = app
+        .api(&user, "POST", "/auth/totp/recovery-codes", json!({ "current_password": "battery-staple", "code": recovery }))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "RecoveryCodes", &r.json());
+
+    let r = app
+        .api(&user, "POST", "/auth/app-passwords", json!({ "name": "Phone", "current_password": "battery-staple" }))
+        .await;
+    assert_eq!(r.status, 201, "{}", r.body);
+    matches_schema(&spec, "AppPassword", &r.json());
+    let list = app.api(&user, "GET", "/auth/app-passwords", Value::Null).await.json();
+    matches_schema(&spec, "AppPassword", &list[0]);
+    assert!(list[0].get("password").is_none(), "lists come without passwords");
 }

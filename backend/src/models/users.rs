@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::FromRow;
+use utoipa::ToSchema;
 
 use crate::time::from_db;
 
@@ -24,20 +25,42 @@ pub struct UserRow {
     pub totp_secret: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct User {
     pub id: String,
     pub email: String,
     pub name: String,
-    /// The calendar's default view: `month`, `week`, `day` or `list`
+    /// The calendar's default view
+    #[schema(value_type = ViewMode)]
     pub default_view: String,
-    /// Language of the texts the server stores for the account (`de`, `en`)
+    /// Language of the texts the server stores for the account (default names, birthday events)
+    #[schema(value_type = Language)]
     pub language: String,
     pub created_at: DateTime<Utc>,
     /// May open the admin page (initially the first registered account)
     pub is_admin: bool,
     /// Sign-in needs a code of an authenticator app (TOTP)
     pub totp_enabled: bool,
+}
+
+/// Views of the calendar (only for the OpenAPI description; the routes use strings).
+#[allow(dead_code)]
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+pub enum ViewMode {
+    Month,
+    Week,
+    Day,
+    List,
+}
+
+/// Languages of the texts the server stores for an account (only for the OpenAPI description).
+#[allow(dead_code)]
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+pub enum Language {
+    De,
+    En,
 }
 
 impl From<UserRow> for User {

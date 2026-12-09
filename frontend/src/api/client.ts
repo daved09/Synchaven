@@ -1,7 +1,7 @@
 import type {
   AdminOverview, AdminSettings, AdminSettingsValues, AdminUser, AdminUserInput, AddressBook, AppPassword, AddressBookInput, AuthResponse, CalEvent, ClearedCount, Calendar, CalendarInput, CategoryUpdate, Contact, ContactImportResult,
-  ContactInput, DbImportReport, EventInput, ImportResult, LogEntry, Occurrence, PushSubscriptionInput, ServerInfo, Task, TaskInput,
-  TaskList, TaskListInput, TotpSetup, TotpStatus, User, ViewMode,
+  ContactInput, DataRevision, DbImportReport, EventInput, ImportResult, LogEntry, Occurrence, PushSubscriptionInput, ServerInfo, Task, TaskInput,
+  Language, ProfileUpdate, RecoveryCodes, TaskList, TaskListInput, TotpSetup, TotpStatus, UpdateMeResponse, User,
 } from './types'
 import { language, t } from '@/i18n'
 
@@ -99,32 +99,29 @@ function base64Utf8(text: string): string {
 export const api = {
   info: () => request<ServerInfo>('GET', '/info'),
   /** Change counter of the user's data: increases with every change, also from other devices */
-  changes: () => request<{ rev: number }>('GET', '/changes'),
+  changes: () => request<DataRevision>('GET', '/changes'),
 
   /** `code`: code of the authenticator app or a recovery code, for accounts with two-factor authentication */
   login: (email: string, password: string, code?: string) =>
     request<AuthResponse>('POST', '/auth/login', { body: { email, password, code } }),
   /** `language`: language of the initial data (calendar, task list, address book) */
-  register: (email: string, password: string, name: string, language: 'de' | 'en', setupToken?: string) =>
+  register: (email: string, password: string, name: string, language: Language, setupToken?: string) =>
     request<AuthResponse>('POST', '/auth/register', {
       body: { email, password, name, language, setup_token: setupToken || undefined },
     }),
   me: () => request<User>('GET', '/auth/me'),
-  updateMe: (data: {
-    name?: string; email?: string; current_password?: string; new_password?: string; default_view?: ViewMode
-    language?: 'de' | 'en'
-  }) =>
+  updateMe: (data: ProfileUpdate) =>
     // After a password change all other sessions end; the response then carries the new token for this one
-    request<User & { token?: string; expires_at?: string }>('PUT', '/auth/me', { body: data }),
+    request<UpdateMeResponse>('PUT', '/auth/me', { body: data }),
 
   totpStatus: () => request<TotpStatus>('GET', '/auth/totp'),
   totpSetup: (currentPassword: string) =>
     request<TotpSetup>('POST', '/auth/totp/setup', { body: { current_password: currentPassword } }),
-  totpEnable: (code: string) => request<{ recovery_codes: string[] }>('POST', '/auth/totp/enable', { body: { code } }),
+  totpEnable: (code: string) => request<RecoveryCodes>('POST', '/auth/totp/enable', { body: { code } }),
   totpDisable: (currentPassword: string, code: string) =>
     request<void>('POST', '/auth/totp/disable', { body: { current_password: currentPassword, code } }),
   totpRecoveryCodes: (currentPassword: string, code: string) =>
-    request<{ recovery_codes: string[] }>('POST', '/auth/totp/recovery-codes', {
+    request<RecoveryCodes>('POST', '/auth/totp/recovery-codes', {
       body: { current_password: currentPassword, code },
     }),
   appPasswords: () => request<AppPassword[]>('GET', '/auth/app-passwords'),

@@ -11,7 +11,7 @@ use serde::Deserialize;
 pub use calendars::{Calendar, CalendarInput, CalendarRow};
 pub use events::{Event, EventInput, EventRow, Occurrence};
 pub use tasks::{Task, TaskInput, TaskList, TaskListInput, TaskListRow, TaskRow};
-pub use users::{User, UserRow};
+pub use users::{Language, User, UserRow, ViewMode};
 
 /// Distinguishes between "missing" (`None`) and `null` (`Some(None)`) for optional fields.
 fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>

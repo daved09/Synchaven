@@ -43,7 +43,8 @@ pub struct User {
     pub totp_enabled: bool,
 }
 
-/// Views of the calendar (only for the OpenAPI description; the routes use strings).
+/// Views of the calendar
+// Only for the OpenAPI description; the routes use strings.
 #[allow(dead_code)]
 #[derive(ToSchema)]
 #[schema(rename_all = "lowercase")]
@@ -54,7 +55,8 @@ pub enum ViewMode {
     List,
 }
 
-/// Languages of the texts the server stores for an account (only for the OpenAPI description).
+/// Languages of the texts the server stores for an account
+// Only for the OpenAPI description; the routes use strings.
 #[allow(dead_code)]
 #[derive(ToSchema)]
 #[schema(rename_all = "lowercase")]

@@ -75,6 +75,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The whole database as a JSON file. It contains every account's password hash and two-factor secret in plaintext,
+         *     so the session alone (e.g. a stolen token) is not enough: it needs the administrator's password and, with
+         *     two-factor authentication on, a code.
+         */
+        post: operations["export_database"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replaces all data of all users with the export in the body. */
+        post: operations["import_database"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent log output since the server start, oldest first. */
+        get: operations["get_admin_logs"];
+        put?: never;
+        post?: never;
+        /** Empties the log buffer (the console output is unaffected). */
+        delete: operations["clear_admin_logs"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version, uptime, database size, number of entries and server configuration. */
+        get: operations["get_admin_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The settings of the admin page, and the values from the environment variables. */
+        get: operations["get_admin_settings"];
+        /** Changes the settings; missing fields keep their value. */
+        put: operations["update_admin_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All accounts, oldest first. */
+        get: operations["list_admin_users"];
+        put?: never;
+        /** Creates an account, even if registration is closed. */
+        post: operations["create_admin_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes an account; missing fields keep their value. Administrators cannot demote or disable themselves. */
+        put: operations["update_admin_user"];
+        post?: never;
+        /** Deletes an account with all its data. */
+        delete: operations["delete_admin_user"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends all sessions and push subscriptions of an account (CardDAV with app passwords keeps working). */
+        post: operations["logout_admin_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/app-passwords": {
         parameters: {
             query?: never;
@@ -550,6 +694,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/push/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's public VAPID key. */
+        get: operations["get_push_public_key"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subscribes this browser to reminders of the signed-in user. An endpoint subscribed before (also by another user)
+         *     now belongs to this user.
+         */
+        post: operations["subscribe_push"];
+        /** Ends this browser's subscription (nothing happens if it doesn't exist). */
+        delete: operations["unsubscribe_push"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a test notification. */
+        post: operations["test_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/task-lists": {
         parameters: {
             query?: never;
@@ -731,6 +930,147 @@ export interface components {
             description?: string;
             name: string;
         };
+        /** @description Server configuration from the environment variables */
+        AdminConfig: {
+            bind: string;
+            cors_origins: string[];
+            data_dir: string;
+            vapid_subject: string;
+        };
+        /** @description Number of entries on the server */
+        AdminCounts: {
+            /** Format: int64 */
+            addressbooks: number;
+            /**
+             * Format: int64
+             * @description Own calendars (without birthday calendars and subscriptions)
+             */
+            calendars: number;
+            /** Format: int64 */
+            contacts: number;
+            /** Format: int64 */
+            disabled_users: number;
+            /**
+             * Format: int64
+             * @description Events without birthdays and subscribed events
+             */
+            events: number;
+            /**
+             * Format: int64
+             * @description Browsers with notifications enabled
+             */
+            push_subscriptions: number;
+            /** Format: int64 */
+            tasks: number;
+            /** Format: int64 */
+            users: number;
+        };
+        AdminExportInput: {
+            /** @description Code of the second factor – only if the administrator has two-factor authentication on */
+            code?: string | null;
+            current_password?: string | null;
+            /** @description Encrypts the file with this passphrase (see [crate::export_crypto]); without it the file is plaintext JSON */
+            passphrase?: string | null;
+        };
+        AdminLogs: {
+            /** @description Most entries kept; older ones are dropped */
+            capacity: number;
+            /** @description Oldest first */
+            entries: components["schemas"]["LogEntry"][];
+            /**
+             * Format: date-time
+             * @description Changes with a restart; the ids then start again at 1
+             */
+            started_at: string;
+        };
+        AdminOverview: {
+            config: components["schemas"]["AdminConfig"];
+            counts: components["schemas"]["AdminCounts"];
+            /**
+             * Format: int64
+             * @description Database size in bytes (including the write-ahead log)
+             */
+            database_size: number;
+            /**
+             * Format: date-time
+             * @description When the server was started
+             */
+            started_at: string;
+            version: string;
+        };
+        AdminSettings: components["schemas"]["AdminSettingsValues"] & {
+            /** @description Values from the environment variables that apply as long as nothing is stored */
+            defaults: components["schemas"]["AdminSettingsValues"];
+        };
+        AdminSettingsInput: {
+            allow_registration?: boolean | null;
+            /**
+             * Format: int64
+             * @description 1 to 3650
+             */
+            token_ttl_days?: number | null;
+        };
+        AdminSettingsValues: {
+            /** @description New accounts may register (the first account always can) */
+            allow_registration: boolean;
+            /**
+             * Format: int64
+             * @description Lifetime of a sign-in token in days
+             */
+            token_ttl_days: number;
+        };
+        /** @description Account in the admin page's user list */
+        AdminUser: {
+            /**
+             * Format: int64
+             * @description Own calendars (without the birthday calendar)
+             */
+            calendars: number;
+            /** Format: int64 */
+            contacts: number;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int64
+             * @description Browsers with notifications enabled
+             */
+            devices: number;
+            /** @description Disabled: no sign-in, no sync */
+            disabled: boolean;
+            email: string;
+            /**
+             * Format: int64
+             * @description Events without birthdays
+             */
+            events: number;
+            id: string;
+            is_admin: boolean;
+            /** Format: date-time */
+            last_login_at?: string | null;
+            name: string;
+            /** Format: int64 */
+            tasks: number;
+            /** @description Sign-in with two-factor authentication (TOTP) */
+            totp_enabled: boolean;
+        };
+        AdminUserCreate: {
+            email: string;
+            is_admin?: boolean;
+            language?: components["schemas"]["Language"] | null;
+            name?: string;
+            password: string;
+        };
+        /** @description Changes to another account in the admin page; missing fields keep their value. */
+        AdminUserInput: {
+            disabled?: boolean | null;
+            email?: string | null;
+            is_admin?: boolean | null;
+            name?: string | null;
+            /** @description New password; signs the account out on all devices */
+            password?: string | null;
+            /** @description `true`: turn two-factor authentication off (e.g. the phone with the authenticator app is lost) */
+            reset_totp?: boolean;
+        };
         /** @description App password for sync clients (CardDAV) */
         AppPassword: {
             /** Format: date-time */
@@ -899,6 +1239,12 @@ export interface components {
              */
             rev: number;
         };
+        DbImportReport: {
+            /** @description Number of imported entries per table, e.g. "events: 12" */
+            summary: string[];
+            /** @description Skipped tables and columns */
+            warnings: string[];
+        };
         EnableInput: {
             code: string;
         };
@@ -969,10 +1315,29 @@ export interface components {
             skipped: string[];
         };
         /**
-         * @description Languages of the texts the server stores for an account (only for the OpenAPI description).
+         * @description Languages of the texts the server stores for an account
          * @enum {string}
          */
         Language: "de" | "en";
+        LogEntry: {
+            /**
+             * Format: int64
+             * @description Increasing number, for fetching only newer entries (`after`)
+             */
+            id: number;
+            level: components["schemas"]["LogLevel"];
+            /** @description Message followed by the other fields as `key=value` */
+            message: string;
+            /** @description Module that logged the entry, e.g. `synchaven::routes::admin` */
+            target: string;
+            /** Format: date-time */
+            time: string;
+        };
+        /**
+         * @description Level of a log entry
+         * @enum {string}
+         */
+        LogLevel: "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE";
         LoginInput: {
             /**
              * @description Code of the authenticator app or a recovery code – only for accounts with two-factor authentication.
@@ -1029,6 +1394,42 @@ export interface components {
             name?: string | null;
             /** @description Needs `current_password`; ends all other sessions, push subscriptions and app passwords */
             new_password?: string | null;
+        };
+        PushEndpoint: {
+            endpoint: string;
+        };
+        /** @description Keys of a push subscription, as in `PushSubscription.toJSON()` */
+        PushKeys: {
+            auth: string;
+            p256dh: string;
+        };
+        PushPublicKey: {
+            /** @description For `pushManager.subscribe({ applicationServerKey })` */
+            public_key: string;
+        };
+        /** @description A browser's subscription as returned by `PushSubscription.toJSON()`, plus its time zone */
+        PushSubscriptionInput: {
+            endpoint: string;
+            keys: components["schemas"]["PushKeys"];
+            /**
+             * @description The browser's IANA time zone, e.g. `Europe/Berlin`
+             *     The browser's IANA time zone, e.g. `Europe/Berlin` (default `UTC`): reminders of all-day events and tasks
+             *     arrive at their time in this zone
+             */
+            timezone?: string | null;
+            /** @description The browser's user agent, stored with the subscription (at most 300 characters) */
+            user_agent?: string;
+        };
+        PushTestInput: {
+            /** @description Only send to this browser (otherwise to all of the user's browsers) */
+            endpoint?: string | null;
+        };
+        PushTestResult: {
+            /**
+             * Format: int32
+             * @description Browsers the notification was sent to
+             */
+            sent: number;
         };
         RecoveryCodes: {
             /** @description Shown only this once; each code replaces one code of the authenticator app once */
@@ -1143,7 +1544,7 @@ export interface components {
          */
         TaskSortBy: "manual" | "due";
         /**
-         * @description Type of the token (only for the OpenAPI description; it is always `Bearer`).
+         * @description Type of the token
          * @enum {string}
          */
         TokenType: "Bearer";
@@ -1198,7 +1599,7 @@ export interface components {
             totp_enabled: boolean;
         };
         /**
-         * @description Views of the calendar (only for the OpenAPI description; the routes use strings).
+         * @description Views of the calendar
          * @enum {string}
          */
         ViewMode: "month" | "week" | "day" | "list";
@@ -1436,6 +1837,595 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_database: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminExportInput"];
+            };
+        };
+        responses: {
+            /** @description Export file (download); with `passphrase` an encrypted JSON envelope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Passphrase too weak */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in, `current_password` is wrong, or `totp_required` / `totp_invalid` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong codes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_database: {
+        parameters: {
+            query?: {
+                /** @description Replace all existing data; without it the import only runs into an empty database */
+                replace?: boolean;
+            };
+            header?: {
+                /** @description Passphrase of an encrypted export, Base64 of its UTF-8 bytes */
+                "X-Export-Passphrase"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Export file from `POST /admin/export`, plain or encrypted (up to 512 MiB) */
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbImportReport"];
+                };
+            };
+            /** @description Not a usable export, or a missing or wrong passphrase */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The database already contains data and `replace` is not set */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_admin_logs: {
+        parameters: {
+            query?: {
+                /** @description Only entries with a greater `id` (for polling) */
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLogs"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    clear_admin_logs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_admin_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_admin_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_admin_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSettingsInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_admin_users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_admin_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Email already registered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_admin_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Email already registered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_admin_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The own account */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    logout_admin_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description The own account */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2962,6 +3952,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+        };
+    };
+    get_push_public_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPublicKey"];
+                };
+            };
+        };
+    };
+    subscribe_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Endpoint is not an HTTPS address of a public host, or invalid keys */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unsubscribe_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushEndpoint"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTestInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushTestResult"];
+                };
+            };
+            /** @description No subscribed browser, or the push service rejected it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

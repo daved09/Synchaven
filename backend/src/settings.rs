@@ -16,7 +16,8 @@ const KEY_TOKEN_TTL_DAYS: &str = "token_ttl_days";
 /// Allowed range for the session lifetime
 pub const TOKEN_TTL_RANGE: std::ops::RangeInclusive<i64> = 1..=3650;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[schema(as = AdminSettingsValues)]
 pub struct Settings {
     /// New accounts may register (the first account always can)
     pub allow_registration: bool,

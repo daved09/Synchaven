@@ -7,12 +7,13 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
-use super::require_admin;
+use super::{require_admin, TAG};
 use crate::{
     accounts::{self, admin::AdminUpdate},
     auth::AuthUser,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult, ErrorBody},
     i18n::tr,
     time, AppState,
 };
@@ -34,12 +35,14 @@ struct AdminUserRow {
     devices: i64,
 }
 
-#[derive(Serialize)]
+/// Account in the admin page's user list
+#[derive(Serialize, ToSchema)]
 pub struct AdminUser {
     id: String,
     email: String,
     name: String,
     is_admin: bool,
+    /// Disabled: no sign-in, no sync
     disabled: bool,
     created_at: DateTime<Utc>,
     last_login_at: Option<DateTime<Utc>>,
@@ -93,7 +96,14 @@ async fn load_admin_user(state: &AppState, id: &str) -> AppResult<AdminUser> {
         .into())
 }
 
-/// `GET /api/admin/users` – all accounts, oldest first
+/// All accounts, oldest first.
+#[utoipa::path(get, path = "/admin/users", operation_id = "list_admin_users",
+    tag = TAG, security(("bearer" = [])),
+    responses(
+        (status = 200, body = Vec<AdminUser>),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody, description = "Not an administrator"),
+    ))]
 pub async fn list_users(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<AdminUser>>> {
     require_admin(&state, &auth).await?;
     let rows = sqlx::query_as::<_, AdminUserRow>(&format!("{USER_SELECT} ORDER BY u.created_at, u.rowid"))
@@ -102,7 +112,8 @@ pub async fn list_users(State(state): State<AppState>, auth: AuthUser) -> AppRes
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
+#[schema(as = AdminUserCreate)]
 pub struct CreateUserInput {
     email: String,
     password: String,
@@ -110,11 +121,22 @@ pub struct CreateUserInput {
     name: String,
     #[serde(default)]
     is_admin: bool,
-    /// Language for the initial data (`de`, `en`); default: the administrator's request language
+    /// Language for the initial data; default: the administrator's request language
+    #[schema(value_type = Option<crate::models::Language>)]
     language: Option<String>,
 }
 
-/// `POST /api/admin/users` – create an account, even if registration is closed
+/// Creates an account, even if registration is closed.
+#[utoipa::path(post, path = "/admin/users", operation_id = "create_admin_user",
+    tag = TAG, security(("bearer" = [])),
+    request_body = CreateUserInput,
+    responses(
+        (status = 201, body = AdminUser),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody, description = "Not an administrator"),
+        (status = 409, body = ErrorBody, description = "Email already registered"),
+    ))]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -128,7 +150,19 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(load_admin_user(&state, &id).await?)))
 }
 
-/// `PUT /api/admin/users/{id}` – only the given fields are changed
+/// Changes an account; missing fields keep their value. Administrators cannot demote or disable themselves.
+#[utoipa::path(put, path = "/admin/users/{id}", operation_id = "update_admin_user",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Account")),
+    request_body = AdminUpdate,
+    responses(
+        (status = 200, body = AdminUser),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody, description = "Not an administrator"),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "Email already registered"),
+    ))]
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -141,7 +175,17 @@ pub async fn update(
     Ok(Json(load_admin_user(&state, &id).await?))
 }
 
-/// `POST /api/admin/users/{id}/logout` – invalidate all tokens of the account (CardDAV uses the password)
+/// Ends all sessions and push subscriptions of an account (CardDAV with app passwords keeps working).
+#[utoipa::path(post, path = "/admin/users/{id}/logout", operation_id = "logout_admin_user",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Account")),
+    responses(
+        (status = 200, body = AdminUser),
+        (status = 400, body = ErrorBody, description = "The own account"),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody, description = "Not an administrator"),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn logout_everywhere(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -159,7 +203,17 @@ pub async fn logout_everywhere(
     Ok(Json(load_admin_user(&state, &id).await?))
 }
 
-/// `DELETE /api/admin/users/{id}` – delete the account with all its data
+/// Deletes an account with all its data.
+#[utoipa::path(delete, path = "/admin/users/{id}", operation_id = "delete_admin_user",
+    tag = TAG, security(("bearer" = [])),
+    params(("id" = String, Path, description = "Account")),
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody, description = "The own account"),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody, description = "Not an administrator"),
+        (status = 404, body = ErrorBody),
+    ))]
 pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<StatusCode> {
     require_admin(&state, &auth).await?;
     if id == auth.id {

@@ -17,17 +17,30 @@ use tracing_subscriber::{layer::Context, Layer};
 /// Number of entries kept
 pub const CAPACITY: usize = 2000;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct LogEntry {
     /// Increasing number, for fetching only newer entries (`after`)
     pub id: u64,
     pub time: DateTime<Utc>,
-    /// `ERROR`, `WARN`, `INFO`, `DEBUG` or `TRACE`
+    #[schema(value_type = LogLevel)]
     pub level: &'static str,
     /// Module that logged the entry, e.g. `synchaven::routes::admin`
     pub target: String,
     /// Message followed by the other fields as `key=value`
     pub message: String,
+}
+
+/// Level of a log entry
+// Only for the OpenAPI description; entries carry it as a string.
+#[allow(dead_code)]
+#[derive(utoipa::ToSchema)]
+#[schema(rename_all = "UPPERCASE")]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
 }
 
 #[derive(Default)]

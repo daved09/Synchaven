@@ -1,8 +1,4 @@
-use axum::{
-    extract::DefaultBodyLimit,
-    routing::{get, post, put},
-    Json, Router,
-};
+use axum::{routing::get, Json, Router};
 use serde::Serialize;
 use std::sync::Arc;
 use utoipa::{
@@ -26,8 +22,8 @@ mod push;
 mod security;
 mod tasks;
 
-/// Description of the REST API (OpenAPI 3.1) for the routes that carry one (`#[utoipa::path]`), served at
-/// `/api/openapi.json`. So far all but the push and admin routes do; those are described in `docs/API.md`.
+/// Description of the REST API (OpenAPI 3.1) from the routes' `#[utoipa::path]`, served at `/api/openapi.json`.
+/// `docs/API.md` adds authentication, errors and sync.
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Synchaven REST API", description = "See docs/API.md for authentication, errors and sync."),
@@ -40,6 +36,8 @@ mod tasks;
         (name = "events", description = "Events and their occurrences"),
         (name = "contacts", description = "Address books, contacts, categories and vCard import/export"),
         (name = "tasks", description = "Task lists and tasks"),
+        (name = "push", description = "Web Push subscriptions for reminders"),
+        (name = "admin", description = "Administration: overview, settings, log, accounts, export and import"),
     )
 )]
 struct ApiDoc;
@@ -67,6 +65,8 @@ fn documented() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(events::router())
         .merge(contacts::router())
         .merge(tasks::router())
+        .merge(push::router())
+        .merge(admin::router())
         .split_for_parts();
     spec.info.version = env!("SYNCHAVEN_VERSION").into();
     (router, spec)
@@ -82,18 +82,6 @@ pub fn api_router() -> Router<AppState> {
     let spec = Arc::new(spec);
     documented
         .route("/openapi.json", get(move || async move { Json(spec.as_ref().clone()) }))
-        .route("/push/public-key", get(push::public_key))
-        .route("/push/subscriptions", post(push::subscribe).delete(push::unsubscribe))
-        .route("/push/test", post(push::test))
-        .route("/admin/overview", get(admin::system::overview))
-        .route("/admin/settings", get(admin::system::get_settings).put(admin::system::update_settings))
-        .route("/admin/users", get(admin::users::list_users).post(admin::users::create))
-        .route("/admin/users/{id}", put(admin::users::update).delete(admin::users::delete))
-        .route("/admin/users/{id}/logout", post(admin::users::logout_everywhere))
-        .route("/admin/logs", get(admin::system::logs).delete(admin::system::clear_logs))
-        .route("/admin/export", post(admin::backup::export))
-        // Exports with many contact photos are considerably larger than the general limit
-        .route("/admin/import", post(admin::backup::import).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .fallback(|| async { AppError::NotFound })
 }
 

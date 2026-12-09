@@ -163,7 +163,8 @@ pub fn parse(json: &[u8]) -> Result<Export, ImportError> {
     Ok(export)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = DbImportReport)]
 pub struct ImportReport {
     /// Number of imported entries per table, e.g. "events: 12"
     pub summary: Vec<String>,

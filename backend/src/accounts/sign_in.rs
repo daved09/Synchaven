@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 use sqlx::SqlitePool;
+use utoipa::ToSchema;
 
 use super::{create, load, verify_password};
 use crate::{
@@ -17,13 +18,14 @@ pub async fn registration_open(state: &AppState) -> AppResult<bool> {
     Ok(state.settings.get().allow_registration && !crate::setup::pending(&state.db).await?)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub struct Registration {
     email: String,
     password: String,
     #[serde(default)]
     name: String,
-    /// Language for the initial data (`de`, `en`); default: the request's language
+    /// Language for the initial data; default: the request's language
+    #[schema(value_type = Option<crate::models::Language>)]
     language: Option<String>,
     /// One-time token from the server log – only for the first account (initial setup)
     setup_token: Option<String>,

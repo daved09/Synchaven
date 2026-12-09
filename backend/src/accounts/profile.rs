@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 use sqlx::SqlitePool;
+use utoipa::ToSchema;
 
 use super::{
     app_passwords, check_password, email_taken, hash_password, load, normalize_email, remove_push_subscriptions,
@@ -18,13 +19,17 @@ use crate::{
 const VIEW_MODES: [&str; 4] = ["month", "week", "day", "list"];
 
 /// Changes to the own account; missing fields keep their value.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub struct ProfileUpdate {
     name: Option<String>,
+    /// Needs `current_password`
     email: Option<String>,
     current_password: Option<String>,
+    /// Needs `current_password`; ends all other sessions, push subscriptions and app passwords
     new_password: Option<String>,
+    #[schema(value_type = Option<crate::models::ViewMode>)]
     default_view: Option<String>,
+    #[schema(value_type = Option<crate::models::Language>)]
     language: Option<String>,
 }
 

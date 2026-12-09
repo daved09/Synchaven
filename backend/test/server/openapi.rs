@@ -61,6 +61,16 @@ async fn describes_every_documented_route() {
         ("/tasks/{id}", &["get", "put", "delete"]),
         ("/tasks/{id}/completed", &["put"]),
         ("/tasks/{id}/position", &["put"]),
+        ("/push/subscriptions", &["post", "delete"]),
+        ("/push/test", &["post"]),
+        ("/admin/overview", &["get"]),
+        ("/admin/settings", &["get", "put"]),
+        ("/admin/logs", &["get", "delete"]),
+        ("/admin/users", &["get", "post"]),
+        ("/admin/users/{id}", &["put", "delete"]),
+        ("/admin/users/{id}/logout", &["post"]),
+        ("/admin/export", &["post"]),
+        ("/admin/import", &["post"]),
     ];
     for (path, methods) in expected {
         for method in methods {
@@ -69,7 +79,8 @@ async fn describes_every_documented_route() {
             assert_eq!(op["security"][0]["bearer"], json!([]), "{method} {path} needs a token");
         }
     }
-    for (path, method) in [("/info", "get"), ("/auth/register", "post"), ("/auth/login", "post")] {
+    let public = [("/info", "get"), ("/auth/register", "post"), ("/auth/login", "post"), ("/push/public-key", "get")];
+    for (path, method) in public {
         let op = &spec["paths"][path][method];
         assert!(op.is_object(), "{method} {path} is missing");
         assert!(op.get("security").is_none(), "{method} {path} is public");
@@ -284,4 +295,81 @@ async fn account_schemas_match_the_responses() {
     let list = app.api(&user, "GET", "/auth/app-passwords", Value::Null).await.json();
     matches_schema(&spec, "AppPassword", &list[0]);
     assert!(list[0].get("password").is_none(), "lists come without passwords");
+}
+
+#[tokio::test]
+async fn push_schemas_match_the_responses() {
+    let app = TestApp::start().await;
+    let spec = spec(&app).await;
+    let r = app.send("GET", "/api/push/public-key", &[], "").await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "PushPublicKey", &r.json());
+    let user = app.user("anna@example.org").await;
+    let r = app
+        .api(
+            &user,
+            "POST",
+            "/push/subscriptions",
+            json!({ "endpoint": "https://push.example.org/abc", "keys": { "p256dh": "key", "auth": "secret" },
+                    "timezone": "Europe/Berlin" }),
+        )
+        .await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let r =
+        app.api(&user, "DELETE", "/push/subscriptions", json!({ "endpoint": "https://push.example.org/abc" })).await;
+    assert_eq!(r.status, 204, "{}", r.body);
+}
+
+#[tokio::test]
+async fn admin_schemas_match_the_responses() {
+    let app = TestApp::start().await;
+    let spec = spec(&app).await;
+    // Password made at run time: the test only needs some valid one
+    let password = uuid::Uuid::new_v4().to_string();
+    let boss = app.user_with_password("admin@example.org", &password).await;
+    sqlx::query("UPDATE users SET is_admin = 1 WHERE id = ?").bind(&boss.id).execute(&app.state.db).await.unwrap();
+
+    let overview = app.api(&boss, "GET", "/admin/overview", Value::Null).await.json();
+    matches_schema(&spec, "AdminOverview", &overview);
+    matches_schema(&spec, "AdminCounts", &overview["counts"]);
+    matches_schema(&spec, "AdminConfig", &overview["config"]);
+    let settings = app.api(&boss, "GET", "/admin/settings", Value::Null).await.json();
+    matches_schema(&spec, "AdminSettings", &settings);
+    matches_schema(&spec, "AdminSettingsValues", &settings["defaults"]);
+    let r = app.api(&boss, "PUT", "/admin/settings", json!({ "token_ttl_days": 14 })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "AdminSettings", &r.json());
+
+    app.state.logs.push(chrono::Utc::now(), tracing::Level::WARN, "synchaven::test", "Something happened".into());
+    let logs = app.api(&boss, "GET", "/admin/logs?after=0", Value::Null).await.json();
+    matches_schema(&spec, "AdminLogs", &logs);
+    let entry = logs["entries"].as_array().unwrap().last().unwrap();
+    matches_schema(&spec, "LogEntry", entry);
+    assert_eq!(entry["level"], "WARN");
+
+    let r = app
+        .api(
+            &boss,
+            "POST",
+            "/admin/users",
+            json!({ "email": "anna@example.org", "password": password, "language": "de" }),
+        )
+        .await;
+    assert_eq!(r.status, 201, "{}", r.body);
+    matches_schema(&spec, "AdminUser", &r.json());
+    let anna = r.json()["id"].as_str().unwrap().to_string();
+    let r = app.api(&boss, "PUT", &format!("/admin/users/{anna}"), json!({ "name": "Anna" })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "AdminUser", &r.json());
+    let r = app.api(&boss, "POST", &format!("/admin/users/{anna}/logout"), Value::Null).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "AdminUser", &r.json());
+    let users = app.api(&boss, "GET", "/admin/users", Value::Null).await.json();
+    matches_schema(&spec, "AdminUser", &users[0]);
+
+    let r = app.api(&boss, "POST", "/admin/export", json!({ "current_password": password })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    let r = app.api_raw(&boss, "POST", "/admin/import?replace=true", &r.body).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    matches_schema(&spec, "DbImportReport", &r.json());
 }

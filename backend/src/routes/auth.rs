@@ -60,7 +60,8 @@ pub struct UpdateMeResponse {
     expires_at: Option<DateTime<Utc>>,
 }
 
-/// Type of the token (only for the OpenAPI description; it is always `Bearer`).
+/// Type of the token
+// Only for the OpenAPI description; it is always `Bearer`.
 #[allow(dead_code)]
 #[derive(ToSchema)]
 pub enum TokenType {

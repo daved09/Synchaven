@@ -10,12 +10,11 @@ the account (`language` in `User`): chosen on registration, changeable with `PUT
 
 ## OpenAPI description
 
-`GET /api/openapi.json` (no sign-in needed) returns an OpenAPI 3.1 description of the routes that carry one – so far
-all except push notifications and the admin routes: server info, the change counter, registration, sign-in, the own
-profile, two-factor authentication, app passwords, calendars, events, address books, contacts, task lists and tasks.
-`synchaven openapi` prints the same description without starting the server, e.g. to generate client types from it:
-the web UI's types for these routes come from `frontend/src/api/schema.gen.ts`, written by `npm run gen:api` (CI fails
-if it is out of date). The push and admin routes are described only in this document for now.
+`GET /api/openapi.json` (no sign-in needed) returns an OpenAPI 3.1 description of every route of the REST API: request
+and response types, parameters and error responses. `synchaven openapi` prints the same description without starting
+the server, e.g. to generate client types from it: the web UI's API types come from `frontend/src/api/schema.gen.ts`,
+written by `npm run gen:api` (CI fails if it is out of date). This document adds what the description cannot say well:
+authentication, errors, the time model and sync.
 
 ## Authentication
 

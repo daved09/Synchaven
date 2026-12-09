@@ -1,6 +1,6 @@
 import type {
-  AdminOverview, AdminSettings, AdminSettingsValues, AdminUser, AdminUserInput, AddressBook, AppPassword, AddressBookInput, AuthResponse, CalEvent, ClearedCount, Calendar, CalendarInput, CategoryUpdate, Contact, ContactImportResult,
-  ContactInput, DataRevision, DbImportReport, EventInput, ImportResult, LogEntry, Occurrence, PushSubscriptionInput, ServerInfo, Task, TaskInput,
+  AdminLogs, AdminOverview, AdminSettings, AdminSettingsInput, AdminUser, AdminUserCreate, AdminUserInput, AddressBook, AppPassword, AddressBookInput, AuthResponse, CalEvent, ClearedCount, Calendar, CalendarInput, CategoryUpdate, Contact, ContactImportResult,
+  ContactInput, DataRevision, DbImportReport, EventInput, ImportResult, Occurrence, PushPublicKey, PushSubscriptionInput, PushTestResult, ServerInfo, Task, TaskInput,
   Language, ProfileUpdate, RecoveryCodes, TaskList, TaskListInput, TotpSetup, TotpStatus, UpdateMeResponse, User,
 } from './types'
 import { language, t } from '@/i18n'
@@ -166,10 +166,10 @@ export const api = {
   /** Moves a task behind `after` (same list and parent task; `null` = first); returns that level's tasks */
   moveTask: (id: string, after: string | null) => request<Task[]>('PUT', `/tasks/${id}/position`, { body: { after } }),
 
-  pushPublicKey: () => request<{ public_key: string }>('GET', '/push/public-key'),
+  pushPublicKey: () => request<PushPublicKey>('GET', '/push/public-key'),
   pushSubscribe: (data: PushSubscriptionInput) => request<void>('POST', '/push/subscriptions', { body: data }),
   pushUnsubscribe: (endpoint: string) => request<void>('DELETE', '/push/subscriptions', { body: { endpoint } }),
-  pushTest: (endpoint?: string) => request<{ sent: number }>('POST', '/push/test', { body: { endpoint } }),
+  pushTest: (endpoint?: string) => request<PushTestResult>('POST', '/push/test', { body: { endpoint } }),
 
   addressBooks: () => request<AddressBook[]>('GET', '/addressbooks'),
   createAddressBook: (data: AddressBookInput) => request<AddressBook>('POST', '/addressbooks', { body: data }),
@@ -193,18 +193,18 @@ export const api = {
 
   adminOverview: () => request<AdminOverview>('GET', '/admin/overview'),
   adminSettings: () => request<AdminSettings>('GET', '/admin/settings'),
-  updateAdminSettings: (data: Partial<AdminSettingsValues>) =>
+  updateAdminSettings: (data: AdminSettingsInput) =>
     request<AdminSettings>('PUT', '/admin/settings', { body: data }),
   adminUsers: () => request<AdminUser[]>('GET', '/admin/users'),
   /** `language`: language of the new account's initial data */
-  createAdminUser: (data: { email: string; name: string; password: string; is_admin: boolean; language: 'de' | 'en' }) =>
+  createAdminUser: (data: AdminUserCreate) =>
     request<AdminUser>('POST', '/admin/users', { body: data }),
   updateAdminUser: (id: string, data: AdminUserInput) => request<AdminUser>('PUT', `/admin/users/${id}`, { body: data }),
   logoutAdminUser: (id: string) => request<AdminUser>('POST', `/admin/users/${id}/logout`),
   deleteAdminUser: (id: string) => request<void>('DELETE', `/admin/users/${id}`),
 
   adminLogs: (after = 0) =>
-    request<{ entries: LogEntry[]; started_at: string; capacity: number }>('GET', '/admin/logs', { query: { after: String(after) } }),
+    request<AdminLogs>('GET', '/admin/logs', { query: { after: String(after) } }),
   clearAdminLogs: () => request<void>('DELETE', '/admin/logs'),
 
   adminExport: (currentPassword: string, passphrase: string, code?: string) =>

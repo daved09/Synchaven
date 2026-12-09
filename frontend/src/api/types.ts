@@ -24,83 +24,26 @@ export type AppPassword = Schemas['AppPassword']
 // ---------- Admin ----------
 
 /** Account in the admin page's user list */
-export interface AdminUser {
-  id: string
-  email: string
-  name: string
-  is_admin: boolean
-  /** Disabled: no sign-in, no sync */
-  disabled: boolean
-  created_at: string
-  last_login_at: string | null
-  /** Sign-in with two-factor authentication */
-  totp_enabled: boolean
-  calendars: number
-  events: number
-  contacts: number
-  tasks: number
-  /** Browsers with notifications enabled */
-  devices: number
-}
-
-export interface AdminUserInput {
-  name?: string
-  email?: string
-  password?: string
-  is_admin?: boolean
-  disabled?: boolean
-  /** Turn two-factor authentication off */
-  reset_totp?: boolean
-}
-
-export interface AdminSettingsValues {
-  allow_registration: boolean
-  token_ttl_days: number
-}
-
+export type AdminUser = Schemas['AdminUser']
+export type AdminUserCreate = Schemas['AdminUserCreate']
+export type AdminUserInput = Schemas['AdminUserInput']
+export type AdminSettingsValues = Schemas['AdminSettingsValues']
 /** Admin settings; `defaults` come from the environment variables */
-export interface AdminSettings extends AdminSettingsValues {
-  defaults: AdminSettingsValues
-}
-
-export interface AdminOverview {
-  version: string
-  started_at: string
-  /** Database size in bytes */
-  database_size: number
-  counts: {
-    users: number
-    disabled_users: number
-    calendars: number
-    events: number
-    addressbooks: number
-    contacts: number
-    tasks: number
-    push_subscriptions: number
-  }
-  config: { bind: string; data_dir: string; cors_origins: string[]; vapid_subject: string }
-}
-
-export type LogLevel = 'ERROR' | 'WARN' | 'INFO' | 'DEBUG' | 'TRACE'
-
-/** Entry from GET /api/admin/logs */
-export interface LogEntry {
-  /** Increasing number, for fetching only newer entries */
-  id: number
-  time: string
-  level: LogLevel
-  /** Module, e.g. "synchaven::routes::admin" */
-  target: string
-  message: string
-}
-
+export type AdminSettings = Schemas['AdminSettings']
+export type AdminSettingsInput = Schemas['AdminSettingsInput']
+export type AdminOverview = Schemas['AdminOverview']
+export type LogLevel = Schemas['LogLevel']
+export type LogEntry = Schemas['LogEntry']
+export type AdminLogs = Schemas['AdminLogs']
 /** Result of POST /api/admin/import */
-export interface DbImportReport {
-  /** Imported entries per table, e.g. "events: 12" */
-  summary: string[]
-  /** Skipped tables and columns */
-  warnings: string[]
-}
+export type DbImportReport = Schemas['DbImportReport']
+
+// ---------- Push notifications ----------
+
+export type PushPublicKey = Schemas['PushPublicKey']
+/** A browser's subscription as returned by `PushSubscription.toJSON()`, plus time zone */
+export type PushSubscriptionInput = Schemas['PushSubscriptionInput']
+export type PushTestResult = Schemas['PushTestResult']
 
 // ---------- Calendars and events ----------
 // Generated from the backend's OpenAPI description (src/api/schema.gen.ts, `npm run gen:api`).
@@ -136,15 +79,6 @@ export type TaskListInput = Schemas['TaskListInput']
 export type Task = Schemas['Task']
 export type TaskInput = Schemas['TaskInput']
 export type ClearedCount = Schemas['ClearedCount']
-
-/** A browser's subscription as returned by `PushSubscription.toJSON()`, plus time zone */
-export interface PushSubscriptionInput {
-  endpoint: string
-  keys: { p256dh: string; auth: string }
-  timezone: string
-  user_agent?: string
-}
-
 
 // ---------- Contacts ----------
 // Generated from the backend's OpenAPI description (src/api/schema.gen.ts, `npm run gen:api`).

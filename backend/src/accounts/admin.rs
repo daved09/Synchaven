@@ -25,7 +25,8 @@ pub async fn sign_out_everywhere(db: &SqlitePool, user_id: &str) -> AppResult<bo
 }
 
 /// Changes to another account in the admin page; missing fields keep their value.
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
+#[schema(as = AdminUserInput)]
 pub struct AdminUpdate {
     name: Option<String>,
     email: Option<String>,

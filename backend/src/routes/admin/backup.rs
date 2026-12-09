@@ -9,18 +9,20 @@ use axum::{
 };
 use base64::Engine;
 use serde::Deserialize;
+use utoipa::{IntoParams, ToSchema};
 
-use super::require_admin;
+use super::{require_admin, TAG};
 use crate::{
     accounts,
     auth::AuthUser,
     backup::{self, ImportReport},
-    error::{AppError, AppResult},
+    error::{AppError, AppResult, ErrorBody},
     i18n::tr,
     AppState,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
+#[schema(as = AdminExportInput)]
 pub struct ExportInput {
     current_password: Option<String>,
     /// Code of the second factor – only if the administrator has two-factor authentication on
@@ -29,9 +31,21 @@ pub struct ExportInput {
     passphrase: Option<String>,
 }
 
-/// `POST /api/admin/export` – the whole database as a JSON file. It contains every account's password hash and
-/// two-factor secret in plaintext, so the session alone (e.g. a stolen token) is not enough: it needs the
-/// administrator's password and, with two-factor authentication on, a code.
+/// The whole database as a JSON file. It contains every account's password hash and two-factor secret in plaintext,
+/// so the session alone (e.g. a stolen token) is not enough: it needs the administrator's password and, with
+/// two-factor authentication on, a code.
+#[utoipa::path(post, path = "/admin/export", operation_id = "export_database",
+    tag = TAG, security(("bearer" = [])),
+    request_body = ExportInput,
+    responses(
+        (status = 200, content_type = "application/json", body = serde_json::Value,
+            description = "Export file (download); with `passphrase` an encrypted JSON envelope"),
+        (status = 400, body = ErrorBody, description = "Passphrase too weak"),
+        (status = 401, body = ErrorBody,
+            description = "Not signed in, `current_password` is wrong, or `totp_required` / `totp_invalid`"),
+        (status = 403, body = ErrorBody, description = "Not an administrator"),
+        (status = 429, body = ErrorBody, description = "Too many wrong codes"),
+    ))]
 pub async fn export(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -66,8 +80,10 @@ pub async fn export(
     ))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ImportQuery {
+    /// Replace all existing data; without it the import only runs into an empty database
     #[serde(default)]
     replace: bool,
 }
@@ -75,7 +91,23 @@ pub struct ImportQuery {
 /// Header with the passphrase of an encrypted export, Base64 of its UTF-8 bytes (headers are ASCII only)
 const PASSPHRASE_HEADER: &str = "x-export-passphrase";
 
-/// `POST /api/admin/import?replace=true` – replaces all data of all users with the export in the body
+/// Replaces all data of all users with the export in the body.
+#[utoipa::path(post, path = "/admin/import", operation_id = "import_database",
+    tag = TAG, security(("bearer" = [])),
+    params(
+        ImportQuery,
+        ("X-Export-Passphrase" = Option<String>, Header,
+            description = "Passphrase of an encrypted export, Base64 of its UTF-8 bytes"),
+    ),
+    request_body(content = serde_json::Value, content_type = "application/json",
+        description = "Export file from `POST /admin/export`, plain or encrypted (up to 512 MiB)"),
+    responses(
+        (status = 200, body = ImportReport),
+        (status = 400, body = ErrorBody, description = "Not a usable export, or a missing or wrong passphrase"),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody, description = "Not an administrator"),
+        (status = 409, body = ErrorBody, description = "The database already contains data and `replace` is not set"),
+    ))]
 pub async fn import(
     State(state): State<AppState>,
     auth: AuthUser,

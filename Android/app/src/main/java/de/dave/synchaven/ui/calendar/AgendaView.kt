@@ -1,6 +1,5 @@
 package de.dave.synchaven.ui.calendar
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +41,6 @@ import java.time.LocalDate
  * Event list grouped by day. Multi-day events appear on every day they touch
  * ([multiDay]); in search results only on their first day.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AgendaView(
     days: List<LocalDate>?,

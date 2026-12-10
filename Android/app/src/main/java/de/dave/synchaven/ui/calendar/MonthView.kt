@@ -1,6 +1,5 @@
 package de.dave.synchaven.ui.calendar
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -97,7 +96,6 @@ fun MonthView(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WeekRow(
     week: List<LocalDate>,

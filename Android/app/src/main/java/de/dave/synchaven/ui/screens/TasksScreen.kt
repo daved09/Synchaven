@@ -61,7 +61,6 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -116,7 +115,6 @@ import de.dave.synchaven.ui.common.MainBottomBar
 import androidx.compose.material.icons.outlined.Settings
 
 /** Tasks of a list: quick entry, open tasks in own order (drag to move) or by due date, completed ones below. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(onSelectTab: (MainTab) -> Unit, onOpenSettings: () -> Unit) {
     val vm = appViewModel { TasksViewModel(it.taskRepository) }

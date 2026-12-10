@@ -13,6 +13,7 @@ test('initial setup creates the administrator account', async ({ page }) => {
   await page.getByLabel('Name').fill(ADMIN.name)
   await page.getByLabel('Email').fill(ADMIN.email)
   await page.getByLabel('Password', { exact: true }).fill(ADMIN.password)
+  await page.getByLabel('Repeat password').fill(ADMIN.password)
   await page.getByRole('button', { name: 'Register' }).click()
   await expect(page.locator('.v-alert')).toBeVisible()
   await expect(page).toHaveURL(/\/register/)

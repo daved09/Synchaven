@@ -327,7 +327,9 @@
     "setupTitle": "Initial setup",
     "setupSubtitle": "Create the administrator account",
     "setupToken": "Setup token",
-    "setupTokenHint": "Shown in the server log at startup and stored in the file setup_token in the data directory"
+    "setupTokenHint": "Shown in the server log at startup and stored in the file setup_token in the data directory",
+    "passwordRepeat": "Repeat password",
+    "passwordMismatch": "The passwords don’t match"
   },
   "nav": {
     "calendar": "Calendar",

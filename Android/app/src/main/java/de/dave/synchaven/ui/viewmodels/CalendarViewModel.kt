@@ -7,10 +7,12 @@ import de.dave.synchaven.R
 import de.dave.synchaven.UiText
 import de.dave.synchaven.data.AuthRepository
 import de.dave.synchaven.data.CalendarRepository
+import de.dave.synchaven.data.ContactRepository
 import de.dave.synchaven.data.FileTransfer
 import de.dave.synchaven.data.TaskRepository
 import de.dave.synchaven.data.model.Calendar
 import de.dave.synchaven.data.model.CalendarInput
+import de.dave.synchaven.data.model.Contact
 import de.dave.synchaven.data.model.Occurrence
 import de.dave.synchaven.data.model.Task
 import de.dave.synchaven.data.model.TaskInput
@@ -96,6 +98,7 @@ enum class DeleteScope { OCCURRENCE, ALL }
 class CalendarViewModel(
     private val repo: CalendarRepository,
     private val taskRepo: TaskRepository,
+    private val contactRepo: ContactRepository,
     private val settingsStore: SettingsStore,
     private val sessionStore: SessionStore,
     private val auth: AuthRepository,
@@ -135,6 +138,17 @@ class CalendarViewModel(
             loading = isLoading, error = err,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CalendarUiState())
+
+    /** Contacts by ID, for the contacts linked to events */
+    val contacts: StateFlow<Map<String, Contact>> = contactRepo.contacts
+        .map { list -> list.orEmpty().associateBy { it.id } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Loads the contacts if one of [ids] is unknown (the calendar doesn't load them by itself). */
+    fun ensureContacts(ids: List<String>) {
+        if (ids.all { it in contacts.value }) return
+        viewModelScope.launch { runCatching { contactRepo.loadAll() } }
+    }
 
     private val _search = MutableStateFlow(SearchState())
     val search = _search.asStateFlow()

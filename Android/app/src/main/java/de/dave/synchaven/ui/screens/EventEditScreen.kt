@@ -62,6 +62,7 @@ import de.dave.synchaven.ui.theme.parseHexColor
 import de.dave.synchaven.util.FMT_TASK_DAY_YEAR
 import de.dave.synchaven.util.FMT_TIME
 import de.dave.synchaven.util.deviceZone
+import de.dave.synchaven.ui.event.EventContactPicker
 import de.dave.synchaven.ui.event.RecurrenceEditor
 import de.dave.synchaven.ui.event.ReminderEditor
 import de.dave.synchaven.ui.viewmodels.EventEditUiState
@@ -78,8 +79,9 @@ private enum class Picker { START_DATE, START_TIME, END_DATE, END_TIME }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventEditScreen(onClose: () -> Unit) {
-    val vm = appViewModel { EventEditViewModel(it.calendarRepository, it.settingsStore, createSavedStateHandle()) }
+    val vm = appViewModel { EventEditViewModel(it.calendarRepository, it.contactRepository, it.settingsStore, createSavedStateHandle()) }
     val s by vm.state.collectAsStateWithLifecycle()
+    val contacts by vm.contacts.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     var picker by remember { mutableStateOf<Picker?>(null) }
 
@@ -179,6 +181,7 @@ fun EventEditScreen(onClose: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                EventContactPicker(s.contactIds, contacts, vm::onContactsChange)
                 OutlinedTextField(
                     value = s.description,
                     onValueChange = vm::onDescriptionChange,

@@ -78,6 +78,9 @@ import de.dave.synchaven.util.mapQuery
 import de.dave.synchaven.util.typeLabel
 import de.dave.synchaven.util.websiteUrl
 import de.dave.synchaven.ui.contacts.Avatar
+import de.dave.synchaven.ui.contacts.dial
+import de.dave.synchaven.ui.contacts.sendEmail
+import de.dave.synchaven.ui.contacts.sendSms
 import de.dave.synchaven.ui.viewmodels.ContactDetailViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,13 +151,13 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             val phone = c.phones.firstOrNull()?.value
                             val email = c.emails.firstOrNull()?.value
                             QuickAction(Icons.Outlined.Call, stringResource(R.string.contact_call), phone != null) {
-                                open(Intent(Intent.ACTION_DIAL, "tel:${Uri.encode(phone)}".toUri()))
+                                phone?.let(context::dial)
                             }
                             QuickAction(Icons.AutoMirrored.Outlined.Message, stringResource(R.string.contact_sms), phone != null) {
-                                open(Intent(Intent.ACTION_SENDTO, "smsto:${Uri.encode(phone)}".toUri()))
+                                phone?.let(context::sendSms)
                             }
                             QuickAction(Icons.Outlined.Mail, stringResource(R.string.contact_email), email != null) {
-                                open(Intent(Intent.ACTION_SENDTO, "mailto:${Uri.encode(email)}".toUri()))
+                                email?.let(context::sendEmail)
                             }
                         }
                     }
@@ -164,14 +167,14 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 c.phones.forEachIndexed { i, p ->
                     item(key = "p$i") {
                         DetailItem(Icons.Outlined.Call.takeIf { i == 0 }, p.value, typeLabel(p.type, phone = true).asString()) {
-                            open(Intent(Intent.ACTION_DIAL, "tel:${Uri.encode(p.value)}".toUri()))
+                            context.dial(p.value)
                         }
                     }
                 }
                 c.emails.forEachIndexed { i, e ->
                     item(key = "e$i") {
                         DetailItem(Icons.Outlined.Mail.takeIf { i == 0 }, e.value, typeLabel(e.type).asString()) {
-                            open(Intent(Intent.ACTION_SENDTO, "mailto:${Uri.encode(e.value)}".toUri()))
+                            context.sendEmail(e.value)
                         }
                     }
                 }

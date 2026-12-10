@@ -347,7 +347,9 @@ class OfflineSync(
         is PendingOp.DeleteContact -> {
             ignoreNotFound { apiCall { api.deleteContact(op.id) } }
             store.savePhoto(op.id, "", null)
-            val f: (OfflineData) -> OfflineData = { d -> d.copy(contacts = d.contacts?.filterNot { it.id == op.id }) }
+            val f: (OfflineData) -> OfflineData = { d ->
+                d.copy(contacts = d.contacts?.filterNot { it.id == op.id }).withoutContactLinks(setOf(op.id))
+            }
             f
         }
         is PendingOp.UpdateCalendar -> {

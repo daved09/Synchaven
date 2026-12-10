@@ -155,6 +155,12 @@
     <string name="event_end">Ende</string>
     <string name="event_timezone">Zeitzone des Termins: %1$s</string>
     <string name="event_location">Ort</string>
+    <string name="event_contacts">Kontakte</string>
+    <string name="event_add_contacts">Kontakte hinzufügen</string>
+    <string name="event_search_contacts">Kontakte suchen</string>
+    <string name="event_no_contacts_found">Keine passenden Kontakte</string>
+    <string name="event_remove_contact">%1$s entfernen</string>
+    <string name="event_contact_action">%1$s: %2$s</string>
     <string name="error_title_required">Bitte einen Titel eingeben</string>
     <string name="error_title_too_long">Der Titel darf höchstens 500 Zeichen lang sein</string>
     <string name="error_calendar_required">Bitte einen Kalender wählen</string>
@@ -607,6 +613,8 @@
     <string name="api_event_range_end_before_start">`end` muss nach `start` liegen</string>
     <string name="api_event_end_before_start">Das Ende darf nicht vor dem Beginn liegen</string>
     <string name="api_event_not_recurring">Der Termin ist keine Serie</string>
+    <string name="api_event_too_many_contacts">Ein Termin kann höchstens %1$d Kontakte haben</string>
+    <string name="api_event_unknown_contact">Unbekannter Kontakt</string>
     <string name="api_event_unknown_time_zone">Unbekannte Zeitzone: %1$s</string>
     <string name="api_recurrence_empty">Leere Wiederholungsregel</string>
     <string name="api_recurrence_invalid">Ungültige Wiederholungsregel: %1$s</string>

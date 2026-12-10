@@ -186,7 +186,7 @@ private fun List<PendingOp>.merge(op: PendingOp): List<PendingOp> = when (op) {
                 (it is PendingOp.CreateContact && op is PendingOp.DeleteContact && it.localId == op.targetId) ||
                 (it is PendingOp.CreateTask && op is PendingOp.DeleteTask && it.localId == op.targetId)
         }
-        val rest = filterNot { it.sameTarget(op) }
+        val rest = filterNot { it.sameTarget(op) }.let { if (op is PendingOp.DeleteContact) it.withoutContact(op.id) else it }
         if (createdOffline) rest else rest + op
     }
 
@@ -200,6 +200,20 @@ private fun List<PendingOp>.merge(op: PendingOp): List<PendingOp> = when (op) {
     is PendingOp.SetDefaultView -> filterNot { it is PendingOp.SetDefaultView } + op
 }
 
+/** A deleted contact is no longer linked by queued event changes (the server would reject an unknown one). */
+private fun List<PendingOp>.withoutContact(id: String): List<PendingOp> = map { op ->
+    when {
+        op is PendingOp.CreateEvent && op.input.linksContact(id) -> op.copy(input = op.input.copy(contactIds = op.input.contactIds!! - id))
+        op is PendingOp.UpdateEvent && op.input.linksContact(id) -> op.copy(input = op.input.copy(contactIds = op.input.contactIds!! - id))
+        else -> op
+    }
+}
+
+private fun EventInput.linksContact(id: String) = contactIds?.contains(id) == true
+
+private fun EventInput.withContactRemapped(localId: String, serverId: String) =
+    copy(contactIds = contactIds?.map { if (it == localId) serverId else it })
+
 /** After a creation has been transferred, replaces the temporary ID in the remaining changes. */
 fun List<PendingOp>.remap(localId: String, serverId: String): List<PendingOp> = map { op ->
     when {
@@ -210,6 +224,10 @@ fun List<PendingOp>.remap(localId: String, serverId: String): List<PendingOp> = 
         // Moved behind a task created offline
         op is PendingOp.MoveTask && (op.id == localId || op.after == localId) ->
             op.copy(id = if (op.id == localId) serverId else op.id, after = if (op.after == localId) serverId else op.after)
+        // Contacts created offline that are linked to events
+        op is PendingOp.CreateEvent && op.input.linksContact(localId) -> op.copy(input = op.input.withContactRemapped(localId, serverId))
+        op is PendingOp.UpdateEvent && op.input.linksContact(localId) ->
+            op.copy(id = if (op.id == localId) serverId else op.id, input = op.input.withContactRemapped(localId, serverId))
         op.targetId != localId -> op
         op is PendingOp.UpdateEvent -> op.copy(id = serverId)
         op is PendingOp.DeleteEvent -> op.copy(id = serverId)

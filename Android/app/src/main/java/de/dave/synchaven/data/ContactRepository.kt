@@ -128,7 +128,7 @@ class ContactRepository(
             online = {
                 apiCall { api.deleteContact(id) }
                 store.savePhoto(id, "", null)
-                sync.mergeServer { d -> d.copy(contacts = d.contacts?.filterNot { it.id == id }) }
+                sync.mergeServer { d -> d.copy(contacts = d.contacts?.filterNot { it.id == id }).withoutContactLinks(setOf(id)) }
                 onContactsChanged()
             },
             offline = { },
@@ -146,7 +146,9 @@ class ContactRepository(
     suspend fun deleteAddressBook(id: String) {
         sync.online { apiCall { api.deleteAddressBook(id) } }
         sync.mergeServer { d ->
+            val removed = d.contacts.orEmpty().filter { it.addressBookId == id }.map { it.id }.toSet()
             d.copy(addressBooks = d.addressBooks?.filterNot { it.id == id }, contacts = d.contacts?.filterNot { it.addressBookId == id })
+                .withoutContactLinks(removed)
         }
         onContactsChanged()
         runCatching { loadAll() }

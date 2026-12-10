@@ -189,3 +189,7 @@ fun formatBirthday(b: String, today: LocalDate = LocalDate.now()): UiText {
     }
     return b.toUiText()
 }
+
+/** Numbers for text messages: mobile numbers first */
+fun mobileFirst(phones: List<TypedValue>): List<TypedValue> =
+    phones.filter { it.type == "mobile" } + phones.filterNot { it.type == "mobile" }

@@ -39,6 +39,7 @@ import de.dave.synchaven.data.model.UpdateMeResponse
 import de.dave.synchaven.data.model.User
 import de.dave.synchaven.data.offline.OfflineData
 import de.dave.synchaven.data.offline.OfflineStore
+import de.dave.synchaven.data.offline.cleanContactIds
 import de.dave.synchaven.data.offline.toLocalTask
 import de.dave.synchaven.data.TaskOrder
 import de.dave.synchaven.data.withTaskCompleted
@@ -389,7 +390,8 @@ class LocalApi(
             )
             fun upsert(uid: String, ev: (id: String) -> CalEvent) {
                 val existing = d.events.orEmpty().firstOrNull { it.calendarId == id && it.uid == uid }
-                val new = ev(existing?.id ?: newId()).copy(uid = uid)
+                // Like the server: linked contacts are kept on re-import
+                val new = ev(existing?.id ?: newId()).copy(uid = uid, contactIds = existing?.contactIds.orEmpty())
                 d = d.copy(events = if (existing == null) d.events.orEmpty() + new else d.events.orEmpty().map { if (it.id == existing.id) new else it })
                 imported++
             }
@@ -449,6 +451,7 @@ class LocalApi(
         val ev = validateEvent(body, newId()).let { it.copy(uid = newUid(), reminders = body.applyReminders(null)) }
         edit { d ->
             ensureWritable(calendar(d, body.calendarId))
+            checkContacts(d, ev.contactIds)
             d.copy(events = d.events.orEmpty() + ev)
         }
         return ev
@@ -460,7 +463,10 @@ class LocalApi(
             val old = d.events.orEmpty().firstOrNull { it.id == id } ?: notFound()
             if (old.readOnly) bad(R.string.api_event_birthday_read_only)
             ensureWritable(calendar(d, body.calendarId))
-            val ev = validateEvent(body, id).copy(uid = old.uid, reminders = body.applyReminders(old.reminders))
+            val ev = validateEvent(body, id).let {
+                it.copy(uid = old.uid, reminders = body.applyReminders(old.reminders), contactIds = if (body.contactIds == null) old.contactIds else it.contactIds)
+            }
+            checkContacts(d, ev.contactIds)
             result = ev
             d.copy(events = d.events.orEmpty().map { if (it.id == id) ev else it })
         }
@@ -501,6 +507,13 @@ class LocalApi(
             }
         }
 
+    /** Like the server's `check_contacts`: every linked contact must exist. */
+    private fun checkContacts(d: OfflineData, ids: List<String>) {
+        if (ids.isEmpty()) return
+        val known = d.contacts.orEmpty().mapTo(HashSet()) { it.id }
+        if (!ids.all { it in known }) bad(R.string.api_event_unknown_contact)
+    }
+
     /** Like the server's `EventData::validate`: returns the stored event (without UID, reminders validated). */
     private fun validateEvent(input: EventInput, id: String): CalEvent {
         input.applyReminders(null)?.let { validReminders(it, input.allDay) }
@@ -520,12 +533,15 @@ class LocalApi(
             s to e
         }
         val rrule = input.rrule?.trim()?.takeIf { it.isNotEmpty() }?.let { normalizeRrule(it, zone, input.allDay) }
+        val contactIds = cleanContactIds(input.contactIds).orEmpty()
+        if (contactIds.size > MAX_EVENT_CONTACTS) bad(R.string.api_event_too_many_contacts, MAX_EVENT_CONTACTS)
         val exdates = if (rrule == null) emptyList() else
             input.exdates.mapNotNull(::parse).map { it.truncatedTo(ChronoUnit.SECONDS) }.distinct().sorted().map { it.toString() }
         return CalEvent(
             id = id, calendarId = input.calendarId, title = title, description = input.description.trimEnd(),
             location = input.location.trim(), start = start.toString(), end = end.toString(), allDay = input.allDay,
             timezone = if (zone.normalized() == ZoneOffset.UTC) "UTC" else zone.id, rrule = rrule, exdates = exdates,
+            contactIds = contactIds,
         )
     }
 
@@ -588,7 +604,7 @@ class LocalApi(
             d.copy(
                 addressBooks = rest.ifEmpty { listOf(AddressBook(newId(), texts.get(R.string.api_contacts_default_book_name))) },
                 contacts = d.contacts.orEmpty().filterNot { it.addressBookId == id },
-            ).withBirthdays()
+            ).withoutContactLinks(removed.toSet()).withBirthdays()
         }
         removed.forEach { store.savePhoto(it, "", null) }
     }
@@ -680,7 +696,7 @@ class LocalApi(
     override suspend fun deleteContact(id: String) {
         edit { d ->
             d.contacts.orEmpty().firstOrNull { it.id == id } ?: notFound()
-            d.copy(contacts = d.contacts.orEmpty().filterNot { it.id == id }).withBirthdays()
+            d.copy(contacts = d.contacts.orEmpty().filterNot { it.id == id }).withoutContactLinks(setOf(id)).withBirthdays()
         }
         store.savePhoto(id, "", null)
     }
@@ -738,6 +754,8 @@ class LocalApi(
 
     companion object {
         private const val MAX_PHOTO = 5_000_000
+        /** Like the server's `events::MAX_CONTACTS` */
+        private const val MAX_EVENT_CONTACTS = 100
         private val DATE = DateTimeFormatter.ofPattern("yyyyMMdd")
         private val DATE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
         private val UNTIL_UTC = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)

@@ -309,7 +309,7 @@ occurrence's title contains the age, e.g. `🎂 Erika Mustermann (62)`. `Event` 
 reminders stay unchanged** – new events then use the calendar default. This way, clients without
 reminder support (e.g. the sync with the Android calendar) don't overwrite anything.
 
-`contact_ids`: contacts linked to the event (e.g. the people you meet), in this order; the web UI shows them in
+`contact_ids`: contacts linked to the event (e.g. the people you meet), in this order; the web UI and the Android app show them in
 the event details with buttons to call, text or email them. Every ID must be a contact in one of the user's
 address books (otherwise `400`), at most 100; duplicates are dropped. `[]` removes all links. **If the field is
 missing, the links stay unchanged.** Deleting a contact removes it from its events. `Event` and `Occurrence`

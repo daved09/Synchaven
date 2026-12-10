@@ -7,7 +7,9 @@ import androidx.navigation.toRoute
 import de.dave.synchaven.R
 import de.dave.synchaven.UiText
 import de.dave.synchaven.data.CalendarRepository
+import de.dave.synchaven.data.ContactRepository
 import de.dave.synchaven.data.model.Calendar
+import de.dave.synchaven.data.model.Contact
 import de.dave.synchaven.data.model.EventInput
 import de.dave.synchaven.data.store.AppSettings
 import de.dave.synchaven.data.store.SettingsStore
@@ -58,6 +60,8 @@ data class EventEditUiState(
     val exdates: List<String> = emptyList(),
     /** Own reminders; `null` = calendar default */
     val ownReminders: List<Int>? = null,
+    /** Linked contacts, in the order they were added */
+    val contactIds: List<String> = emptyList(),
     val saving: Boolean = false,
     val error: UiText? = null,
     /** Event was saved → close the screen */
@@ -84,6 +88,7 @@ data class EventEditUiState(
 
 class EventEditViewModel(
     private val repo: CalendarRepository,
+    private val contactRepo: ContactRepository,
     settingsStore: SettingsStore,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -94,8 +99,13 @@ class EventEditViewModel(
     private val _state = MutableStateFlow(EventEditUiState(isNew = route.eventId == null))
     val state = _state.asStateFlow()
 
+    /** All contacts for the picker; `null` while they are still loading */
+    val contacts: StateFlow<List<Contact>?> = contactRepo.contacts
+
     init {
         viewModelScope.launch { load() }
+        // The calendar doesn't load the contacts by itself
+        viewModelScope.launch { runCatching { contactRepo.loadAll() } }
     }
 
     private suspend fun load() {
@@ -140,6 +150,7 @@ class EventEditViewModel(
                         recurrence = parseRRule(ev.rrule, start.toLocalDate()),
                         exdates = ev.exdates,
                         ownReminders = ev.reminders,
+                        contactIds = ev.contactIds,
                     )
                 }
             }
@@ -154,6 +165,7 @@ class EventEditViewModel(
     fun onAllDayChange(v: Boolean) = _state.update { it.copy(allDay = v, ownReminders = null, error = null) }
     fun onRemindersChange(list: List<Int>) = _state.update { it.copy(ownReminders = list) }
     fun onUseDefaultReminders() = _state.update { it.copy(ownReminders = null) }
+    fun onContactsChange(ids: List<String>) = _state.update { it.copy(contactIds = ids) }
     fun onRecurrenceChange(form: RecurrenceForm) = _state.update { it.copy(recurrence = form, error = null) }
 
     /** Change the start and move the end along so the duration stays the same. */
@@ -187,6 +199,8 @@ class EventEditViewModel(
             rrule = buildRRule(s.recurrence, s.startDate),
             exdates = s.exdates,
             reminders = remindersField(s.ownReminders),
+            // Contacts deleted in the meantime would be rejected by the server
+            contactIds = contacts.value?.let { all -> s.contactIds.filter { id -> all.any { it.id == id } } } ?: s.contactIds,
         )
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {

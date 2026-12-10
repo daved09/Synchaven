@@ -235,8 +235,9 @@ class CalendarRepository(
                 calendarId = full.calendarId, title = full.title, description = full.description,
                 location = full.location, start = start, end = end, allDay = full.allDay,
                 timezone = full.timezone, rrule = full.rrule, exdates = full.exdates,
-                // The detached occurrence keeps the series' reminders
+                // The detached occurrence keeps the series' reminders and contacts
                 reminders = remindersField(full.reminders),
+                contactIds = full.contactIds,
             )
             if (occ.recurring) {
                 createEvent(input.copy(rrule = null, exdates = emptyList()))

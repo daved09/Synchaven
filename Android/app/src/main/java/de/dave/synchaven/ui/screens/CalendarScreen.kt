@@ -121,7 +121,7 @@ fun CalendarScreen(
     onOpenSettings: () -> Unit,
 ) {
     val vm = appViewModel {
-        CalendarViewModel(it.calendarRepository, it.taskRepository, it.settingsStore, it.sessionStore, it.authRepository, it.fileTransfer)
+        CalendarViewModel(it.calendarRepository, it.taskRepository, it.contactRepository, it.settingsStore, it.sessionStore, it.authRepository, it.fileTransfer)
     }
     val s by vm.state.collectAsStateWithLifecycle()
     val search by vm.search.collectAsStateWithLifecycle()
@@ -265,9 +265,13 @@ fun CalendarScreen(
     }
 
     selected?.let { ev ->
+        val contacts by vm.contacts.collectAsStateWithLifecycle()
+        LaunchedEffect(ev.occ.contactIds) { vm.ensureContacts(ev.occ.contactIds) }
         EventDetailsSheet(
             ev = ev,
             calendar = s.calendars.firstOrNull { it.id == ev.occ.calendarId },
+            // Linked contacts that still exist, in the event's order
+            contacts = ev.occ.contactIds.mapNotNull { contacts[it] },
             onEdit = { selectedId = null; onEditEvent(ev.occ.eventId) },
             onDelete = { scope -> selectedId = null; vm.deleteEvent(ev, scope) },
             onOpenContact = { id -> selectedId = null; onOpenContact(id) },

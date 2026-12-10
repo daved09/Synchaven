@@ -172,6 +172,8 @@ data class CalEvent(
     val reminders: List<Int>? = null,
     @SerialName("contact_id") val contactId: String? = null,
     @SerialName("read_only") val readOnly: Boolean = false,
+    /** Contacts linked to the event (e.g. the people you meet), in the order they were added */
+    @SerialName("contact_ids") val contactIds: List<String> = emptyList(),
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -194,6 +196,9 @@ data class EventInput(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @Serializable(with = ReminderFieldSerializer::class)
     val reminders: JsonElement? = null,
+    /** Linked contacts; `null` (field missing) leaves them unchanged, a list replaces them (empty = none) */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("contact_ids") val contactIds: List<String>? = null,
 )
 
 /** Single occurrence of an event (series are expanded by the server) */
@@ -217,6 +222,8 @@ data class Occurrence(
     @SerialName("read_only") val readOnly: Boolean = false,
     /** The event's reminders; `null` = calendar default */
     val reminders: List<Int>? = null,
+    /** Contacts linked to the event */
+    @SerialName("contact_ids") val contactIds: List<String> = emptyList(),
 )
 
 @Serializable

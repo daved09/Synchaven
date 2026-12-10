@@ -159,6 +159,12 @@
     <string name="event_end">End</string>
     <string name="event_timezone">Time zone of the event: %1$s</string>
     <string name="event_location">Location</string>
+    <string name="event_contacts">Contacts</string>
+    <string name="event_add_contacts">Add contacts</string>
+    <string name="event_search_contacts">Search contacts</string>
+    <string name="event_no_contacts_found">No matching contacts</string>
+    <string name="event_remove_contact">Remove %1$s</string>
+    <string name="event_contact_action">%1$s: %2$s</string>
     <string name="error_title_required">Please enter a title</string>
     <string name="error_title_too_long">The title must be at most 500 characters long</string>
     <string name="error_calendar_required">Please choose a calendar</string>
@@ -612,6 +618,8 @@
     <string name="api_event_range_end_before_start">`end` must be after `start`</string>
     <string name="api_event_end_before_start">The end must not be before the start</string>
     <string name="api_event_not_recurring">The event is not a recurring series</string>
+    <string name="api_event_too_many_contacts">An event can have at most %1$d contacts</string>
+    <string name="api_event_unknown_contact">Unknown contact</string>
     <string name="api_event_unknown_time_zone">Unknown time zone: %1$s</string>
     <string name="api_recurrence_empty">Empty recurrence rule</string>
     <string name="api_recurrence_invalid">Invalid recurrence rule: %1$s</string>

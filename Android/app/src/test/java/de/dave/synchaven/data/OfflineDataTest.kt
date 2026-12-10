@@ -147,4 +147,65 @@ class OfflineDataTest {
         val occ = base.occurrences(week.first, week.second, query = "spo")!!
         assertEquals(listOf("Sport"), occ.map { it.title })
     }
+
+    // ---------- Linked contacts ----------
+
+    @Test
+    fun contactIdsAreOnlySentWhenSet() {
+        // Missing field: the server keeps the links (e.g. sync with the Android calendar)
+        assertTrue("contact_ids" !in AppJson.encodeToString(EventInput.serializer(), input("A")))
+        val json = AppJson.encodeToString(EventInput.serializer(), input("A").copy(contactIds = emptyList()))
+        assertTrue(json.contains("\"contact_ids\":[]"))
+        val ev = AppJson.decodeFromString(CalEvent.serializer(), """{"id":"e","calendar_id":"c","title":"x","start":"s","end":"e","contact_ids":["k1"]}""")
+        assertEquals(listOf("k1"), ev.contactIds)
+    }
+
+    @Test
+    fun updateWithoutContactIdsKeepsTheLinks() {
+        val d = OfflineData(events = listOf(CalEvent("e1", "c1", title = "A", start = "2026-11-23T09:00:00Z", end = "2026-11-23T10:00:00Z", contactIds = listOf("k1"))))
+        assertEquals(listOf("k1"), d.apply(PendingOp.UpdateEvent("e1", input("B"))).events!!.single().contactIds)
+        val changed = d.apply(PendingOp.UpdateEvent("e1", input("B").copy(contactIds = listOf(" k2 ", "k2", ""))))
+        assertEquals(listOf("k2"), changed.events!!.single().contactIds)
+    }
+
+    @Test
+    fun occurrencesCarryTheLinkedContacts() {
+        val d = OfflineData(
+            calendars = listOf(Calendar("c1", "Privat")),
+            events = listOf(CalEvent("e1", "c1", title = "A", start = "2026-11-23T09:00:00Z", end = "2026-11-23T10:00:00Z", contactIds = listOf("k1", "k2"))),
+        )
+        val occ = d.occurrences(Instant.parse("2026-11-23T00:00:00Z"), Instant.parse("2026-11-24T00:00:00Z"))!!.single()
+        assertEquals(listOf("k1", "k2"), occ.contactIds)
+    }
+
+    @Test
+    fun deletingContactRemovesItFromEventsAndQueuedChanges() {
+        val d = OfflineData(
+            events = listOf(CalEvent("e1", "c1", title = "A", start = "2026-11-23T09:00:00Z", end = "2026-11-23T10:00:00Z", contactIds = listOf("k1", "k2"))),
+            contacts = listOf(Contact(id = "k1", addressBookId = "b1", fullName = "Erika")),
+        )
+        assertEquals(listOf("k2"), d.apply(PendingOp.DeleteContact("k1")).events!!.single().contactIds)
+
+        // A contact created offline and deleted again must not be sent with the event
+        val ops = emptyList<PendingOp>()
+            .enqueue(PendingOp.CreateContact("local-k", contactInput("Max")))
+            .enqueue(PendingOp.CreateEvent("local-e", input("A").copy(contactIds = listOf("k1", "local-k"))))
+            .enqueue(PendingOp.DeleteContact("local-k"))
+        assertEquals(listOf(PendingOp.CreateEvent("local-e", input("A").copy(contactIds = listOf("k1")))), ops)
+    }
+
+    @Test
+    fun contactCreatedOfflineGetsItsServerIdInLinkingEvents() {
+        val ops = listOf<PendingOp>(
+            PendingOp.CreateEvent("local-e", input("A").copy(contactIds = listOf("local-k"))),
+            PendingOp.UpdateEvent("e1", input("B").copy(contactIds = listOf("k1", "local-k"))),
+        ).remap("local-k", "k9")
+        assertEquals(
+            listOf(
+                PendingOp.CreateEvent("local-e", input("A").copy(contactIds = listOf("k9"))),
+                PendingOp.UpdateEvent("e1", input("B").copy(contactIds = listOf("k1", "k9"))),
+            ),
+            ops,
+        )
+    }
 }

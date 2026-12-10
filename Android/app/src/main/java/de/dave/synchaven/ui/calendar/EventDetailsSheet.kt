@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import de.dave.synchaven.R
 import de.dave.synchaven.data.model.Calendar
+import de.dave.synchaven.data.model.Contact
+import de.dave.synchaven.ui.event.EventContactList
 import de.dave.synchaven.ui.common.ConfirmDialog
 import de.dave.synchaven.ui.theme.parseHexColor
 import de.dave.synchaven.util.FMT_DATE_SHORT
@@ -59,13 +61,15 @@ import de.dave.synchaven.ui.viewmodels.DeleteScope
 
 /**
  * Details of an event with edit and delete (for series: this occurrence or the whole series).
- * Birthdays are read-only and link to the contact instead.
+ * Birthdays are read-only and link to the contact instead. Linked contacts can be called, texted or emailed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventDetailsSheet(
     ev: ViewEvent,
     calendar: Calendar?,
+    /** Contacts linked to the event */
+    contacts: List<Contact>,
     onEdit: () -> Unit,
     onDelete: (DeleteScope) -> Unit,
     onOpenContact: (String) -> Unit,
@@ -97,6 +101,7 @@ fun EventDetailsSheet(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                 }
             }
+            EventContactList(contacts, onOpenContact)
             if (ev.occ.description.isNotBlank()) DetailRow(Icons.AutoMirrored.Outlined.Notes, ev.occ.description)
             // When notifications are sent: the event's own reminders or the calendar default
             val reminders = Reminders.sorted(ev.occ.reminders ?: calendar?.defaultReminders(ev.allDay).orEmpty())

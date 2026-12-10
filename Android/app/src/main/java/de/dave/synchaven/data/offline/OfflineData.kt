@@ -89,7 +89,8 @@ data class OfflineData(
         is PendingOp.UpdateContact -> withContacts { list ->
             list.map { if (it.id == op.id) op.input.toLocalContact(it.id, base = it) else it }
         }
-        is PendingOp.DeleteContact -> withContacts { list -> list.filterNot { it.id == op.id } }
+        // Like the server: deleting a contact removes it from its events
+        is PendingOp.DeleteContact -> withContacts { list -> list.filterNot { it.id == op.id } }.withoutContactLinks(setOf(op.id))
         is PendingOp.UpdateCalendar -> copy(calendars = calendars?.map { c ->
             if (c.id == op.id) c.copy(name = op.input.name, color = op.input.color, description = op.input.description,
                 visible = op.input.visible,
@@ -144,6 +145,11 @@ data class OfflineData(
         return d
     }
 
+    /** Removes deleted contacts from the events they were linked to */
+    fun withoutContactLinks(ids: Set<String>): OfflineData =
+        if (ids.isEmpty() || events.orEmpty().none { ev -> ev.contactIds.any { it in ids } }) this
+        else copy(events = events?.map { ev -> if (ev.contactIds.any { it in ids }) ev.copy(contactIds = ev.contactIds - ids) else ev })
+
     private fun withEvents(f: (List<CalEvent>) -> List<CalEvent>) = copy(events = f(events.orEmpty()))
     private fun withContacts(f: (List<Contact>) -> List<Contact>) = copy(contacts = f(contacts.orEmpty()))
     private fun withTasks(f: (List<Task>) -> List<Task>) = copy(tasks = f(tasks.orEmpty()))
@@ -190,6 +196,7 @@ private fun CalEvent.expand(from: Instant, to: Instant, birthYear: Int?): List<O
             contactId = contactId,
             readOnly = readOnly,
             reminders = reminders,
+            contactIds = contactIds,
         )
     }
 }
@@ -222,7 +229,11 @@ fun EventInput.toLocalEvent(id: String, base: CalEvent? = null) = CalEvent(
     reminders = applyReminders(base?.reminders),
     contactId = base?.contactId,
     readOnly = base?.readOnly ?: false,
+    contactIds = cleanContactIds(contactIds) ?: base?.contactIds.orEmpty(),
 )
+
+/** Like the server's `clean_contact_ids`: trimmed, without empty IDs and duplicates, order kept; `null` stays `null`. */
+fun cleanContactIds(ids: List<String>?): List<String>? = ids?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()
 
 /**
  * Task as the server would return it after saving: without a date always all-day, all-day at midnight

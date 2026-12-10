@@ -327,7 +327,9 @@
     "setupTitle": "Ersteinrichtung",
     "setupSubtitle": "Lege das Administratorkonto an",
     "setupToken": "Setup-Token",
-    "setupTokenHint": "Steht beim Start im Server-Log und in der Datei setup_token im Datenverzeichnis"
+    "setupTokenHint": "Steht beim Start im Server-Log und in der Datei setup_token im Datenverzeichnis",
+    "passwordRepeat": "Passwort wiederholen",
+    "passwordMismatch": "Die Passwörter stimmen nicht überein"
   },
   "nav": {
     "calendar": "Kalender",

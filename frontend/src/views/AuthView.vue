@@ -17,6 +17,8 @@ const setupRequired = ref(false)
 const setupToken = ref('')
 const email = ref('')
 const password = ref('')
+/** Registration: the password typed a second time, against typos */
+const passwordRepeat = ref('')
 const name = ref('')
 const showPassword = ref(false)
 /** Second step of the sign-in: the account has two-factor authentication on */
@@ -85,6 +87,7 @@ function backToPassword() {
 const rules = {
   email: (v: string) => /.+@.+\..+/.test(v) || t('auth.invalidEmail'),
   password: (v: string) => !isRegister.value || v.length >= 8 || t('common.minPassword'),
+  passwordRepeat: (v: string) => v === password.value || t('auth.passwordMismatch'),
   required: (v: string) => !!v || t('common.required'),
 }
 </script>
@@ -146,6 +149,11 @@ const rules = {
               :autocomplete="isRegister ? 'new-password' : 'current-password'" prepend-inner-icon="mdi-lock-outline"
               :append-inner-icon="showPassword ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
               :rules="[rules.required, rules.password]" @click:append-inner="showPassword = !showPassword"
+            />
+            <v-text-field
+              v-if="isRegister" v-model="passwordRepeat" :label="$t('auth.passwordRepeat')" :type="showPassword ? 'text' : 'password'"
+              autocomplete="new-password" prepend-inner-icon="mdi-lock-check-outline"
+              :rules="[rules.required, rules.passwordRepeat]"
             />
             <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ error }}</v-alert>
             <v-btn type="submit" color="primary" size="large" block :loading="loading">

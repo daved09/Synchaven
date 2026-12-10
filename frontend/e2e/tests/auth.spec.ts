@@ -20,6 +20,11 @@ test.describe('authentication', () => {
     await expect(page.getByText('at least 8 characters', { exact: false })).toBeVisible()
 
     await page.getByLabel('Password', { exact: true }).fill('long-enough-password')
+    await page.getByLabel('Repeat password').fill('long-enough-pasword')
+    await page.getByRole('button', { name: 'Register' }).click()
+    await expect(page.getByText('The passwords don’t match')).toBeVisible()
+
+    await page.getByLabel('Repeat password').fill('long-enough-password')
     await page.getByRole('button', { name: 'Register' }).click()
     await expect(page).toHaveURL(/\/$/)
 

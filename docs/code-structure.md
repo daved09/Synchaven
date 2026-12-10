@@ -90,7 +90,7 @@ A REST request goes **route handler → domain module → database**:
 ### Database
 
 SQLite, migrations in `backend/migrations/NNNN_*.sql` (embedded at compile time, applied on start). Add a new
-numbered file; never edit an existing one. Tables: `users`, `calendars`, `events`, `addressbooks`, `contacts`,
+numbered file; never edit an existing one. Tables: `users`, `calendars`, `events`, `event_contacts`, `addressbooks`, `contacts`,
 `task_lists`, `tasks`, `push_subscriptions`, `app_passwords`, `server_state`, `settings`.
 
 `users.data_rev` (migration 0007) is a change counter maintained by **SQL triggers** on the data tables. New tables

@@ -1260,6 +1260,8 @@ export interface components {
             calendar_id: string;
             /** @description Contact whose birthday the event was generated from */
             contact_id: string | null;
+            /** @description Contacts linked to the event (e.g. the people you meet), in the order they were added */
+            contact_ids: string[];
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -1284,6 +1286,8 @@ export interface components {
         EventInput: {
             all_day?: boolean;
             calendar_id: string;
+            /** @description Linked contacts. Field missing: existing links are kept (older clients); list: replaces them (empty = none). */
+            contact_ids?: string[] | null;
             description?: string;
             /** Format: date-time */
             end: string;
@@ -1359,6 +1363,8 @@ export interface components {
             all_day: boolean;
             calendar_id: string;
             contact_id: string | null;
+            /** @description Contacts linked to the event */
+            contact_ids: string[];
             description: string;
             /** Format: date-time */
             end: string;

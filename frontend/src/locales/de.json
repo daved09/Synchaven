@@ -121,7 +121,10 @@
     "noReminder": "Keine Erinnerung",
     "useCalendarDefault": "Standard des Kalenders verwenden",
     "addLocation": "Ort hinzufügen",
-    "location": "Ort"
+    "location": "Ort",
+    "contacts": "Kontakte",
+    "addContacts": "Kontakte hinzufügen",
+    "noContactsFound": "Keine passenden Kontakte"
   },
   "contact": {
     "types": {

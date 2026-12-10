@@ -36,6 +36,7 @@ fn leap_day_falls_back_to_feb_28() {
         exdates: vec![],
         reminders: None,
         contact_id: Some("k".into()),
+        contact_ids: vec![],
         read_only: true,
         created_at: start,
         updated_at: start,

@@ -30,6 +30,10 @@ pub struct EventRow {
     pub updated_at: String,
     /// Comes from a subscribed calendar
     pub subscribed: bool,
+    /// Linked contacts as a JSON list of IDs; only present in queries that select it
+    /// (see `events::LINKED_CONTACTS`), otherwise `None`
+    #[sqlx(default)]
+    pub linked_contacts: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -53,6 +57,8 @@ pub struct Event {
     /// Contact whose birthday the event was generated from
     #[schema(required = true)]
     pub contact_id: Option<String>,
+    /// Contacts linked to the event (e.g. the people you meet), in the order they were added
+    pub contact_ids: Vec<String>,
     /// Automatically generated events cannot be edited.
     pub read_only: bool,
     pub created_at: DateTime<Utc>,
@@ -78,6 +84,7 @@ impl From<EventRow> for Event {
             reminders: r.reminders.as_deref().map(reminders::from_json),
             read_only: r.contact_id.is_some() || r.subscribed,
             contact_id: r.contact_id,
+            contact_ids: r.linked_contacts.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default(),
             created_at: from_db(&r.created_at),
             updated_at: from_db(&r.updated_at),
         }
@@ -104,6 +111,9 @@ pub struct EventInput {
     #[serde(default, deserialize_with = "super::present")]
     #[schema(value_type = Option<Vec<i32>>, nullable)]
     pub reminders: Option<Option<Vec<i32>>>,
+    /// Linked contacts. Field missing: existing links are kept (older clients); list: replaces them (empty = none).
+    #[serde(default)]
+    pub contact_ids: Option<Vec<String>>,
 }
 
 /// A concrete occurrence of an event in the requested range.
@@ -126,6 +136,8 @@ pub struct Occurrence {
     pub rrule: Option<String>,
     #[schema(required = true)]
     pub contact_id: Option<String>,
+    /// Contacts linked to the event
+    pub contact_ids: Vec<String>,
     pub read_only: bool,
     /// The event's reminders in minutes before the start; `None` = calendar default
     #[schema(required = true)]

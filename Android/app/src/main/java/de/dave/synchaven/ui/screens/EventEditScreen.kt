@@ -24,7 +24,7 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -76,7 +76,6 @@ private val FMT_EDIT_DATE: DateTimeFormatter get() = FMT_TASK_DAY_YEAR
 /** Which date/time picker is currently open */
 private enum class Picker { START_DATE, START_TIME, END_DATE, END_TIME }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventEditScreen(onClose: () -> Unit) {
     val vm = appViewModel { EventEditViewModel(it.calendarRepository, it.contactRepository, it.settingsStore, createSavedStateHandle()) }
@@ -215,7 +214,6 @@ private fun DateTimeRow(label: String, date: LocalDate, time: LocalTime?, onDate
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CalendarPicker(s: EventEditUiState, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.ImportContacts
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,7 +68,6 @@ import de.dave.synchaven.ui.common.ErrorBox
 import de.dave.synchaven.ui.common.LoadingBox
 import de.dave.synchaven.ui.common.appViewModel
 import de.dave.synchaven.uiText
-import de.dave.synchaven.util.displayName
 import de.dave.synchaven.util.displayNameText
 import de.dave.synchaven.util.realName
 import de.dave.synchaven.util.formatBirthday
@@ -83,7 +81,6 @@ import de.dave.synchaven.ui.contacts.sendEmail
 import de.dave.synchaven.ui.contacts.sendSms
 import de.dave.synchaven.ui.viewmodels.ContactDetailViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactDetailScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     val vm = appViewModel { ContactDetailViewModel(it.contactRepository, createSavedStateHandle()) }

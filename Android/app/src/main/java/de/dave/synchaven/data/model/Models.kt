@@ -6,7 +6,6 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -176,7 +175,6 @@ data class CalEvent(
     @SerialName("contact_ids") val contactIds: List<String> = emptyList(),
 )
 
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class EventInput(
     @SerialName("calendar_id") val calendarId: String,
@@ -406,7 +404,6 @@ data class TaskInput(
      * Parent task in the same list. `null` is not sent and leaves the assignment unchanged (new
      * tasks: top-level task); a subtask in another list becomes a top-level task.
      */
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("parent_id") val parentId: String? = null,
     /**
@@ -414,7 +411,6 @@ data class TaskInput(
      */
     val rrule: String? = null,
     /** IANA time zone for the recurrence; `null` is not sent and keeps it (new tasks: UTC) */
-    @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val timezone: String? = null,
 )

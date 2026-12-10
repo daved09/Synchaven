@@ -1,7 +1,6 @@
 package de.dave.synchaven.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +24,7 @@ import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -71,7 +70,6 @@ import de.dave.synchaven.util.typeLabel
 import de.dave.synchaven.ui.viewmodels.ContactEditViewModel
 import de.dave.synchaven.ui.viewmodels.TypedField
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactEditScreen(onClose: () -> Unit, onCreated: (String) -> Unit) {
     val vm = appViewModel { ContactEditViewModel(it.contactRepository, createSavedStateHandle()) }
@@ -204,7 +202,6 @@ fun ContactEditScreen(onClose: () -> Unit, onCreated: (String) -> Unit) {
 }
 
 /** Assigned categories as chips, input for new ones and suggestions from other contacts */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryEditor(
     categories: List<String>,
@@ -343,7 +340,6 @@ private fun AddressEditor(a: PostalAddress, onChange: (PostalAddress) -> Unit, o
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OptionDropdown(
     label: String,

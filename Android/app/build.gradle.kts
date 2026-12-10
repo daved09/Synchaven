@@ -25,7 +25,9 @@ val releaseKeystore: String? = providers.environmentVariable("ANDROID_KEYSTORE_F
 android {
     namespace = "de.dave.synchaven"
     compileSdk {
-        version = release(37)
+        version = release(37){
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {

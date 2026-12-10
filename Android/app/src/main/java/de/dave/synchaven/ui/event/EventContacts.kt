@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -140,7 +139,6 @@ private fun ContactAction(
  * Editor for the contacts linked to an event: chips of the chosen contacts (in the order they were added) and a
  * dialog with search to add more. [all] is `null` while the contacts are still loading.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EventContactPicker(selected: List<String>, all: List<Contact>?, onChange: (List<String>) -> Unit) {
     var picking by remember { mutableStateOf(false) }

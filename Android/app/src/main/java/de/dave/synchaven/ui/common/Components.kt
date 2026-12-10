@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +24,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -102,7 +100,6 @@ fun ConfirmDialog(
 }
 
 /** Color picker as circles; the selected color has a check mark. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColorSwatches(colors: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -132,7 +129,6 @@ fun ColorSwatches(colors: List<String>, selected: String, onSelect: (String) -> 
 private fun LocalDate.toPickerMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 private fun Long.toPickerDate() = Instant.ofEpochMilli(this).atOffset(ZoneOffset.UTC).toLocalDate()
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatePickerModal(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.toPickerMillis())
@@ -148,7 +144,6 @@ fun DatePickerModal(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: 
     ) { DatePicker(state = state) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePickerModal(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = uses24HourClock())

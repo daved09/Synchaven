@@ -12,7 +12,7 @@ sync) in [API.md](API.md).
 | Web UI | `frontend/` | Vue 3, Vuetify 3 (Material 3), Pinia, vue-router, vue-i18n, Vite |
 | Android app | `Android/` | Kotlin, Jetpack Compose, Retrofit/OkHttp, DataStore |
 | Build / run | `Makefile`, `Dockerfile`, `docker-compose.yml`, `build.sh`, `docker/entrypoint.sh` | |
-| CI | `.github/workflows/` | `ci.yml` (backend + web), `android.yml`, `docker.yml` (image on `v*` tags) |
+| CI | `.github/workflows/` | `ci.yml` (backend + web), `android.yml`, `docker.yml` (image on `v*` tags), `release.yml` (manual release/pre-release: creates tag + GitHub release, calls the other two) |
 
 The version lives only in `version.properties`; `backend/build.rs` turns it into `SYNCHAVEN_VERSION`, the Makefile
 and the Android build read it too.

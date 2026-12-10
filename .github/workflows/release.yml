@@ -1,0 +1,89 @@
+name: Release
+
+# Started by hand (Actions → Release → Run workflow): no tag needs to be pushed.
+# Takes the version from version.properties on the chosen branch, builds the APK and the Docker image,
+# then creates the tag v<version> on that commit together with the GitHub release (APK attached).
+# A tag created here with GITHUB_TOKEN does not start android.yml/docker.yml a second time.
+on:
+  workflow_dispatch:
+    inputs:
+      type:
+        description: Kind of release
+        type: choice
+        options:
+          - release
+          - pre-release
+        default: release
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version and tag
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != "branch" ]]; then
+            echo "::error::Start the release from a branch, not from a tag"
+            exit 1
+          fi
+          version="$(sed -n 's/^[[:space:]]*version[[:space:]]*[=:][[:space:]]*//p' version.properties | head -n1 | tr -d '\r' | sed 's/[[:space:]]*$//')"
+          if [[ -z "$version" ]]; then
+            echo "::error::No version in version.properties"
+            exit 1
+          fi
+          tag="v$version"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Tag $tag already exists – raise the version in version.properties first"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag (${{ inputs.type }}) from $GITHUB_REF_NAME @ $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    needs: meta
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  docker:
+    needs: meta
+    uses: ./.github/workflows/docker.yml
+    with:
+      latest: ${{ inputs.type == 'release' }}
+
+  release:
+    needs: [meta, android, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SyncHaven-${{ needs.meta.outputs.version }}
+          path: apk
+      - name: Create tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          TYPE: ${{ inputs.type }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Synchaven $TAG" --generate-notes)
+          if [[ "$TYPE" == "pre-release" ]]; then
+            args+=(--prerelease --latest=false)
+          else
+            args+=(--latest)
+          fi
+          gh release create "$TAG" apk/SyncHaven.apk "${args[@]}"
+          echo "Created $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)" >> "$GITHUB_STEP_SUMMARY"

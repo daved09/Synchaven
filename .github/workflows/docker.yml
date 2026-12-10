@@ -1,10 +1,18 @@
 name: Docker image
 
-# Publishes ghcr.io/<owner>/synchaven:<version from version.properties> and :latest
+# Publishes ghcr.io/<owner>/synchaven:<version from version.properties> and :latest.
+# :latest is skipped for pre-releases (input latest=false, or a version with a suffix such as 1.9.0-rc.1).
+# release.yml calls it as a reusable workflow.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      latest:
+        description: Also tag the image as :latest
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -17,10 +25,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Read version
         id: meta
+        env:
+          LATEST_INPUT: ${{ format('{0}', inputs.latest) }}
         run: |
           version="$(sed -n 's/^[[:space:]]*version[[:space:]]*[=:][[:space:]]*//p' version.properties | head -n1 | tr -d '\r' | sed 's/[[:space:]]*$//')"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/synchaven" >> "$GITHUB_OUTPUT"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/synchaven"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "$image:$version"
+            if [[ "$LATEST_INPUT" != "false" && "$version" != *-* ]]; then
+              echo "$image:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -32,9 +51,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.title=Synchaven
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}

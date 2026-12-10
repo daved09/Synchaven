@@ -1,11 +1,13 @@
 name: Android release
 
 # Builds the signed SyncHaven.apk for every v* tag and attaches it to the GitHub release of that tag.
+# release.yml calls it as a reusable workflow and creates the release itself (from the uploaded artifact).
 # Needs the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: write

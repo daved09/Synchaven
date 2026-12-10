@@ -21,6 +21,7 @@ export const useContactsStore = defineStore('contacts', () => {
   const photos = ref(new Map<string, string>())
 
   const bookById = computed(() => new Map(books.value.map((b) => [b.id, b])))
+  const byId = computed(() => new Map(list.value.map((c) => [c.id, c])))
   const sorted = computed(() =>
     [...list.value].sort((a, b) => realName(a).localeCompare(realName(b), 'de', { sensitivity: 'base' })),
   )
@@ -51,6 +52,20 @@ export const useContactsStore = defineStore('contacts', () => {
       loading.value = false
     }
   }
+  let loaded = false
+  let pending: Promise<void> | null = null
+  /**
+   * Loads the contacts if that hasn't happened yet or one of `ids` is unknown – for the calendar,
+   * which only needs them for the contacts linked to events.
+   */
+  function ensureLoaded(ids: string[] = []): Promise<void> {
+    if (loaded && ids.every((id) => byId.value.has(id))) return Promise.resolve()
+    pending ??= load()
+      .then(() => { loaded = true })
+      .finally(() => { pending = null })
+    return pending
+  }
+
   async function reloadBooks() {
     books.value = await api.addressBooks()
   }
@@ -120,13 +135,14 @@ export const useContactsStore = defineStore('contacts', () => {
   }
 
   function reset() {
+    loaded = false
     books.value = []
     list.value = []
     photos.value.clear()
   }
 
   return {
-    books, list, loading, photos, bookById, sorted, categories,
-    load, fetchPhoto, create, update, remove, rewriteCategory, createBook, updateBook, removeBook, exportBook, importFile, reset,
+    books, list, loading, photos, bookById, byId, sorted, categories,
+    load, ensureLoaded, fetchPhoto, create, update, remove, rewriteCategory, createBook, updateBook, removeBook, exportBook, importFile, reset,
   }
 })

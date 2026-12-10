@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import type { Contact } from '@/api/types'
 import { useContactsStore } from '@/stores/contacts'
 import {
-  avatarColor, displayName, formatAddress, formatBirthday, initials, mapsUrl, realName, typeLabel, websiteUrl,
+  avatarColor, displayName, formatAddress, formatBirthday, initials, mailHref, mapsUrl, realName, smsHref, telHref, typeLabel,
+  websiteUrl,
 } from '@/utils/contact'
 
 const props = defineProps<{ contact: Contact; closable?: boolean }>()
@@ -29,7 +30,6 @@ watch(
 const c = computed(() => props.contact)
 const job = computed(() => [c.value.title, c.value.department, c.value.organization].filter(Boolean).join(' · '))
 const bookName = computed(() => (contacts.books.length > 1 ? contacts.bookById.get(c.value.addressbook_id)?.name : ''))
-const telHref = (v: string) => `tel:${v.replace(/[^\d+*#]/g, '')}`
 const empty = computed(
   () => !c.value.phones.length && !c.value.emails.length && !c.value.addresses.length && !c.value.urls.length
     && !c.value.birthday && !c.value.note,
@@ -67,11 +67,11 @@ const empty = computed(
           <span class="text-label-medium">{{ $t('contact.call') }}</span>
         </div>
         <div v-if="c.phones[0]" class="quick">
-          <v-btn icon="mdi-message-text-outline" color="secondary-container" :href="`sms:${c.phones[0].value.replace(/[^\d+]/g, '')}`" :title="$t('contact.message')" />
+          <v-btn icon="mdi-message-text-outline" color="secondary-container" :href="smsHref(c.phones[0].value)" :title="$t('contact.message')" />
           <span class="text-label-medium">SMS</span>
         </div>
         <div v-if="c.emails[0]" class="quick">
-          <v-btn icon="mdi-email-outline" color="secondary-container" :href="`mailto:${c.emails[0].value}`" :title="$t('contact.writeEmail')" />
+          <v-btn icon="mdi-email-outline" color="secondary-container" :href="mailHref(c.emails[0].value)" :title="$t('contact.writeEmail')" />
           <span class="text-label-medium">{{ $t('common.email') }}</span>
         </div>
       </div>
@@ -82,7 +82,7 @@ const empty = computed(
         <v-list-item v-for="(p, i) in c.phones" :key="`p${i}`" :href="telHref(p.value)" :title="p.value" :subtitle="typeLabel(p.type, true)">
           <template #prepend><v-icon :icon="i === 0 ? 'mdi-phone-outline' : undefined" /></template>
         </v-list-item>
-        <v-list-item v-for="(e, i) in c.emails" :key="`e${i}`" :href="`mailto:${e.value}`" :title="e.value" :subtitle="typeLabel(e.type)">
+        <v-list-item v-for="(e, i) in c.emails" :key="`e${i}`" :href="mailHref(e.value)" :title="e.value" :subtitle="typeLabel(e.type)">
           <template #prepend><v-icon :icon="i === 0 ? 'mdi-email-outline' : undefined" /></template>
         </v-list-item>
         <v-list-item

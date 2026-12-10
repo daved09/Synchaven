@@ -18,6 +18,20 @@ export function typeLabel(type: string, phone = false): string {
   return known?.title ?? (type || t('contact.types.other'))
 }
 
+/** Link that calls the number (keeps only what a dialer understands) */
+export function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+*#]/g, '')}`
+}
+
+/** Link that opens a text message to the number */
+export function smsHref(phone: string): string {
+  return `sms:${phone.replace(/[^\d+]/g, '')}`
+}
+
+export function mailHref(email: string): string {
+  return `mailto:${email.trim()}`
+}
+
 export function emptyContact(): ContactData {
   return {
     full_name: '', prefix: '', given_name: '', additional_names: '', family_name: '', suffix: '', nickname: '',

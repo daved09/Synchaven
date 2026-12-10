@@ -11,6 +11,8 @@ mod calendars;
 mod contacts;
 #[path = "server/dav.rs"]
 mod dav;
+#[path = "server/events.rs"]
+mod events;
 #[path = "server/openapi.rs"]
 mod openapi;
 #[path = "server/subscriptions.rs"]

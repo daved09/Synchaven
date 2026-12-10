@@ -45,6 +45,7 @@ function toViewEvent(t: Task): ViewEvent | null {
     recurring: false,
     rrule: null,
     contact_id: null,
+    contact_ids: [],
     read_only: false,
     reminders: null,
     startDate,

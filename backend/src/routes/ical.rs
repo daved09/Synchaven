@@ -117,6 +117,8 @@ pub async fn import(
             l.truncate(reminders::MAX_COUNT);
             Some(l)
         }),
+        // The .ics knows nothing about linked contacts: keep them
+        contact_ids: None,
     };
 
     for e in &masters {

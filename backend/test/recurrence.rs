@@ -17,6 +17,7 @@ fn event(start: DateTime<Utc>, end: DateTime<Utc>, tz: &str, rrule: &str) -> Eve
         exdates: vec![],
         reminders: None,
         contact_id: None,
+        contact_ids: vec![],
         read_only: false,
         created_at: start,
         updated_at: start,

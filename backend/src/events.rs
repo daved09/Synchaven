@@ -1,7 +1,7 @@
 //! Events: validation of the stored data, shared by the REST API, the iCalendar import and calendar subscriptions.
 
 use chrono::{DateTime, Duration, Utc};
-use sqlx::SqlitePool;
+use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use crate::{
     error::{AppError, AppResult},
@@ -24,6 +24,29 @@ pub struct EventData {
     pub exdates: Vec<DateTime<Utc>>,
     /// `None`: leave unchanged; `Some(None)`: calendar default; `Some(Some(..))`: own reminders
     pub reminders: Option<Option<Vec<i32>>>,
+    /// Linked contacts without duplicates; `None`: leave unchanged
+    pub contact_ids: Option<Vec<String>>,
+}
+
+/// More contacts per event are rejected (protects the query in `check_contacts`).
+pub const MAX_CONTACTS: usize = 100;
+
+/// Column with the IDs of the linked contacts as a JSON list, for queries over `events e` into `EventRow`
+pub const LINKED_CONTACTS: &str =
+    "(SELECT json_group_array(contact_id ORDER BY position) FROM event_contacts WHERE event_id = e.id) AS linked_contacts";
+
+/// Trims the IDs and drops empty ones and duplicates, keeping the order.
+pub fn clean_contact_ids(ids: Vec<String>) -> AppResult<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for id in ids.into_iter().map(|id| id.trim().to_string()).filter(|id| !id.is_empty()) {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    if out.len() > MAX_CONTACTS {
+        return Err(AppError::BadRequest(tr!("event.too_many_contacts", max = MAX_CONTACTS)));
+    }
+    Ok(out)
 }
 
 impl EventData {
@@ -59,6 +82,7 @@ impl EventData {
             Some(Some(list)) => Some(Some(reminders::validate(list, input.all_day).map_err(AppError::BadRequest)?)),
             other => other,
         };
+        let contact_ids = input.contact_ids.map(clean_contact_ids).transpose()?;
 
         Ok(Self {
             calendar_id: input.calendar_id,
@@ -72,6 +96,7 @@ impl EventData {
             rrule,
             exdates,
             reminders,
+            contact_ids,
         })
     }
 
@@ -124,6 +149,43 @@ pub async fn upsert(db: &SqlitePool, uid: &str, data: &EventData) -> AppResult<S
     Ok(id)
 }
 
+/// Fails unless every contact belongs to one of the user's address books.
+pub async fn check_contacts(db: &SqlitePool, user_id: &str, ids: &[String]) -> AppResult<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT COUNT(*) FROM contacts c JOIN addressbooks a ON a.id = c.addressbook_id WHERE a.user_id = ",
+    );
+    qb.push_bind(user_id).push(" AND c.id IN (");
+    let mut sep = qb.separated(", ");
+    for id in ids {
+        sep.push_bind(id);
+    }
+    qb.push(")");
+    let (found,): (i64,) = qb.build_query_as().fetch_one(db).await?;
+    if found as usize != ids.len() {
+        return Err(AppError::BadRequest(tr!("event.unknown_contact")));
+    }
+    Ok(())
+}
+
+/// Replaces the contacts linked to an event (checked with `check_contacts` beforehand).
+pub async fn set_contacts(db: &SqlitePool, event_id: &str, ids: &[String]) -> AppResult<()> {
+    let mut tx = crate::db::begin_write(db).await?;
+    sqlx::query("DELETE FROM event_contacts WHERE event_id = ?").bind(event_id).execute(&mut *tx).await?;
+    for (position, contact_id) in ids.iter().enumerate() {
+        sqlx::query("INSERT INTO event_contacts (event_id, contact_id, position) VALUES (?, ?, ?)")
+            .bind(event_id)
+            .bind(contact_id)
+            .bind(position as i64)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub fn new_uid() -> String {
     format!("{}@synchaven", uuid::Uuid::new_v4())
 }
@@ -133,3 +195,7 @@ pub fn exdates_json(exdates: &[DateTime<Utc>]) -> String {
     let list: Vec<String> = exdates.iter().map(|d| time::to_db(*d)).collect();
     serde_json::to_string(&list).expect("a list of strings always serializes")
 }
+
+#[cfg(test)]
+#[path = "../test/events.rs"]
+mod tests;

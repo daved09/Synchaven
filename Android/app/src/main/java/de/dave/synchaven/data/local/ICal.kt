@@ -10,7 +10,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * Minimal iCalendar (RFC 5545) export and import for VEVENTs in local mode – like `backend/src/ical.rs`,
+ * Minimal iCalendar (RFC 5545) export and import for VEVENTs in local mode – like `backend/crates/core/src/ical/`,
  * so files from the app and from the server behave the same.
  */
 object ICal {

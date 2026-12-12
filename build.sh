@@ -4,7 +4,7 @@
 # <image> is SYNCHAVEN_IMAGE from the environment or .env (default: ghcr.io/daved09/synchaven),
 # e.g. SYNCHAVEN_IMAGE=registry.example.org/synchaven for a private registry.
 # The version comes from version.properties (key "version"). The backend reads it itself at
-# compile time (backend/build.rs); here it serves as the image tag and is stored as
+# compile time (backend/crates/synchaven/build.rs); here it serves as the image tag and is stored as
 # SYNCHAVEN_VERSION in .env so that `docker compose up -d` starts exactly this image.
 
 set -euo pipefail

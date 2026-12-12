@@ -12,7 +12,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Birthday calendar in local mode – like `backend/src/birthdays.rs`: for each contact with a birthday there is
+ * Birthday calendar in local mode – like `backend/crates/domain/src/birthdays.rs`: for each contact with a birthday there is
  * a yearly, all-day, read-only event in the birthday calendar. [OfflineData.occurrences] adds the age
  * to the title from the contact's birth year.
  */

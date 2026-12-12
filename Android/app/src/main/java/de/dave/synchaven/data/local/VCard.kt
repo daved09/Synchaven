@@ -10,7 +10,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * Reading (2.1, 3.0, 4.0) and writing (3.0) vCards in local mode – like `backend/src/vcard.rs`. Locally,
+ * Reading (2.1, 3.0, 4.0) and writing (3.0) vCards in local mode – like `backend/crates/core/src/vcard/`. Locally,
  * contacts are stored in structured form; on import, only the fields the app knows are therefore kept.
  */
 object VCard {

@@ -6,7 +6,7 @@ The server's user-facing texts (error messages, import reports) are in the langu
 header – currently English (`en`, the default) or German (`de`). Log output is always English. Texts the server
 stores for a user (names of default calendars, lists and address books, birthday events) use the language saved with
 the account (`language` in `User`): chosen on registration, changeable with `PUT /auth/me`. The texts are in
-`backend/locales/` (one JSON file per language).
+`backend/crates/core/locales/` (one JSON file per language).
 
 ## OpenAPI description
 

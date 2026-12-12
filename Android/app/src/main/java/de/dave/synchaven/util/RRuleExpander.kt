@@ -14,7 +14,7 @@ import java.time.temporal.TemporalAdjusters
 
 /**
  * Local expansion of RFC 5545 recurrence rules for the offline view – the same semantics as
- * `backend/src/recurrence.rs`: occurrences keep the local time in the event's time zone (all-day ones in UTC),
+ * `backend/crates/domain/src/recurrence.rs`: occurrences keep the local time in the event's time zone (all-day ones in UTC),
  * EXDATEs are compared exactly, and all occurrences that touch the range [from, to) are returned.
  *
  * Supports FREQ (DAILY to YEARLY), INTERVAL, COUNT, UNTIL, BYDAY (with ordinals), BYMONTHDAY, BYMONTH,

@@ -72,7 +72,7 @@ run: build ## Build everything and serve the web UI from the release backend (ht
 test: test-backend typecheck ## Backend tests and web UI type check
 
 test-backend: ## Run the backend tests
-	cd $(BACKEND) && $(CARGO) test --locked
+	cd $(BACKEND) && $(CARGO) test --workspace --locked
 
 typecheck: $(NODE_MODULES) ## Type-check the web UI and the E2E tests
 	cd $(FRONTEND) && $(NPM) run typecheck
@@ -86,13 +86,13 @@ test-android: ## Run the Android unit tests
 check: fmt-check test-backend typecheck build-frontend check-api ## Everything CI checks except E2E and Android
 
 fmt: ## Format the backend code
-	cd $(BACKEND) && $(CARGO) fmt
+	cd $(BACKEND) && $(CARGO) fmt --all
 
 fmt-check: ## Check the backend formatting
-	cd $(BACKEND) && $(CARGO) fmt --check
+	cd $(BACKEND) && $(CARGO) fmt --all --check
 
 lint: ## Run clippy on the backend
-	cd $(BACKEND) && $(CARGO) clippy --locked --all-targets
+	cd $(BACKEND) && $(CARGO) clippy --workspace --locked --all-targets
 
 ##@ API types
 

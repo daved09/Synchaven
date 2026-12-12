@@ -26,7 +26,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Event reminders – the same semantics as `backend/src/reminders.rs`: minutes before the start. For all-day
+ * Event reminders – the same semantics as `backend/crates/domain/src/reminders.rs`: minutes before the start. For all-day
  * events the value refers to midnight in the device's time zone; negative values are a time on the
  * day itself (-540 = 09:00).
  */

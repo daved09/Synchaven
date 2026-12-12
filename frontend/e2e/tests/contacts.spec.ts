@@ -1,8 +1,15 @@
-import { expect, test, waitForCalendar } from '../support/fixtures'
+import { berlinDate, expect, test, waitForCalendar } from '../support/fixtures'
+
+/** Month and day a week from now, so the birthday falls inside the schedule view's window (not 29 February,
+ * which 1815 did not have). */
+function upcomingBirthday(): string {
+  const md = berlinDate(7).slice(5)
+  return md === '02-29' ? berlinDate(8).slice(5) : md
+}
 
 const VCARD = [
   'BEGIN:VCARD', 'VERSION:3.0', 'N:Lovelace;Ada;;;', 'FN:Ada Lovelace', 'TEL;TYPE=CELL:+49 170 1234567',
-  'EMAIL:ada@example.org', 'BDAY:1815-12-10', 'END:VCARD',
+  'EMAIL:ada@example.org', `BDAY:1815-${upcomingBirthday()}`, 'END:VCARD',
   'BEGIN:VCARD', 'VERSION:3.0', 'N:Turing;Alan;;;', 'FN:Alan Turing', 'ORG:Bletchley Park', 'END:VCARD', '',
 ].join('\r\n')
 

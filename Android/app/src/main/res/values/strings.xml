@@ -583,7 +583,7 @@
         <item quantity="other">%1$d completed tasks deleted</item>
     </plurals>
 
-    <!-- Local mode: the same texts as the server's (backend/locales/en.json, key in the name) -->
+    <!-- Local mode: the same texts as the server's (backend/crates/core/locales/en.json, key in the name) -->
     <string name="api_calendar_default_name">Personal</string>
     <string name="api_tasks_default_list_name">My tasks</string>
     <string name="api_contacts_default_book_name">Contacts</string>

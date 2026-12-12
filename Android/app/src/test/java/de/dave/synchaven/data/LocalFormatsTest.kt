@@ -237,7 +237,7 @@ class LocalFormatsTest {
         val start = OfflineData(contacts = listOf(Contact(id = "k1", fullName = "Erika", birthday = "1964-08-12")))
         val d = Birthdays.sync(start, { "id" }, "2026-01-01T00:00:00Z", en)
         val cal = d.calendars!!.single { it.isBirthdays }
-        // Same texts as the server (backend/locales/en.json)
+        // Same texts as the server (backend/crates/core/locales/en.json)
         assertEquals("Birthdays", cal.name)
         assertEquals("Generated automatically from contacts", cal.description)
         assertEquals("Born on August 12, 1964", d.events!!.single().description)

@@ -1,0 +1,33 @@
+[package]
+name = "synchaven-core"
+version.workspace = true
+edition.workspace = true
+description = "Synchaven – shared foundation: errors, translations, database, iCal/vCard, crypto, push"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aes-gcm = { workspace = true }
+anyhow = { workspace = true }
+argon2 = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+hkdf = { workspace = true }
+hmac = { workspace = true }
+jsonwebtoken = { workspace = true }
+p256 = { workspace = true }
+qrcode = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+rust-i18n = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha1 = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }

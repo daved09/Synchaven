@@ -1,4 +1,3 @@
-use crate::i18n::tr;
 use axum::{
     extract::{Path, Query, State},
     http::header,
@@ -6,19 +5,22 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
+use synchaven_core::i18n::tr;
 
 use super::calendars::{ensure_writable, owned_calendar};
 use super::extract::AuthUser;
 use crate::{
-    error::{AppError, AppResult},
     events::{add_exdate, exdates_json, new_uid, upsert, EventData},
-    ical,
     models::{Event, EventInput, EventRow},
-    reminders, time, AppState,
+    reminders, AppState,
+};
+use synchaven_core::{
+    error::{AppError, AppResult},
+    ical, time,
 };
 use utoipa::{IntoParams, ToSchema};
 
-use crate::error::ErrorBody;
+use synchaven_core::error::ErrorBody;
 
 const TAG: &str = "calendars";
 
@@ -51,7 +53,8 @@ pub async fn export(
         .fetch_all(&state.db)
         .await?;
     let events: Vec<Event> = rows.into_iter().map(Into::into).collect();
-    let body = ical::export(&cal.name, &events, |ev| reminders::effective(ev, &cal));
+    let items: Vec<_> = events.iter().map(|ev| ev.to_ical(reminders::effective(ev, &cal))).collect();
+    let body = ical::export(&cal.name, &items);
     let filename: String =
         cal.name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     Ok((

@@ -15,10 +15,12 @@ use super::{require_admin, TAG};
 use crate::{
     accounts,
     backup::{self, ImportReport},
-    error::{AppError, AppResult, ErrorBody},
-    i18n::tr,
     routes::extract::AuthUser,
     AppState,
+};
+use synchaven_core::{
+    error::{AppError, AppResult, ErrorBody},
+    i18n::tr,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -27,6 +29,8 @@ pub struct ExportInput {
     current_password: Option<String>,
     /// Code of the second factor – only if the administrator has two-factor authentication on
     code: Option<String>,
+    // The doc comment below is part of the OpenAPI spec, so it keeps naming the module as `crate::export_crypto`
+    // (now `synchaven_core::export_crypto`).
     /// Encrypts the file with this passphrase (see [crate::export_crypto]); without it the file is plaintext JSON
     passphrase: Option<String>,
 }
@@ -57,13 +61,13 @@ pub async fn export(
         .await?;
     let passphrase = input.passphrase.filter(|p| !p.is_empty());
     if let Some(p) = &passphrase {
-        crate::export_crypto::check_passphrase(p).map_err(AppError::BadRequest)?;
+        synchaven_core::export_crypto::check_passphrase(p).map_err(AppError::BadRequest)?;
     }
     let (export, _) = backup::export_db(&state.db, Some(&state.secrets)).await?;
     let mut json = serde_json::to_vec_pretty(&export).map_err(anyhow::Error::from)?;
     if let Some(p) = passphrase {
         // Argon2id is deliberately compute-intensive
-        json = tokio::task::spawn_blocking(move || crate::export_crypto::encrypt(&json, &p))
+        json = tokio::task::spawn_blocking(move || synchaven_core::export_crypto::encrypt(&json, &p))
             .await
             .map_err(anyhow::Error::from)??;
         tracing::info!("Database exported (encrypted) by administrator {}", auth.id);
@@ -116,7 +120,7 @@ pub async fn import(
     body: Bytes,
 ) -> AppResult<Json<ImportReport>> {
     require_admin(&state, &auth).await?;
-    let body = if crate::export_crypto::is_encrypted(&body) {
+    let body = if synchaven_core::export_crypto::is_encrypted(&body) {
         let passphrase = headers
             .get(PASSPHRASE_HEADER)
             .and_then(|v| v.to_str().ok())
@@ -124,7 +128,7 @@ pub async fn import(
             .and_then(|b| String::from_utf8(b).ok())
             .filter(|p| !p.is_empty())
             .ok_or_else(|| AppError::BadRequest(tr!("backup.passphrase_required")))?;
-        tokio::task::spawn_blocking(move || crate::export_crypto::decrypt(&body, &passphrase))
+        tokio::task::spawn_blocking(move || synchaven_core::export_crypto::decrypt(&body, &passphrase))
             .await
             .map_err(anyhow::Error::from)??
             .into()
@@ -139,7 +143,7 @@ pub async fn import(
         .await
         .map_err(anyhow::Error::from)??;
     // The export contains the TOTP secrets decrypted
-    crate::crypto::encrypt_plaintext(&state.db, &state.secrets).await?;
+    synchaven_core::crypto::encrypt_plaintext(&state.db, &state.secrets).await?;
     // Cached CardDAV sign-ins and settings belong to the old data
     state.dav_auth.clear();
     state.settings.reload(&state.db).await?;

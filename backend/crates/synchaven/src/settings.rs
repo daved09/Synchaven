@@ -8,7 +8,7 @@ use std::sync::RwLock;
 use serde::Serialize;
 use sqlx::SqlitePool;
 
-use crate::config::Config;
+use synchaven_core::config::Config;
 
 const KEY_ALLOW_REGISTRATION: &str = "allow_registration";
 const KEY_TOKEN_TTL_DAYS: &str = "token_ttl_days";
@@ -74,7 +74,7 @@ impl SettingsStore {
         allow_registration: Option<bool>,
         token_ttl_days: Option<i64>,
     ) -> anyhow::Result<Settings> {
-        let mut tx = crate::db::begin_write(db).await?;
+        let mut tx = synchaven_core::db::begin_write(db).await?;
         let upsert =
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
         if let Some(v) = allow_registration {

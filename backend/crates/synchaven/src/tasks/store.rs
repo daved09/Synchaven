@@ -5,10 +5,8 @@ use std::collections::HashMap;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use super::rules::{ListData, TaskData, DEFAULT_LIST_COLOR};
-use crate::{
-    error::{AppError, AppResult},
-    models::{TaskListRow, TaskRow},
-};
+use crate::models::{TaskListRow, TaskRow};
+use synchaven_core::error::{AppError, AppResult};
 
 // ---------- Lists ----------
 

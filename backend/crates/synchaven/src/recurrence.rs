@@ -1,10 +1,11 @@
 //! Validate and expand recurring events (RFC 5545 RRULE).
 
-use crate::i18n::tr;
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use rrule::{RRule, RRuleSet, Tz as RTz, Unvalidated};
+use synchaven_core::i18n::tr;
 
-use crate::{models::Event, time};
+use crate::models::Event;
+use synchaven_core::time;
 
 /// Maximum number of occurrences per event and query.
 const MAX_OCCURRENCES: u16 = 3000;

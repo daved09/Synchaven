@@ -13,11 +13,11 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    error::{AppResult, ErrorBody},
     models::{Task, TaskInput, TaskList, TaskListInput},
     routes::extract::AuthUser,
     tasks, AppState,
 };
+use synchaven_core::error::{AppResult, ErrorBody};
 
 const TAG: &str = "tasks";
 

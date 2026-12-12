@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 
 use super::rules::{etag_of, Indexed};
-use crate::{
+use synchaven_core::{
     error::{AppError, AppResult},
     time,
 };

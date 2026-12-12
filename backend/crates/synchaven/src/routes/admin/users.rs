@@ -12,10 +12,13 @@ use utoipa::ToSchema;
 use super::{require_admin, TAG};
 use crate::{
     accounts::{self, admin::AdminUpdate},
+    routes::extract::AuthUser,
+    AppState,
+};
+use synchaven_core::{
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
-    routes::extract::AuthUser,
-    time, AppState,
+    time,
 };
 
 #[derive(sqlx::FromRow)]
@@ -143,7 +146,8 @@ pub async fn create(
     Json(input): Json<CreateUserInput>,
 ) -> AppResult<(StatusCode, Json<AdminUser>)> {
     require_admin(&state, &auth).await?;
-    let lang = crate::i18n::parse_choice(input.language.as_deref())?.unwrap_or_else(crate::i18n::current);
+    let lang =
+        synchaven_core::i18n::parse_choice(input.language.as_deref())?.unwrap_or_else(synchaven_core::i18n::current);
     let id =
         accounts::create(&state.db, &input.email, &input.name, &input.password, Some(input.is_admin), lang).await?;
     tracing::info!("Account {id} created by administrator {}", auth.id);

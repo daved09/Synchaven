@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::SqlitePool;
 
 use super::{load, require_password};
-use crate::{
+use synchaven_core::{
     error::{AppError, AppResult},
     i18n::tr,
     time, totp,

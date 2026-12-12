@@ -75,8 +75,14 @@ fn every_key_exists_and_is_used() {
             }
         }
     }
+    // The texts are used by all crates of the workspace (crates/*/src)
     let mut paths = Vec::new();
-    files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut paths);
+    for krate in std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap() {
+        let src = krate.unwrap().path().join("src");
+        if src.is_dir() {
+            files(&src, &mut paths);
+        }
+    }
 
     let mut used = std::collections::BTreeSet::new();
     for path in paths {

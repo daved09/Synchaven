@@ -2,7 +2,7 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::{
+use synchaven_core::{
     error::{AppError, AppResult},
     i18n::tr,
     vcard::{self, Card, ContactData},

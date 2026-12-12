@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{auth::verify_password, error::AppResult, i18n::tr, models::UserRow, AppState};
+use crate::{models::UserRow, AppState};
 use axum::{
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
@@ -16,6 +16,7 @@ use base64::Engine;
 use hmac::{Hmac, KeyInit, Mac};
 use rand::RngCore;
 use sha2::Sha256;
+use synchaven_core::{auth::verify_password, error::AppResult, i18n::tr};
 
 /// Cache of successful sign-ins: sync clients send the password with every
 /// request, but Argon2 is deliberately slow.
@@ -166,7 +167,7 @@ pub(super) fn too_many_attempts(wait: std::time::Duration) -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
         [(header::RETRY_AFTER, wait.as_secs().max(1).to_string())],
-        tr!("auth.too_many_attempts", minutes = crate::throttle::minutes(wait)),
+        tr!("auth.too_many_attempts", minutes = synchaven_core::throttle::minutes(wait)),
     )
         .into_response()
 }

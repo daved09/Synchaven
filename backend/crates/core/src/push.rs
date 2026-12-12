@@ -45,7 +45,8 @@ pub enum Outcome {
 }
 
 impl WebPush {
-    pub fn load_or_create(data_dir: &Path, subject: String) -> anyhow::Result<Self> {
+    /// `user_agent` is sent with every push request (`Synchaven/<version>`).
+    pub fn load_or_create(data_dir: &Path, subject: String, user_agent: &str) -> anyhow::Result<Self> {
         let path = data_dir.join("vapid_private_key");
         let secret = match std::fs::read_to_string(&path) {
             Ok(s) => {
@@ -70,7 +71,7 @@ impl WebPush {
             .timeout(Duration::from_secs(15))
             // Endpoints come from the browser; redirects are not followed.
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("Synchaven/", env!("SYNCHAVEN_VERSION")))
+            .user_agent(user_agent)
             .build()?;
         Ok(Self { key: SigningKey::from(&secret), public_key, subject, client })
     }

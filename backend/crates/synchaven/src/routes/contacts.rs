@@ -17,11 +17,13 @@ use crate::{
         store::{AddressBookRow, ContactRow},
         ContactInput,
     },
-    error::{AppResult, ErrorBody},
     routes::extract::AuthUser,
+    AppState,
+};
+use synchaven_core::{
+    error::{AppResult, ErrorBody},
     time::from_db,
     vcard::{self, ContactData},
-    AppState,
 };
 
 const TAG: &str = "contacts";

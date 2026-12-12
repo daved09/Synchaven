@@ -11,11 +11,10 @@ use utoipa_axum::{
     routes,
 };
 
-use crate::{
+use crate::{routes::extract::AuthUser, AppState};
+use synchaven_core::{
     error::{AppError, AppResult},
     i18n::tr,
-    routes::extract::AuthUser,
-    AppState,
 };
 
 const TAG: &str = "admin";

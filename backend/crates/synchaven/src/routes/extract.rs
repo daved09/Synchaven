@@ -1,9 +1,10 @@
 //! The `AuthUser` extractor: add it as handler argument to require sign-in.
 
-use crate::i18n::tr;
 use axum::{extract::FromRequestParts, http::request::Parts};
+use synchaven_core::i18n::tr;
 
-use crate::{auth::revoked, error::AppError, AppState};
+use crate::AppState;
+use synchaven_core::{auth::revoked, error::AppError};
 
 /// Signed-in user, determined from `Authorization: Bearer <token>`.
 pub struct AuthUser {

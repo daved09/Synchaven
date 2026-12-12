@@ -7,7 +7,7 @@ use super::{
     app_passwords, check_password, email_taken, hash_password, load, normalize_email, remove_push_subscriptions,
     two_factor, MAX_NAME_CHARS,
 };
-use crate::{
+use synchaven_core::{
     auth,
     error::{AppError, AppResult},
     i18n::tr,

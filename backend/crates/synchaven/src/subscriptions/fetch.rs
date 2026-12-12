@@ -10,7 +10,7 @@ use std::{
 
 use reqwest::{redirect, Url};
 
-use crate::i18n::{tr_in, Lang};
+use synchaven_core::i18n::{tr_in, Lang};
 
 /// Longest address accepted
 const MAX_URL_LEN: usize = 2000;

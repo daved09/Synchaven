@@ -1,21 +1,23 @@
-use crate::i18n::tr;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
     Json,
 };
+use synchaven_core::i18n::tr;
 
 use super::extract::AuthUser;
 use crate::{
     birthdays,
-    error::{AppError, AppResult},
-    i18n,
     models::{Calendar, CalendarInput, CalendarRow},
-    reminders, subscriptions, time, validate, AppState,
+    reminders, subscriptions, AppState,
+};
+use synchaven_core::{
+    error::{AppError, AppResult},
+    i18n, time, validate,
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::error::ErrorBody;
+use synchaven_core::error::ErrorBody;
 
 const TAG: &str = "calendars";
 
@@ -103,7 +105,7 @@ async fn create_subscription(
     let id = uuid::Uuid::new_v4().to_string();
     let events = subscriptions::events_of(&feed, &id).map_err(rejected)?;
     let now = time::to_db(time::now());
-    let mut tx = crate::db::begin_write(&state.db).await?;
+    let mut tx = synchaven_core::db::begin_write(&state.db).await?;
     sqlx::query(
         "INSERT INTO calendars (id, user_id, name, color, description, visible, kind, default_reminders,
          default_all_day_reminders, source_url, synced_at, sync_attempted_at, created_at, updated_at)
@@ -141,7 +143,7 @@ async fn create_subscription(
     ))]
 pub async fn list(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<Calendar>>> {
     let mut conn = state.db.acquire().await?;
-    let lang = crate::i18n::user_lang(&mut conn, &auth.id).await?;
+    let lang = synchaven_core::i18n::user_lang(&mut conn, &auth.id).await?;
     birthdays::ensure_calendar(&mut conn, &auth.id, lang).await?;
     drop(conn);
     let rows = sqlx::query_as::<_, CalendarRow>("SELECT * FROM calendars WHERE user_id = ? ORDER BY created_at, name")
@@ -253,7 +255,7 @@ pub async fn update(
     .await?;
     if let Some((url, events)) = new_source {
         let now = time::to_db(time::now());
-        let mut tx = crate::db::begin_write(&state.db).await?;
+        let mut tx = synchaven_core::db::begin_write(&state.db).await?;
         subscriptions::apply(&mut tx, &id, &events).await?;
         sqlx::query(
             "UPDATE calendars SET source_url = ?, synced_at = ?, sync_attempted_at = ?, sync_error = NULL WHERE id = ?",

@@ -28,8 +28,8 @@ async fn register(app: &TestApp, body: Value) -> Reply {
 
 /// Current code of the authenticator app for a Base32 secret
 fn code(secret: &str) -> String {
-    let secret = crate::totp::base32_decode(secret).unwrap();
-    format!("{:06}", crate::totp::code_at(&secret, crate::totp::current_step()))
+    let secret = synchaven_core::totp::base32_decode(secret).unwrap();
+    format!("{:06}", synchaven_core::totp::code_at(&secret, synchaven_core::totp::current_step()))
 }
 
 async fn totp_status(app: &TestApp, user: &TestUser) -> Value {
@@ -105,7 +105,7 @@ async fn sign_in_and_throttling() {
     assert_eq!(login(&app, "anna@example.org", "correct-horse", None).await.status, 403);
 
     // Unknown addresses are throttled like known ones
-    for _ in 0..crate::throttle::FREE_ATTEMPTS {
+    for _ in 0..synchaven_core::throttle::FREE_ATTEMPTS {
         assert_eq!(login(&app, "ghost@example.org", "x", None).await.status, 401);
     }
     let r = login(&app, "ghost@example.org", "x", None).await;

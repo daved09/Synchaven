@@ -4,8 +4,6 @@
 //! The file is looked up next to this crate's `Cargo.toml`, next to the workspace root (`backend/`) and in the
 //! project root (three levels above the crate: `crates/synchaven/` → `backend/` → project root). The version in
 //! `Cargo.toml` is only a placeholder.
-//!
-//! Also makes Cargo rebuild when the translations in `locales/` change.
 
 use std::path::PathBuf;
 
@@ -21,8 +19,6 @@ fn main() {
         // Also react to files that don't exist yet, so Cargo rebuilds as soon as they appear
         println!("cargo:rerun-if-changed={}", path.display());
     }
-    // The texts in locales/ are embedded by rust-i18n at compile time; rebuild when they change.
-    println!("cargo:rerun-if-changed={}", manifest_dir.join("locales").display());
 
     let path = candidates
         .iter()

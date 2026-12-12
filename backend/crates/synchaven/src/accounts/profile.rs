@@ -8,7 +8,7 @@ use super::{
     app_passwords, check_password, email_taken, hash_password, load, normalize_email, remove_push_subscriptions,
     verify_password, MAX_NAME_CHARS,
 };
-use crate::{
+use synchaven_core::{
     auth,
     error::{AppError, AppResult},
     i18n::{self, tr},
@@ -76,7 +76,7 @@ pub async fn update_profile(db: &SqlitePool, user_id: &str, input: ProfileUpdate
     }
 
     let changed_language = language.filter(|l| l.code() != user.language);
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     sqlx::query(
         "UPDATE users SET name = ?, email = ?, password_hash = ?, default_view = ?, language = ?, updated_at = ?, \
          tokens_valid_after = CASE WHEN ? THEN ? ELSE tokens_valid_after END WHERE id = ?",

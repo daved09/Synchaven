@@ -275,8 +275,8 @@ async fn account_schemas_match_the_responses() {
     let r = app.api(&user, "POST", "/auth/totp/setup", json!({ "current_password": new_password })).await;
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "TotpSetup", &r.json());
-    let secret = crate::totp::base32_decode(r.json()["secret"].as_str().unwrap()).unwrap();
-    let code = format!("{:06}", crate::totp::code_at(&secret, crate::totp::current_step()));
+    let secret = synchaven_core::totp::base32_decode(r.json()["secret"].as_str().unwrap()).unwrap();
+    let code = format!("{:06}", synchaven_core::totp::code_at(&secret, synchaven_core::totp::current_step()));
     let r = app.api(&user, "POST", "/auth/totp/enable", json!({ "code": code })).await;
     assert_eq!(r.status, 200, "{}", r.body);
     matches_schema(&spec, "RecoveryCodes", &r.json());

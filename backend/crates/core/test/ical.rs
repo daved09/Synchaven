@@ -1,8 +1,6 @@
 use super::*;
 use chrono::{Duration, TimeZone, Utc};
 
-use crate::models::Event;
-
 #[test]
 fn parses_typical_file() {
     let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:abc\r\nDTSTART;TZID=Europe/Berlin:20261122T100000\r\nDTEND;TZID=Europe/Berlin:20261122T113000\r\nSUMMARY:Team\\, Meeting\r\nDESCRIPTION:Zeile 1\\nZeile\r\n  2\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nEXDATE;TZID=Europe/Berlin:20261129T100000\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Alarm\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Heiligabend\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
@@ -25,27 +23,23 @@ fn parses_typical_file() {
 #[test]
 fn export_roundtrip() {
     let start = Utc.with_ymd_and_hms(2026, 11, 22, 9, 0, 0).unwrap();
-    let ev = Event {
-        id: "1".into(),
-        calendar_id: "c".into(),
-        uid: "uid-1".into(),
-        title: "Lange; Beschreibung, mit Sonderzeichen äöü ".repeat(3),
-        description: "a\nb".into(),
-        location: String::new(),
+    let title = "Lange; Beschreibung, mit Sonderzeichen äöü ".repeat(3);
+    let ev = ExportEvent {
+        uid: "uid-1",
+        title: &title,
+        description: "a\nb",
+        location: "",
         start,
         end: start + Duration::hours(1),
         all_day: false,
-        timezone: "Europe/Berlin".into(),
-        rrule: Some("FREQ=DAILY;COUNT=2".into()),
-        exdates: vec![],
-        reminders: None,
-        contact_id: None,
-        contact_ids: vec![],
-        read_only: false,
+        timezone: "Europe/Berlin",
+        rrule: Some("FREQ=DAILY;COUNT=2"),
+        exdates: &[],
+        reminders: vec![-540, 0, 15, 2880],
         created_at: start,
         updated_at: start,
     };
-    let ics = export("Test", std::slice::from_ref(&ev), |_| vec![-540, 0, 15, 2880]);
+    let ics = export("Test", std::slice::from_ref(&ev));
     assert!(ics.lines().all(|l| l.len() <= 76));
     let back = parse(&ics, chrono_tz::UTC).unwrap();
     assert_eq!(back[0].title, ev.title);

@@ -403,28 +403,30 @@ Every text exists once per language, in JSON files with the same keys:
 
 * Web UI: `frontend/src/locales/de.json`, `en.json` (vue-i18n, placeholders `{name}`, plural forms
   separated by ` | `). Used as `$t('key')` in templates and `t('key')` in code.
-* Backend: `backend/crates/synchaven/locales/de.json`, `en.json` (rust-i18n, placeholders `%{name}`). Used as `tr!("key")`;
-  the language comes from the request's `Accept-Language` header, see `src/i18n.rs`.
+* Backend: `backend/crates/core/locales/de.json`, `en.json` (rust-i18n, placeholders `%{name}`). Used as `tr!("key")`;
+  the language comes from the request's `Accept-Language` header, see `backend/crates/core/src/i18n.rs`.
 
 `npm run build` (or `npm run check:i18n`) and `cargo test` fail if a key is missing in a language, the
 placeholders differ, or a key is unknown or unused. A new language needs one more file on each side plus an entry
-in `LANGUAGES` (`frontend/src/i18n.ts`) and in `Lang` (`backend/crates/synchaven/src/i18n.rs`).
+in `LANGUAGES` (`frontend/src/i18n.ts`) and in `Lang` (`backend/crates/core/src/i18n.rs`).
 
 ## Project structure
 
 ```
 backend/            Rust Cargo workspace (axum, sqlx/SQLite, rrule, jsonwebtoken, argon2, quick-xml)
-  crates/synchaven/ The server crate (binary `synchaven`), containing:
+  crates/core/      Shared library crate `synchaven-core`, containing:
   migrations/       SQL schema (applied automatically on startup)
   locales/          Texts of API messages and default names per language
+  src/ical/         iCalendar import/export
+  src/vcard/        Reading/writing vCards (incl. 2.1 import), lossless editing
+  test/             Unit tests of the core modules
+  crates/synchaven/ The server crate (binary `synchaven`), containing:
   src/routes/       REST endpoints (auth, calendars, events, ical, contacts)
   src/recurrence.rs Expansion of recurring events
-  src/ical.rs       iCalendar import/export
-  src/vcard.rs      Reading/writing vCards (incl. 2.1 import), lossless editing
-  src/contacts.rs   Storage of address books and contacts
+  src/contacts/     Storage of address books and contacts
   src/birthdays.rs  Birthday calendar from the contacts
-  src/dav.rs        CardDAV server for DAVx⁵ & co.
-  test/             Unit tests, mirroring src/ (test/vcard.rs tests src/vcard.rs)
+  src/dav/          CardDAV server for DAVx⁵ & co.
+  test/             Unit and HTTP tests, mirroring src/ (test/birthdays.rs tests src/birthdays.rs)
 frontend/           Vue 3 + Vuetify 3 (Material 3) + Pinia
   src/components/   Month, week/day and list views, contact details, dialogs
   src/views/        Sign-in, calendar, contacts

@@ -12,7 +12,8 @@ use super::{
     props::{parse_propfind, Ctx, ObjMeta, PropReq, Res},
     xml::{parse_xml, precondition, Multistatus, NS_CARD, NS_DAV},
 };
-use crate::{contacts::store as contacts, error::AppResult, vcard};
+use crate::contacts::store as contacts;
+use synchaven_core::{error::AppResult, vcard};
 
 pub(super) async fn list_objects(db: &SqlitePool, book_id: &str, with_data: bool) -> AppResult<Vec<ObjMeta>> {
     Ok(sqlx::query_as::<_, ObjMeta>(

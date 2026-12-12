@@ -10,7 +10,7 @@
 //! The events in the birthday calendar are not exported: they are derived from the contacts and are
 //! regenerated on import. The birthday calendar itself (color, visibility, reminders) stays in the export.
 //!
-//! The TOTP secrets are encrypted in the database with a key outside of it (see [crate::crypto]); the export
+//! The TOTP secrets are encrypted in the database with a key outside of it (see [synchaven_core::crypto]); the export
 //! contains them decrypted, so it can be imported on a server with a different key. On import they are encrypted
 //! again (web UI: right away, command line: on the next server start). Keep exports as safe as the database itself.
 //!
@@ -19,9 +19,9 @@
 
 mod cli;
 
-pub use crate::export_crypto::ImportError;
-use crate::{crypto::SecretBox, i18n::tr};
 use std::collections::BTreeMap;
+pub use synchaven_core::export_crypto::ImportError;
+use synchaven_core::{crypto::SecretBox, i18n::tr};
 
 use anyhow::{bail, Context};
 
@@ -133,7 +133,7 @@ fn decrypt_secrets(user: &mut Map<String, Value>, secrets: Option<&SecretBox>) -
     let id = user.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
     for col in SECRET_COLUMNS {
         let Some(Value::String(stored)) = user.get(col) else { continue };
-        if !crate::crypto::is_encrypted(stored) {
+        if !synchaven_core::crypto::is_encrypted(stored) {
             continue;
         }
         let Some(secrets) = secrets else {

@@ -10,10 +10,10 @@
 use chrono::{Datelike, Duration, NaiveDate};
 use sqlx::{SqliteConnection, SqlitePool};
 
-use crate::{
+use crate::models::EventRow;
+use synchaven_core::{
     error::AppResult,
     i18n::{tr_in, Lang},
-    models::EventRow,
     time,
     vcard::{self},
 };
@@ -190,7 +190,7 @@ pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppR
 /// Syncs all contacts on startup (e.g. for contacts from before the birthday calendar existed).
 pub async fn sync_all(db: &SqlitePool) -> AppResult<()> {
     let ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM contacts").fetch_all(db).await?;
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     for (id,) in &ids {
         sync_contact(&mut tx, id).await?;
     }

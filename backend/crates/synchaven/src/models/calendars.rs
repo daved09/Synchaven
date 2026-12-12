@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use crate::{reminders, time::from_db};
+use crate::reminders;
+use synchaven_core::time::from_db;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct CalendarRow {

@@ -22,7 +22,7 @@ use std::{sync::Arc, time::Duration as StdDuration};
 use chrono::Duration;
 use sqlx::SqlitePool;
 
-use crate::{error::AppResult, i18n::Lang, time};
+use synchaven_core::{error::AppResult, i18n::Lang, time};
 
 pub use feed::{events_of, feed_name};
 pub use fetch::{normalize_url, Feed, FetchError, Fetcher};
@@ -55,7 +55,7 @@ pub async fn refresh(
     };
     let now = time::to_db(time::now());
     let _guard = fetcher.apply_lock.lock().await;
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     let error = match result {
         Ok(events) => {
             let (changed, removed) = apply(&mut tx, calendar_id, &events).await?;

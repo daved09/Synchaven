@@ -3,9 +3,11 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use synchaven_core::ical::ExportEvent;
 use utoipa::ToSchema;
 
-use crate::{reminders, time::from_db};
+use crate::reminders;
+use synchaven_core::time::from_db;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct EventRow {
@@ -87,6 +89,27 @@ impl From<EventRow> for Event {
             contact_ids: r.linked_contacts.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default(),
             created_at: from_db(&r.created_at),
             updated_at: from_db(&r.updated_at),
+        }
+    }
+}
+
+impl Event {
+    /// The event for the iCalendar export, with the reminders to write (its own or the calendar default).
+    pub fn to_ical(&self, reminders: Vec<i32>) -> ExportEvent<'_> {
+        ExportEvent {
+            uid: &self.uid,
+            title: &self.title,
+            description: &self.description,
+            location: &self.location,
+            start: self.start,
+            end: self.end,
+            all_day: self.all_day,
+            timezone: &self.timezone,
+            rrule: self.rrule.as_deref(),
+            exdates: &self.exdates,
+            reminders,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
         }
     }
 }

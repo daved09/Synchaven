@@ -6,7 +6,7 @@ use anyhow::{bail, Context};
 use sqlx::SqlitePool;
 
 use super::{export_db, import_db, parse};
-use crate::crypto::SecretBox;
+use synchaven_core::crypto::SecretBox;
 
 const USAGE: &str = "Usage:
   synchaven export [--passphrase-file PF] [FILE]              Export the database as JSON
@@ -44,7 +44,7 @@ pub async fn run_cli(cmd: &str, args: &[String]) -> Option<anyhow::Result<()>> {
 }
 
 async fn open(create: bool) -> anyhow::Result<SqlitePool> {
-    let path = crate::config::data_dir_from_env().join("synchaven.db");
+    let path = synchaven_core::config::data_dir_from_env().join("synchaven.db");
     if !create && !path.is_file() {
         bail!("No database found at {} (check DATA_DIR)", path.display());
     }
@@ -53,7 +53,7 @@ async fn open(create: bool) -> anyhow::Result<SqlitePool> {
             std::fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))?;
         }
     }
-    crate::db::open_for_cli(&path, create).await
+    synchaven_core::db::open_for_cli(&path, create).await
 }
 
 /// Writes a file only the owner can read: the export contains password hashes and the two-factor secrets in plaintext.
@@ -87,16 +87,16 @@ async fn export_cli(args: &[String]) -> anyhow::Result<()> {
     let target = target.flatten();
     let passphrase = cli_passphrase(passphrase_file)?;
     if let Some(p) = &passphrase {
-        crate::export_crypto::check_passphrase(p).map_err(anyhow::Error::msg)?;
+        synchaven_core::export_crypto::check_passphrase(p).map_err(anyhow::Error::msg)?;
     }
     let db = open(false).await?;
-    let secrets = SecretBox::load(&crate::config::data_dir_from_env())?;
+    let secrets = SecretBox::load(&synchaven_core::config::data_dir_from_env())?;
     let (export, summary) = export_db(&db, secrets.as_ref()).await?;
     db.close().await;
 
     let mut json = serde_json::to_vec_pretty(&export)?;
     if let Some(p) = &passphrase {
-        json = crate::export_crypto::encrypt(&json, p)?;
+        json = synchaven_core::export_crypto::encrypt(&json, p)?;
         eprintln!("Export encrypted with the passphrase");
     } else {
         eprintln!(
@@ -147,11 +147,11 @@ async fn import_cli(args: &[String]) -> anyhow::Result<()> {
     } else {
         std::fs::read(Path::new(file)).with_context(|| format!("Cannot read {file}"))?
     };
-    let json = if crate::export_crypto::is_encrypted(&json) {
+    let json = if synchaven_core::export_crypto::is_encrypted(&json) {
         let Some(p) = cli_passphrase(passphrase_file)? else {
             bail!("The export is encrypted – give its passphrase with --passphrase-file or {PASSPHRASE_ENV}")
         };
-        crate::export_crypto::decrypt(&json, &p)?
+        synchaven_core::export_crypto::decrypt(&json, &p)?
     } else {
         json
     };
@@ -164,7 +164,7 @@ async fn import_cli(args: &[String]) -> anyhow::Result<()> {
     );
 
     let db = open(true).await?;
-    crate::db::MIGRATOR.run(&db).await.context(
+    synchaven_core::db::MIGRATOR.run(&db).await.context(
         "Migration failed – for the import, move the existing database aside \
          (rename synchaven.db, synchaven.db-wal, synchaven.db-shm), then a new one is created",
     )?;

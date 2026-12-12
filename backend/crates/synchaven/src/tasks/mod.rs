@@ -14,19 +14,22 @@ mod store;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::{
-    error::{AppError, AppResult},
-    i18n::tr,
     models::{TaskInput, TaskList, TaskListInput, TaskListRow, TaskRow},
-    recurrence, time,
+    recurrence,
 };
 use rules::TaskData;
 use store::TaskValues;
+use synchaven_core::{
+    error::{AppError, AppResult},
+    i18n::tr,
+    time,
+};
 
 pub use rules::DEFAULT_LIST_COLOR;
 
 /// Creates the default list (named in the user's language) if the user doesn't have a task list yet.
 pub async fn ensure_list(conn: &mut SqliteConnection, user_id: &str) -> AppResult<()> {
-    let lang = crate::i18n::user_lang(&mut *conn, user_id).await?;
+    let lang = synchaven_core::i18n::user_lang(&mut *conn, user_id).await?;
     let now = time::to_db(time::now());
     sqlx::query(
         "INSERT INTO task_lists (id, user_id, name, color, visible, created_at, updated_at)
@@ -34,7 +37,7 @@ pub async fn ensure_list(conn: &mut SqliteConnection, user_id: &str) -> AppResul
     )
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(user_id)
-    .bind(crate::i18n::tr_in!(lang, "tasks.default_list_name"))
+    .bind(synchaven_core::i18n::tr_in!(lang, "tasks.default_list_name"))
     .bind(DEFAULT_LIST_COLOR)
     .bind(&now)
     .bind(&now)
@@ -91,7 +94,7 @@ pub async fn update_list(db: &SqlitePool, user_id: &str, id: &str, input: TaskLi
 /// Moves a list behind `after` among the user's lists (`None` = first). Returns all lists in their new order.
 pub async fn move_list(db: &SqlitePool, user_id: &str, id: &str, after: Option<&str>) -> AppResult<Vec<TaskList>> {
     store::owned_list(db, user_id, id).await?;
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     let others = store::other_list_ids(&mut tx, user_id, id).await?;
     let order = rules::reorder(others, id, after).map_err(|_| AppError::BadRequest(tr!("tasks.list_missing")))?;
     store::write_list_order(&mut tx, &order, id, &time::to_db(time::now())).await?;
@@ -127,7 +130,7 @@ pub async fn task(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<TaskRow
 
 pub async fn create(db: &SqlitePool, user_id: &str, input: TaskInput) -> AppResult<TaskRow> {
     let data = rules::validate_task(input)?;
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     store::owned_list(&mut *tx, user_id, &data.list_id).await?;
     let parent_id = resolve_parent(&mut tx, user_id, None, &data).await?;
     let (rrule, timezone) = rules::resolve_recurrence(None, &data, parent_id.as_deref())?;
@@ -148,7 +151,7 @@ pub async fn create(db: &SqlitePool, user_id: &str, input: TaskInput) -> AppResu
 /// Changes a task; fields missing in `input` keep their value (see [`TaskInput`]).
 pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: TaskInput) -> AppResult<TaskRow> {
     let data = rules::validate_task(input)?;
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     let existing = store::owned_task(&mut *tx, user_id, id).await?;
     store::owned_list(&mut *tx, user_id, &data.list_id).await?;
     let parent_id = resolve_parent(&mut tx, user_id, Some(&existing), &data).await?;
@@ -179,7 +182,7 @@ pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: TaskInput) 
 /// Checks off a task or reopens it. A recurring task moves on to its next due date instead (see
 /// [`after_completion`]).
 pub async fn set_completed(db: &SqlitePool, user_id: &str, id: &str, completed: bool) -> AppResult<TaskRow> {
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     let existing = store::owned_task(&mut *tx, user_id, id).await?;
     let completed_at = rules::completed_at(&existing, Some(completed));
     store::set_completed_at(&mut tx, id, completed_at.as_deref(), &time::to_db(time::now())).await?;
@@ -198,7 +201,7 @@ pub async fn set_completed(db: &SqlitePool, user_id: &str, id: &str, completed: 
 /// of that level with their new positions.
 pub async fn move_task(db: &SqlitePool, user_id: &str, id: &str, after: Option<&str>) -> AppResult<Vec<TaskRow>> {
     let task = store::owned_task(db, user_id, id).await?;
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     let siblings = store::sibling_ids(&mut tx, &task).await?;
     let order = rules::reorder(siblings, id, after)?;
     store::write_task_order(&mut tx, &order, id, &time::to_db(time::now())).await?;

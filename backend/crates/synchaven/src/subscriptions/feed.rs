@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 
 use super::fetch::{Feed, FetchError};
-use crate::{events::EventData, ical, models::EventInput, time};
+use crate::{events::EventData, models::EventInput};
+use synchaven_core::{ical, time};
 
 /// Most events accepted from one file
 pub(super) const MAX_EVENTS: usize = 20_000;

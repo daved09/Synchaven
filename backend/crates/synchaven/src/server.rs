@@ -14,7 +14,8 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::{config::Config, dav, i18n, routes, security_headers, state::AppState};
+use crate::{dav, routes, security_headers, state::AppState};
+use synchaven_core::{config::Config, i18n};
 
 /// The complete application: REST API under `/api`, CardDAV under `/dav` and the web UI for everything else.
 pub fn router(state: AppState) -> Router {

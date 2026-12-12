@@ -33,15 +33,23 @@ The backend serves everything from one port: REST API under `/api`, CardDAV unde
 ## Backend (`backend/`)
 
 `backend/` is a Cargo workspace (`Cargo.toml` with `[workspace.dependencies]` and the release profile;
-`Cargo.lock` and `target/` stay in `backend/`). Its members live in `crates/*`; currently the only one is the server
-crate `crates/synchaven/` (default member, so `cargo run` in `backend/` starts the server). All paths below are
-relative to `backend/crates/synchaven/` unless they start with `backend/`.
+`Cargo.lock` and `target/` stay in `backend/`). Its members live in `crates/*`:
+
+| Crate | Path | Contents |
+|---|---|---|
+| `synchaven-core` (lib) | `crates/core/` | Foundation without domain knowledge or `AppState`: `error`, `i18n` (+ `locales/`), `config`, `db` (+ `migrations/`), `time`, `validate`, `content_line`, `ical/`, `vcard/`, `auth`, `totp`, `crypto`, `export_crypto`, `push`, `throttle` |
+| `synchaven` (bin) | `crates/synchaven/` | Server: wiring, routes, domain modules, models, CardDAV, backup (default member, so `cargo run` in `backend/` starts it) |
+
+The server uses core modules as `synchaven_core::<module>` and the translation macros as
+`use synchaven_core::i18n::{tr, tr_in}`. Paths below are relative to `backend/crates/synchaven/`; those marked
+"core" (and the first table under "Cross-cutting modules") to `backend/crates/core/`; paths starting with `backend/`
+are relative to the repository.
 
 ### Start-up and wiring
 
 - `src/main.rs` – declares all modules, CLI subcommands (`healthcheck`, `openapi`, backup commands from
   `backup/cli.rs`), logging, then `Config::from_env` → `db::open_for_server` → `AppState::new` → `server::serve`.
-- `src/config.rs` – environment variables: `DATA_DIR`, `BIND_ADDR`, `STATIC_DIR`, `TOKEN_TTL_DAYS`,
+- core `src/config.rs` – environment variables: `DATA_DIR`, `BIND_ADDR`, `STATIC_DIR`, `TOKEN_TTL_DAYS`,
   `ALLOW_REGISTRATION`, `CORS_ORIGINS`, `ADMIN_EMAILS`, `SUBSCRIPTIONS_ALLOW_PRIVATE`, `VAPID_SUBJECT`, `JWT_SECRET`.
 - `src/state.rs` – `AppState` (cloned into every handler): `db` pool, config, JWT keys, CardDAV auth cache, login
   throttle, Web Push, admin settings, log buffer, secret box (TOTP encryption), setup token, subscription fetcher.
@@ -67,35 +75,44 @@ A REST request goes **route handler → domain module → database**:
    - `subscriptions/` – subscribed calendars: `fetch.rs` (HTTP; refuses private/loopback addresses), `feed.rs` (parse), `store.rs`,
      periodic background refresh.
    - `birthdays.rs` – derived birthday calendar from contacts.
-   - `reminders.rs` – reminder validation, computing due reminders, background sender (uses `push.rs`).
+   - `reminders.rs` – reminder validation, computing due reminders, background sender (uses core `push.rs`).
 3. `src/models/` – `…Row` (DB rows), API responses and `…Input` types for calendars, events, tasks, users.
-   Contact types live in `vcard/contact.rs`.
-4. `src/db.rs` – opening the DB, embedded migrations, `begin_write()` (`BEGIN IMMEDIATE` – use it for every
+   Contact types live in core `vcard/contact.rs`.
+4. core `src/db.rs` – opening the DB, embedded migrations, `begin_write()` (`BEGIN IMMEDIATE` – use it for every
    write transaction).
 
 ### Cross-cutting modules
+
+In `crates/core/src/`:
 
 | File | Purpose |
 |---|---|
 | `auth.rs` | Argon2 hashing, JWT issue/verify, token revocation (`AuthUser` extractor: `routes/extract.rs`) |
 | `error.rs` | `AppError` (`BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `TotpRequired`, `TotpInvalid`, `TooManyRequests`, `Internal`), `AppResult`, `ErrorBody` |
-| `i18n.rs` + `locales/{en,de}.json` | Server texts (errors, import reports, default names) via `rust-i18n`; language from the request |
+| `i18n.rs` + `locales/{en,de}.json` | Server texts (errors, import reports, default names) via `rust-i18n` (loaded only in core; `tr!`/`tr_in!` call `i18n::translate`, so they work in every crate); language from the request |
 | `validate.rs` | Shared input checks (names, colours, …) |
-| `recurrence.rs` | RRULE validation/expansion (crate `rrule`) |
 | `time.rs` | Timestamp and time-zone helpers |
 | `content_line.rs` | Line folding/escaping shared by iCal and vCard |
-| `ical/` | `import.rs`, `export.rs`, `values.rs` – VEVENT import/export |
+| `ical/` | `import.rs`, `export.rs` (writes `ExportEvent`s; `models::Event::to_ical` builds them), `values.rs` – VEVENT import/export |
 | `vcard/` | `line.rs`, `card.rs` (parse/write), `contact.rs` (API type), `edit.rs`, `import.rs` (incl. vCard 2.1) |
-| `dav/` | CardDAV server: `mod.rs` (`handle` dispatches methods), `paths.rs`, `props.rs`, `query.rs`, `filter.rs`, `resource.rs`, `xml.rs`, `auth.rs` (Basic auth with app passwords, cached) |
 | `push.rs` | Web Push with VAPID and aes128gcm |
-| `totp.rs`, `crypto.rs` | TOTP codes; AES-GCM encryption of TOTP secrets |
-| `backup/`, `export_crypto.rs` | JSON export/import of the whole DB (admin page and CLI), passphrase encryption |
+| `totp.rs`, `crypto.rs` | TOTP codes, second-factor check; AES-GCM encryption of TOTP secrets |
+| `export_crypto.rs` | Passphrase encryption of backups |
+| `throttle.rs` | Login throttling |
+
+In `crates/synchaven/src/`:
+
+| File | Purpose |
+|---|---|
+| `recurrence.rs` | RRULE validation/expansion (crate `rrule`) |
+| `dav/` | CardDAV server: `mod.rs` (`handle` dispatches methods), `paths.rs`, `props.rs`, `query.rs`, `filter.rs`, `resource.rs`, `xml.rs`, `auth.rs` (Basic auth with app passwords, cached) |
+| `backup/` | JSON export/import of the whole DB (admin page and CLI) |
 | `settings.rs`, `setup.rs` | Admin-editable settings; first-account setup token |
-| `throttle.rs`, `security_headers.rs`, `logs.rs` | Login throttling, CSP etc., in-memory log for the admin page |
+| `security_headers.rs`, `logs.rs` | CSP etc., in-memory log for the admin page |
 
 ### Database
 
-SQLite, migrations in `backend/crates/synchaven/migrations/NNNN_*.sql` (embedded at compile time, applied on start). Add a new
+SQLite, migrations in `backend/crates/core/migrations/NNNN_*.sql` (embedded at compile time as `db::MIGRATOR`, applied on start). Add a new
 numbered file; never edit an existing one. Tables: `users`, `calendars`, `events`, `event_contacts`, `addressbooks`, `contacts`,
 `task_lists`, `tasks`, `push_subscriptions`, `app_passwords`, `server_state`, `settings`.
 
@@ -104,15 +121,15 @@ or columns that clients display need matching triggers there, otherwise live syn
 
 ### Tests
 
-Tests are in `backend/crates/synchaven/test/`, not next to the code: each source module includes them with
-`#[cfg(test)] #[path = "../test/<name>.rs"] mod tests;`. Integration tests over HTTP are in
-`test/server.rs` + `test/server/*.rs` (helpers in `test/server/support.rs`; `openapi.rs` checks the spec).
+Tests are in each crate's `test/` directory (`backend/crates/core/test/`, `backend/crates/synchaven/test/`), not next
+to the code: each source module includes them with `#[cfg(test)] #[path = "../test/<name>.rs"] mod tests;`.
+Integration tests over HTTP are in the server crate's `test/server.rs` + `test/server/*.rs` (helpers in `test/server/support.rs`; `openapi.rs` checks the spec).
 
 ### Adding a REST endpoint (checklist)
 
 1. Handler with `#[utoipa::path]` in `routes/<area>.rs`, register it in that file's `router()`.
 2. Logic in the domain module, types in `models/` (derive `ToSchema`).
-3. New user-facing texts in `locales/en.json` and `locales/de.json`.
+3. New user-facing texts in `backend/crates/core/locales/en.json` and `de.json`.
 4. Test in `test/server/<area>.rs`.
 5. `make gen-api`, then use the type in `frontend/src/api/types.ts` / `client.ts`; describe it in `docs/API.md` if
    it needs more than the OpenAPI spec.
@@ -175,6 +192,6 @@ session/settings.
 - API types/routes ↔ `frontend/src/api/schema.gen.ts` (`make check-api` in CI) ↔ Android `Models.kt` /
   `SyncHavenApi.kt` / `LocalApi.kt` (manual).
 - Business rules duplicated in Kotlin: subtasks (`Subtasks.kt`), recurrence, reminders, iCal/vCard, birthdays.
-- Translations: backend `locales/`, frontend `src/locales/`, Android `res/values*/strings.xml` – always English and
+- Translations: backend `crates/core/locales/`, frontend `src/locales/`, Android `res/values*/strings.xml` – always English and
   German.
 - Data-changing schema additions ↔ `data_rev` triggers.

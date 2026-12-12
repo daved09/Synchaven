@@ -5,7 +5,7 @@
 //! `i;octet`. As in other servers, a text-match or param-filter matches if any instance of the property does.
 
 use super::xml::{El, NS_CARD};
-use crate::{content_line::unescape, vcard::Card};
+use synchaven_core::{content_line::unescape, vcard::Card};
 
 /// A parsed `<C:filter>`; without one, every card matches.
 #[derive(Debug, Default)]

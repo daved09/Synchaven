@@ -1,14 +1,15 @@
 //! Two-factor authentication of an account: setting it up, confirming it, new recovery codes, turning it off.
-//! The codes themselves are computed and checked in [`crate::totp`].
+//! The codes themselves are computed and checked in [`synchaven_core::totp`].
 
 use sqlx::SqlitePool;
 
 use super::{load, require_password, require_password_and_code};
-use crate::{
+use crate::AppState;
+use synchaven_core::{
     crypto::SecretBox,
     error::{AppError, AppResult},
     i18n::tr,
-    time, totp, AppState,
+    time, totp,
 };
 
 /// Is two-factor authentication on, and how many recovery codes are left (0 while it is off)?

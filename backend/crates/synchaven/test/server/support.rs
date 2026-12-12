@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use reqwest::{header::HeaderMap, Method, StatusCode};
 use serde_json::Value;
 
-use crate::{config::Config, state::AppState};
+use crate::state::AppState;
+use synchaven_core::config::Config;
 
 pub struct TestApp {
     pub state: AppState,
@@ -54,7 +55,7 @@ impl TestApp {
             // Subscriptions in the tests fetch files from this server itself
             subscriptions_allow_private: true,
         };
-        let db = crate::db::open_for_server(&config.db_path()).await.unwrap();
+        let db = synchaven_core::db::open_for_server(&config.db_path()).await.unwrap();
         let logs: &'static crate::logs::LogBuffer = Box::leak(Box::default());
         let state = AppState::new(db, config, logs).await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -82,7 +83,7 @@ impl TestApp {
     /// Creates an account directly in the database (no slow Argon2 hash) with an app password for CardDAV.
     pub async fn user(&self, email: &str) -> TestUser {
         let id = uuid::Uuid::new_v4().to_string();
-        let now = crate::time::to_db(crate::time::now());
+        let now = synchaven_core::time::to_db(synchaven_core::time::now());
         sqlx::query(
             "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES (?, ?, ?, 'x', ?, ?)",
         )
@@ -100,7 +101,7 @@ impl TestApp {
         )
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(&id)
-        .bind(crate::totp::hash_code(&app_password))
+        .bind(synchaven_core::totp::hash_code(&app_password))
         .bind(&now)
         .execute(&self.state.db)
         .await
@@ -112,7 +113,7 @@ impl TestApp {
     /// Like [`TestApp::user`], with a real (Argon2) password for the sign-in endpoints.
     pub async fn user_with_password(&self, email: &str, password: &str) -> TestUser {
         let user = self.user(email).await;
-        let hash = crate::auth::hash_password(password).unwrap();
+        let hash = synchaven_core::auth::hash_password(password).unwrap();
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
             .bind(hash)
             .bind(&user.id)

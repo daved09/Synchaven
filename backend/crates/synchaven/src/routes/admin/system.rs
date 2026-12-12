@@ -11,12 +11,14 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{require_admin, TAG};
 use crate::{
-    error::{AppError, AppResult, ErrorBody},
-    i18n::tr,
     logs::LogEntry,
     routes::extract::AuthUser,
     settings::{Settings, TOKEN_TTL_RANGE},
     AppState,
+};
+use synchaven_core::{
+    error::{AppError, AppResult, ErrorBody},
+    i18n::tr,
 };
 
 // ---------- Overview ----------

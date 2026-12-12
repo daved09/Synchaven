@@ -8,11 +8,11 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     accounts::{self, ProfileUpdate, Registration},
-    error::{AppResult, ErrorBody},
     models::{User, UserRow},
     routes::extract::AuthUser,
     AppState,
 };
+use synchaven_core::error::{AppResult, ErrorBody};
 
 const TAG: &str = "account";
 

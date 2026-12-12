@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use super::{KIND, REFRESH_EVERY, RETRY_AFTER};
-use crate::{error::AppResult, events::EventData, models::EventRow, time};
+use crate::{events::EventData, models::EventRow};
+use synchaven_core::{error::AppResult, time};
 
 /// Replaces the calendar's events with those of the file; unchanged events are not touched.
 /// Returns (added or changed, removed).

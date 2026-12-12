@@ -5,11 +5,11 @@ use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 use super::{create, load, verify_password};
-use crate::{
+use crate::{models::UserRow, AppState};
+use synchaven_core::{
     error::{AppError, AppResult},
     i18n::{self, tr},
-    models::UserRow,
-    time, totp, AppState,
+    time, totp,
 };
 
 /// May new accounts register themselves (admin setting, otherwise `ALLOW_REGISTRATION`)? Not during the initial
@@ -66,7 +66,10 @@ pub async fn sign_in(state: &AppState, email: &str, password: &str, code: Option
     // Before anything else – also for unknown addresses
     if let Err(wait) = state.login_throttle.check(&email) {
         tracing::warn!("Sign-in refused: too many failed attempts for this email address");
-        return Err(AppError::TooManyRequests(tr!("auth.too_many_attempts", minutes = crate::throttle::minutes(wait))));
+        return Err(AppError::TooManyRequests(tr!(
+            "auth.too_many_attempts",
+            minutes = synchaven_core::throttle::minutes(wait)
+        )));
     }
     let user = sqlx::query_as::<_, UserRow>("SELECT * FROM users WHERE email = ?")
         .bind(&email)
@@ -90,7 +93,7 @@ pub async fn sign_in(state: &AppState, email: &str, password: &str, code: Option
             if let Some(secret) = &u.totp_secret {
                 match code.map(str::trim).filter(|c| !c.is_empty()) {
                     None => return Err(AppError::TotpRequired(tr!("auth.totp_required"))),
-                    Some(code) => totp::verify_second_factor(state, &u.id, secret, code).await?,
+                    Some(code) => totp::verify_second_factor(&state.db, &state.secrets, &u.id, secret, code).await?,
                 }
             }
             touch_login(&state.db, &u.id).await?;

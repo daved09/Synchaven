@@ -2942,6 +2942,34 @@ dependencies = [
 name = "synchaven"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "chrono",
+ "chrono-tz",
+ "hmac 0.13.0",
+ "quick-xml",
+ "rand 0.8.8",
+ "reqwest",
+ "rrule",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx",
+ "synchaven-core",
+ "tokio",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "utoipa",
+ "utoipa-axum",
+ "uuid",
+]
+
+[[package]]
+name = "synchaven-core"
+version = "0.0.0"
+dependencies = [
  "aes-gcm",
  "anyhow",
  "argon2",
@@ -2954,10 +2982,8 @@ dependencies = [
  "jsonwebtoken",
  "p256 0.14.0",
  "qrcode",
- "quick-xml",
  "rand 0.8.8",
  "reqwest",
- "rrule",
  "rust-i18n",
  "serde",
  "serde_json",
@@ -2966,12 +2992,8 @@ dependencies = [
  "sqlx",
  "thiserror",
  "tokio",
- "tower-http",
  "tracing",
- "tracing-subscriber",
  "utoipa",
- "utoipa-axum",
- "uuid",
 ]
 
 [[package]]

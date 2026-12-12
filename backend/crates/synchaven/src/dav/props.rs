@@ -7,7 +7,8 @@ use super::{
     xml::{esc, parse_xml, qname, render_prop, El, Multistatus, QName, NS_CARD, NS_CS, NS_DAV},
     MAX_VCARD,
 };
-use crate::{contacts::store::AddressBookRow, i18n::tr, time::from_db};
+use crate::contacts::store::AddressBookRow;
+use synchaven_core::{i18n::tr, time::from_db};
 
 #[derive(Debug, FromRow)]
 pub(super) struct ObjMeta {

@@ -19,12 +19,12 @@ pub use sign_in::{register, registration_open, sign_in, touch_login, Registratio
 
 use sqlx::SqlitePool;
 
-use crate::{
+use crate::{models::UserRow, AppState};
+use synchaven_core::{
     auth,
     error::{AppError, AppResult},
     i18n::{tr, tr_in, Lang},
-    models::UserRow,
-    time, totp, AppState,
+    time, totp,
 };
 
 /// Longest display name of an account (in characters)
@@ -101,7 +101,7 @@ pub async fn create(
     let hash = hash_password(password).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = time::to_db(time::now());
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     // Initial setup: the first account becomes administrator. The check is part of the INSERT itself,
     // so two concurrent registrations don't both become administrator.
     sqlx::query(
@@ -159,7 +159,7 @@ pub async fn require_password_and_code(
     if let Some(secret) = &user.totp_secret {
         let code = code.map(str::trim).filter(|c| !c.is_empty());
         let Some(code) = code else { return Err(AppError::TotpRequired(tr!("auth.totp_required"))) };
-        totp::verify_second_factor(state, &user.id, secret, code).await?;
+        totp::verify_second_factor(&state.db, &state.secrets, &user.id, secret, code).await?;
     }
     Ok(())
 }

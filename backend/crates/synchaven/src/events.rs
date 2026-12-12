@@ -3,11 +3,11 @@
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
-use crate::{
+use crate::{models::EventInput, recurrence, reminders};
+use synchaven_core::{
     error::{AppError, AppResult},
     i18n::tr,
-    models::EventInput,
-    recurrence, reminders, time,
+    time,
 };
 
 /// Validated event data ready to be stored.
@@ -172,7 +172,7 @@ pub async fn check_contacts(db: &SqlitePool, user_id: &str, ids: &[String]) -> A
 
 /// Replaces the contacts linked to an event (checked with `check_contacts` beforehand).
 pub async fn set_contacts(db: &SqlitePool, event_id: &str, ids: &[String]) -> AppResult<()> {
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     sqlx::query("DELETE FROM event_contacts WHERE event_id = ?").bind(event_id).execute(&mut *tx).await?;
     for (position, contact_id) in ids.iter().enumerate() {
         sqlx::query("INSERT INTO event_contacts (event_id, contact_id, position) VALUES (?, ?, ?)")

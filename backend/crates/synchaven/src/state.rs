@@ -5,7 +5,8 @@ use std::sync::Arc;
 use anyhow::Context;
 use sqlx::SqlitePool;
 
-use crate::{auth, birthdays, config::Config, crypto, dav, logs, push, settings, setup, subscriptions, throttle};
+use crate::{birthdays, dav, logs, settings, setup, subscriptions};
+use synchaven_core::{auth, config::Config, crypto, push, throttle};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -37,7 +38,11 @@ impl AppState {
     pub async fn new(db: SqlitePool, config: Config, logs: &'static logs::LogBuffer) -> anyhow::Result<Self> {
         birthdays::sync_all(&db).await.context("Could not sync birthday calendars")?;
 
-        let push = push::WebPush::load_or_create(&config.data_dir, config.vapid_subject.clone())?;
+        let push = push::WebPush::load_or_create(
+            &config.data_dir,
+            config.vapid_subject.clone(),
+            concat!("Synchaven/", env!("SYNCHAVEN_VERSION")),
+        )?;
         let settings = settings::SettingsStore::load(&db, &config).await.context("Cannot read settings")?;
         let secrets = crypto::SecretBox::load_or_create(&config.data_dir)?;
         let encrypted = crypto::encrypt_plaintext(&db, &secrets).await.context("Cannot encrypt two-factor secrets")?;

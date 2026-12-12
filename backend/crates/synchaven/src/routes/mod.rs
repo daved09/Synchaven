@@ -7,10 +7,8 @@ use utoipa::{
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{
-    error::{AppError, AppResult, ErrorBody},
-    AppState,
-};
+use crate::AppState;
+use synchaven_core::error::{AppError, AppResult, ErrorBody};
 
 mod admin;
 mod auth;

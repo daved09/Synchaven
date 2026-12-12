@@ -1,7 +1,7 @@
 //! Manage the browsers' Web Push subscriptions.
 
-use crate::i18n::tr;
 use std::time::Duration;
+use synchaven_core::i18n::tr;
 
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
@@ -9,11 +9,11 @@ use serde_json::json;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{
+use crate::{routes::extract::AuthUser, AppState};
+use synchaven_core::{
     error::{AppError, AppResult, ErrorBody},
     push::{Outcome, Subscription},
-    routes::extract::AuthUser,
-    time, AppState,
+    time,
 };
 
 const TAG: &str = "push";

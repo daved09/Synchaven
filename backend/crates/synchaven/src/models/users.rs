@@ -5,7 +5,7 @@ use serde::Serialize;
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use crate::time::from_db;
+use synchaven_core::time::from_db;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct UserRow {

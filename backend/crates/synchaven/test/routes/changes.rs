@@ -6,7 +6,7 @@ use std::str::FromStr;
 async fn db() -> SqlitePool {
     let options = SqliteConnectOptions::from_str("sqlite::memory:").unwrap().foreign_keys(true);
     let db = SqlitePoolOptions::new().max_connections(1).connect_with(options).await.unwrap();
-    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    synchaven_core::db::MIGRATOR.run(&db).await.unwrap();
     for user in ["u1", "u2"] {
         sqlx::query(
             "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES (?, ?, ?, 'x', 'now', 'now')",

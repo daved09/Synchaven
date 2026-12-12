@@ -14,16 +14,11 @@ use super::{
     xml::{esc, parse_xml, precondition, render_prop, El, Multistatus, QName, NS_CARD, NS_DAV},
     MAX_VCARD,
 };
-use crate::{
-    contacts::{
-        self,
-        store::{self, ContactRow},
-    },
-    error::AppResult,
-    i18n::tr,
-    validate::MAX_NAME_CHARS,
-    vcard,
+use crate::contacts::{
+    self,
+    store::{self, ContactRow},
 };
+use synchaven_core::{error::AppResult, i18n::tr, validate::MAX_NAME_CHARS, vcard};
 
 /// New values for display name/description from PROPPATCH or extended MKCOL.
 struct BookProps {
@@ -183,7 +178,7 @@ pub(super) async fn put_object(
     let stem = stem.strip_suffix(".vcf").unwrap_or(&stem);
     let idx = contacts::index(&card, stem);
 
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     if let Some(other) = store::find_by_uid(&mut tx, &book.id, &idx.uid).await? {
         if existing.as_ref().is_none_or(|e| e.id != other.id) {
             return Ok(precondition(
@@ -223,7 +218,7 @@ pub(super) async fn delete_object(
         return Ok(StatusCode::PRECONDITION_FAILED.into_response());
     }
     // Contact and its book's revision change together
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = synchaven_core::db::begin_write(db).await?;
     store::delete(&mut tx, &row).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT.into_response())

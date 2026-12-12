@@ -12,10 +12,12 @@ use rand::RngCore;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
+use sqlx::SqlitePool;
+
 use crate::{
+    crypto::SecretBox,
     error::{AppError, AppResult},
     i18n::tr,
-    AppState,
 };
 
 const PERIOD: i64 = 30;
@@ -206,17 +208,21 @@ fn record_attempt(user_id: &str, success: bool) {
 
 /// Checks the second factor of an account with two-factor authentication on: a TOTP code of `stored_secret`
 /// (as stored, i.e. encrypted) or an unused recovery code (which is then used up). Each code is accepted only once.
-pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret: &str, code: &str) -> AppResult<()> {
+pub async fn verify_second_factor(
+    db: &SqlitePool,
+    secrets: &SecretBox,
+    user_id: &str,
+    stored_secret: &str,
+    code: &str,
+) -> AppResult<()> {
     check_attempts(user_id)?;
     let ok = if as_totp(code).is_some() {
-        let secret = &state.secrets.decrypt(user_id, stored_secret).map_err(|e| {
+        let secret = &secrets.decrypt(user_id, stored_secret).map_err(|e| {
             tracing::error!("Account {user_id}: {e:#}");
             AppError::Internal(e)
         })?;
-        let last: Option<(Option<i64>,)> = sqlx::query_as("SELECT totp_last_step FROM users WHERE id = ?")
-            .bind(user_id)
-            .fetch_optional(&state.db)
-            .await?;
+        let last: Option<(Option<i64>,)> =
+            sqlx::query_as("SELECT totp_last_step FROM users WHERE id = ?").bind(user_id).fetch_optional(db).await?;
         let last = last.and_then(|(l,)| l);
         match matching_step(secret, code, current_step(), last) {
             // The condition in the UPDATE makes sure two simultaneous requests can't use the same code
@@ -226,14 +232,14 @@ pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret
             .bind(step)
             .bind(user_id)
             .bind(step)
-            .execute(&state.db)
+            .execute(db)
             .await?
             .rows_affected()
                 == 1,
             None => false,
         }
     } else {
-        use_recovery_code(state, user_id, code).await?
+        use_recovery_code(db, user_id, code).await?
     };
     record_attempt(user_id, ok);
     if ok {
@@ -244,10 +250,10 @@ pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret
     }
 }
 
-async fn use_recovery_code(state: &AppState, user_id: &str, code: &str) -> AppResult<bool> {
+async fn use_recovery_code(db: &SqlitePool, user_id: &str, code: &str) -> AppResult<bool> {
     let hash = hash_code(code);
     let (stored,): (String,) =
-        sqlx::query_as("SELECT totp_recovery_codes FROM users WHERE id = ?").bind(user_id).fetch_one(&state.db).await?;
+        sqlx::query_as("SELECT totp_recovery_codes FROM users WHERE id = ?").bind(user_id).fetch_one(db).await?;
     let mut hashes: Vec<String> = serde_json::from_str(&stored).unwrap_or_default();
     let Some(pos) = hashes.iter().position(|h| *h == hash) else { return Ok(false) };
     hashes.remove(pos);
@@ -256,7 +262,7 @@ async fn use_recovery_code(state: &AppState, user_id: &str, code: &str) -> AppRe
         .bind(serde_json::to_string(&hashes).unwrap())
         .bind(user_id)
         .bind(&stored)
-        .execute(&state.db)
+        .execute(db)
         .await?
         .rows_affected()
         == 1;

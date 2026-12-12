@@ -100,21 +100,40 @@ pub async fn user_lang(conn: &mut SqliteConnection, user_id: &str) -> AppResult<
     Ok(code.and_then(|(c,)| Lang::from_tag(&c)).unwrap_or_default())
 }
 
+/// Text of `key` in the language `locale` (`"en"`, `"de"`) with each placeholder `%{names[i]}` replaced by
+/// `values[i]`; falls back to English, then to the key itself. Used by [`tr!`] and [`tr_in!`]: they can't
+/// expand to `rust_i18n::t!`, which only works in the crate that loads the texts (this one).
+#[doc(hidden)]
+pub fn translate(locale: &str, key: &str, names: &[&str], values: &[String]) -> String {
+    let text = crate::_rust_i18n_try_translate(locale, key).unwrap_or(std::borrow::Cow::Borrowed(key));
+    if names.is_empty() {
+        return text.into_owned();
+    }
+    rust_i18n::replace_patterns(&text, names, values)
+}
+
 /// `tr!("event.unknown_time_zone", tz = name)` – text in the language of the current request.
+#[macro_export]
 macro_rules! tr {
     ($key:literal $(, $name:ident = $value:expr)* $(,)?) => {
-        $crate::i18n::tr_in!($crate::i18n::current(), $key $(, $name = $value)*)
+        $crate::tr_in!($crate::i18n::current(), $key $(, $name = $value)*)
     };
 }
 
 /// `tr_in!(lang, "birthdays.born_on", date = d)` – text in the given language.
+#[macro_export]
 macro_rules! tr_in {
     ($lang:expr, $key:literal $(, $name:ident = $value:expr)* $(,)?) => {
-        ::rust_i18n::t!($key, locale = $lang.code() $(, $name = $value)*).into_owned()
+        $crate::i18n::translate(
+            $lang.code(),
+            $key,
+            &[$(::std::stringify!($name)),*],
+            &[$(::std::format!("{}", $value)),*],
+        )
     };
 }
 
-pub(crate) use {tr, tr_in};
+pub use crate::{tr, tr_in};
 
 #[cfg(test)]
 #[path = "../test/i18n.rs"]

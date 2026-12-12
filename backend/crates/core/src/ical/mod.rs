@@ -8,7 +8,7 @@ mod export;
 mod import;
 mod values;
 
-pub use export::export;
+pub use export::{export, ExportEvent};
 pub use import::{calendar_property, parse, ParsedEvent};
 
 #[cfg(test)]

@@ -13,9 +13,9 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    auth::AuthUser,
     error::{AppResult, ErrorBody},
     models::{Task, TaskInput, TaskList, TaskListInput},
+    routes::extract::AuthUser,
     tasks, AppState,
 };
 

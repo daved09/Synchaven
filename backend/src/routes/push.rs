@@ -10,9 +10,9 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    auth::AuthUser,
     error::{AppError, AppResult, ErrorBody},
     push::{Outcome, Subscription},
+    routes::extract::AuthUser,
     time, AppState,
 };
 

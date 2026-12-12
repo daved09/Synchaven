@@ -5,8 +5,8 @@ use axum::{
     Json,
 };
 
+use super::extract::AuthUser;
 use crate::{
-    auth::AuthUser,
     birthdays,
     error::{AppError, AppResult},
     i18n,

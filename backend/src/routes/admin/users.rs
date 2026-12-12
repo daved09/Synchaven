@@ -12,9 +12,9 @@ use utoipa::ToSchema;
 use super::{require_admin, TAG};
 use crate::{
     accounts::{self, admin::AdminUpdate},
-    auth::AuthUser,
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
+    routes::extract::AuthUser,
     time, AppState,
 };
 

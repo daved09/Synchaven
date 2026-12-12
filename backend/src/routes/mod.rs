@@ -17,6 +17,7 @@ mod auth;
 mod calendars;
 mod contacts;
 mod events;
+mod extract;
 mod ical;
 mod push;
 mod security;
@@ -102,7 +103,7 @@ pub struct DataRevision {
     ))]
 async fn changes(
     axum::extract::State(state): axum::extract::State<AppState>,
-    user: crate::auth::AuthUser,
+    user: extract::AuthUser,
 ) -> AppResult<Json<DataRevision>> {
     let rev: i64 =
         sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(&user.id).fetch_one(&state.db).await?;

@@ -14,10 +14,10 @@ use utoipa::{IntoParams, ToSchema};
 use super::{require_admin, TAG};
 use crate::{
     accounts,
-    auth::AuthUser,
     backup::{self, ImportReport},
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
+    routes::extract::AuthUser,
     AppState,
 };
 

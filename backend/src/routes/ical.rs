@@ -8,8 +8,8 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use super::calendars::{ensure_writable, owned_calendar};
+use super::extract::AuthUser;
 use crate::{
-    auth::AuthUser,
     error::{AppError, AppResult},
     events::{add_exdate, exdates_json, new_uid, upsert, EventData},
     ical,

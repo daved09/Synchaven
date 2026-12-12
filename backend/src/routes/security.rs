@@ -17,8 +17,8 @@ use crate::{
         app_passwords::{self, AppPasswordRow},
         two_factor,
     },
-    auth::AuthUser,
     error::{AppResult, ErrorBody},
+    routes::extract::AuthUser,
     time, AppState,
 };
 

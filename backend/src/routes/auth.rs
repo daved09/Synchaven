@@ -8,9 +8,9 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     accounts::{self, ProfileUpdate, Registration},
-    auth::AuthUser,
     error::{AppResult, ErrorBody},
     models::{User, UserRow},
+    routes::extract::AuthUser,
     AppState,
 };
 

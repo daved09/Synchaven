@@ -9,8 +9,8 @@ use serde::Deserialize;
 use sqlx::{QueryBuilder, Sqlite};
 
 use super::calendars::{ensure_writable, owned_calendar};
+use super::extract::AuthUser;
 use crate::{
-    auth::AuthUser,
     birthdays,
     error::{AppError, AppResult},
     events::{self, EventData, LINKED_CONTACTS},

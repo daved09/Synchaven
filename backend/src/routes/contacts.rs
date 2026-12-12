@@ -12,13 +12,13 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    auth::AuthUser,
     contacts::{
         self,
         store::{AddressBookRow, ContactRow},
         ContactInput,
     },
     error::{AppResult, ErrorBody},
+    routes::extract::AuthUser,
     time::from_db,
     vcard::{self, ContactData},
     AppState,

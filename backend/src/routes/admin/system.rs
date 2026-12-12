@@ -11,10 +11,10 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{require_admin, TAG};
 use crate::{
-    auth::AuthUser,
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
     logs::LogEntry,
+    routes::extract::AuthUser,
     settings::{Settings, TOKEN_TTL_RANGE},
     AppState,
 };

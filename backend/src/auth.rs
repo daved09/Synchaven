@@ -1,16 +1,15 @@
-//! Password hashing, JWT creation and the `AuthUser` extractor.
+//! Password hashing, JWT creation and verification. The `AuthUser` extractor is in `routes/extract.rs`.
 
 use crate::i18n::tr;
 use argon2::{
     password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Argon2,
 };
-use axum::{extract::FromRequestParts, http::request::Parts};
 use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 
-use crate::{error::AppError, AppState};
+use crate::error::AppError;
 
 pub struct JwtKeys {
     encoding: EncodingKey,
@@ -51,7 +50,7 @@ impl JwtKeys {
     }
 
     /// User ID and issue time (Unix milliseconds) of a valid token
-    fn verify(&self, token: &str) -> Result<(String, i64), AppError> {
+    pub fn verify(&self, token: &str) -> Result<(String, i64), AppError> {
         decode::<Claims>(token, &self.decoding, &Validation::default())
             .map(|d| (d.claims.sub, d.claims.iat_ms.unwrap_or(d.claims.iat * 1000)))
             .map_err(|_| AppError::Unauthorized(tr!("auth.token_invalid")))
@@ -64,7 +63,7 @@ pub fn revoke_tokens_now() -> i64 {
 }
 
 /// Was a token issued at `issued_at_ms` ended by "sign out everywhere" or a new password at `valid_after_ms`?
-fn revoked(issued_at_ms: i64, valid_after_ms: Option<i64>) -> bool {
+pub fn revoked(issued_at_ms: i64, valid_after_ms: Option<i64>) -> bool {
     valid_after_ms.is_some_and(|after| issued_at_ms < after)
 }
 
@@ -80,42 +79,6 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
     PasswordHash::new(hash)
         .map(|parsed| Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok())
         .unwrap_or(false)
-}
-
-/// Signed-in user, determined from `Authorization: Bearer <token>`.
-pub struct AuthUser {
-    pub id: String,
-}
-
-impl FromRequestParts<AppState> for AuthUser {
-    type Rejection = AppError;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let header = parts
-            .headers
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| AppError::Unauthorized(tr!("auth.required")))?;
-        let token = header
-            .strip_prefix("Bearer ")
-            .or_else(|| header.strip_prefix("bearer "))
-            .ok_or_else(|| AppError::Unauthorized(tr!("auth.bearer_expected")))?;
-        let (id, issued_at) = state.jwt.verify(token.trim())?;
-
-        // Make sure the user still exists (e.g. after deletion), is not disabled
-        // and the token has not been revoked by "sign out everywhere" or a password reset.
-        let row: Option<(bool, Option<i64>)> =
-            sqlx::query_as("SELECT disabled, tokens_valid_after FROM users WHERE id = ?")
-                .bind(&id)
-                .fetch_optional(&state.db)
-                .await?;
-        match row {
-            None => Err(AppError::Unauthorized(tr!("auth.user_gone"))),
-            Some((true, _)) => Err(AppError::Unauthorized(tr!("auth.account_disabled"))),
-            Some((false, after)) if revoked(issued_at, after) => Err(AppError::Unauthorized(tr!("auth.session_ended"))),
-            Some(_) => Ok(AuthUser { id }),
-        }
-    }
 }
 
 #[cfg(test)]

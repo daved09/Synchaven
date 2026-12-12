@@ -51,6 +51,7 @@ A REST request goes **route handler → domain module → database**:
 1. `src/routes/*.rs` – thin axum handlers. Each one carries `#[utoipa::path(...)]`; `router()` in each file registers
    them via `utoipa_axum::routes!`, so the OpenAPI spec cannot drift from the real routes. `routes/mod.rs` merges
    all routers (`documented()`), serves `/api/openapi.json`, and contains `/info` and `/changes`.
+   `routes/extract.rs` holds the `AuthUser` extractor (add it as handler argument to require sign-in).
 2. Domain modules with the rules and SQL:
    - `accounts/` – `sign_in.rs` (register/login), `profile.rs`, `two_factor.rs`, `app_passwords.rs`, `admin.rs`
      (user management); `mod.rs` holds email/password rules.
@@ -71,7 +72,7 @@ A REST request goes **route handler → domain module → database**:
 
 | File | Purpose |
 |---|---|
-| `auth.rs` | Argon2 hashing, JWT, the `AuthUser` extractor (add it as handler argument to require sign-in) |
+| `auth.rs` | Argon2 hashing, JWT issue/verify, token revocation (`AuthUser` extractor: `routes/extract.rs`) |
 | `error.rs` | `AppError` (`BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `TotpRequired`, `TotpInvalid`, `TooManyRequests`, `Internal`), `AppResult`, `ErrorBody` |
 | `i18n.rs` + `locales/{en,de}.json` | Server texts (errors, import reports, default names) via `rust-i18n`; language from the request |
 | `validate.rs` | Shared input checks (names, colours, …) |

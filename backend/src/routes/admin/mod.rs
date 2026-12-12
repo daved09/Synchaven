@@ -12,9 +12,9 @@ use utoipa_axum::{
 };
 
 use crate::{
-    auth::AuthUser,
     error::{AppError, AppResult},
     i18n::tr,
+    routes::extract::AuthUser,
     AppState,
 };
 

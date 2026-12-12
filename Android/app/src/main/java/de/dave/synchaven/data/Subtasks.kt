@@ -3,7 +3,7 @@ package de.dave.synchaven.data
 import de.dave.synchaven.data.model.Task
 
 /*
- * Rules for subtasks as in backend/src/routes/tasks.rs – for the offline cache, immediate display and
+ * Rules for subtasks as in backend/crates/domain/src/tasks/ – for the offline cache, immediate display and
  * local mode. Subtasks are one level deep and only within one list.
  */
 

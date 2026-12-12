@@ -76,8 +76,8 @@ private const val DEFAULT_TASK_COLOR = "#1A73E8"
 /**
  * "Server" of the local mode: the same interface as the REST API, but stored in the [OfflineStore] under
  * [LOCAL_ACCOUNT]. This way the repositories and the sync with Android work unchanged, even entirely without
- * the web UI. Validation, error messages and default names match those of the server (see backend/src/routes
- * and backend/locales) in the app's language, see [texts].
+ * the web UI. Validation, error messages and default names match those of the server (see backend/crates/domain/src
+ * and backend/crates/core/locales) in the app's language, see [texts].
  */
 class LocalApi(
     private val store: OfflineStore,
@@ -147,7 +147,7 @@ class LocalApi(
                 ),
             ),
         )
-    // Like backend/src/routes/tasks.rs: at least one list, the last one cannot be deleted.
+    // Like backend/crates/domain/src/tasks/: at least one list, the last one cannot be deleted.
 
     override suspend fun taskLists(): List<TaskList> {
         if (data().taskLists.isNullOrEmpty()) edit { it.withDefaultTaskList(now()) }

@@ -62,7 +62,7 @@ val Task.isRecurring: Boolean get() = !rrule.isNullOrBlank() && due != null && p
 
 /**
  * Next due date and remaining rule of a recurring task checked off at [now] – like `next_task_due` in
- * backend/src/recurrence.rs: the first occurrence after the old due date that is still ahead (timed: after [now],
+ * backend/crates/domain/src/recurrence.rs: the first occurrence after the old due date that is still ahead (timed: after [now],
  * all-day: after today in the task's time zone); COUNT is reduced by the occurrences used up.
  * `null` if the task doesn't recur or the series has ended.
  */

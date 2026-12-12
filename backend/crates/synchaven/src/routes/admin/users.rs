@@ -10,16 +10,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{require_admin, TAG};
-use crate::{
-    accounts::{self, admin::AdminUpdate},
-    routes::extract::AuthUser,
-    AppState,
-};
+use crate::{routes::extract::AuthUser, AppState};
 use synchaven_core::{
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
     time,
 };
+use synchaven_domain::accounts::{self, admin::AdminUpdate};
 
 #[derive(sqlx::FromRow)]
 struct AdminUserRow {
@@ -125,7 +122,7 @@ pub struct CreateUserInput {
     #[serde(default)]
     is_admin: bool,
     /// Language for the initial data; default: the administrator's request language
-    #[schema(value_type = Option<crate::models::Language>)]
+    #[schema(value_type = Option<synchaven_domain::models::Language>)]
     language: Option<String>,
 }
 

@@ -10,15 +10,16 @@ use synchaven_core::i18n::tr;
 
 use super::calendars::{ensure_writable, owned_calendar};
 use super::extract::AuthUser;
-use crate::{
-    birthdays,
-    events::{self, EventData, LINKED_CONTACTS},
-    models::{Event, EventInput, EventRow, Occurrence},
-    recurrence, AppState,
-};
+use crate::AppState;
 use synchaven_core::{
     error::{AppError, AppResult},
     time, validate,
+};
+use synchaven_domain::{
+    birthdays,
+    events::{self, EventData, LINKED_CONTACTS},
+    models::{Event, EventInput, EventRow, Occurrence},
+    recurrence,
 };
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};

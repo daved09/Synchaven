@@ -9,14 +9,15 @@ use synchaven_core::i18n::tr;
 
 use super::calendars::{ensure_writable, owned_calendar};
 use super::extract::AuthUser;
-use crate::{
-    events::{add_exdate, exdates_json, new_uid, upsert, EventData},
-    models::{Event, EventInput, EventRow},
-    reminders, AppState,
-};
+use crate::AppState;
 use synchaven_core::{
     error::{AppError, AppResult},
     ical, time,
+};
+use synchaven_domain::{
+    events::{add_exdate, exdates_json, new_uid, upsert, EventData},
+    models::{Event, EventInput, EventRow},
+    reminders,
 };
 use utoipa::{IntoParams, ToSchema};
 

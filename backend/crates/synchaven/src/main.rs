@@ -1,21 +1,9 @@
-mod accounts;
-mod backup;
-mod birthdays;
-mod contacts;
 mod dav;
-mod events;
 mod logs;
-mod models;
-mod recurrence;
-mod reminders;
 mod routes;
 mod security_headers;
 mod server;
-mod settings;
-mod setup;
 mod state;
-mod subscriptions;
-mod tasks;
 
 pub use state::AppState;
 
@@ -31,7 +19,7 @@ async fn main() -> anyhow::Result<()> {
             println!("{}", routes::openapi().to_pretty_json()?);
             return Ok(());
         }
-        if let Some(result) = backup::run_cli(cmd, &args[1..]).await {
+        if let Some(result) = synchaven_domain::backup::run_cli(cmd, &args[1..], env!("SYNCHAVEN_VERSION")).await {
             return result;
         }
     }

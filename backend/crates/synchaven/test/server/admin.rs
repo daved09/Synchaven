@@ -104,16 +104,19 @@ async fn backup_round_trip() {
     let r = app.api(&user, "POST", "/tasks", json!({ "list_id": lists[0]["id"], "title": "Packen" })).await;
     assert_eq!(r.status, 201);
 
-    let (export, summary) = crate::backup::export_db(&app.state.db, Some(&app.state.secrets)).await.unwrap();
+    let (export, summary) =
+        synchaven_domain::backup::export_db(&app.state.db, Some(&app.state.secrets), env!("SYNCHAVEN_VERSION"))
+            .await
+            .unwrap();
     assert!(summary.iter().any(|s| s == "contacts: 1"), "{summary:?}");
     let json = serde_json::to_vec(&export).unwrap();
 
     let fresh = TestApp::start().await;
     let other = fresh.user("someone@example.org").await;
-    let parsed = crate::backup::parse(&json).unwrap();
-    let err = crate::backup::import_db(&fresh.state.db, &parsed, false).await.unwrap_err();
-    assert!(matches!(err, crate::backup::ImportError::NotEmpty(_)));
-    let report = crate::backup::import_db(&fresh.state.db, &parsed, true).await.unwrap();
+    let parsed = synchaven_domain::backup::parse(&json).unwrap();
+    let err = synchaven_domain::backup::import_db(&fresh.state.db, &parsed, false).await.unwrap_err();
+    assert!(matches!(err, synchaven_domain::backup::ImportError::NotEmpty(_)));
+    let report = synchaven_domain::backup::import_db(&fresh.state.db, &parsed, true).await.unwrap();
     assert!(report.summary.iter().any(|s| s == "tasks: 1"), "{:?}", report.summary);
 
     for sql in [
@@ -134,5 +137,5 @@ async fn backup_round_trip() {
         .unwrap();
     assert_eq!(gone, 0, "--replace removes the existing data");
 
-    assert!(matches!(crate::backup::parse(b"{}"), Err(crate::backup::ImportError::Invalid(_))));
+    assert!(matches!(synchaven_domain::backup::parse(b"{}"), Err(synchaven_domain::backup::ImportError::Invalid(_))));
 }

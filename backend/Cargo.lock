@@ -2951,12 +2951,12 @@ dependencies = [
  "quick-xml",
  "rand 0.8.8",
  "reqwest",
- "rrule",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
  "synchaven-core",
+ "synchaven-domain",
  "tokio",
  "tower-http",
  "tracing",
@@ -2994,6 +2994,27 @@ dependencies = [
  "tokio",
  "tracing",
  "utoipa",
+]
+
+[[package]]
+name = "synchaven-domain"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "chrono-tz",
+ "rand 0.8.8",
+ "reqwest",
+ "rrule",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx",
+ "synchaven-core",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]

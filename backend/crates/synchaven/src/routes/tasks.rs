@@ -1,4 +1,4 @@
-//! Task lists and tasks. Clients show tasks with a due date in the calendar. The rules are in [`crate::tasks`].
+//! Task lists and tasks. Clients show tasks with a due date in the calendar. The rules are in [`synchaven_domain::tasks`].
 //!
 //! These handlers carry their OpenAPI description (`#[utoipa::path]`); [`router`] registers them with it, so the
 //! paths in the description cannot drift from the real routes.
@@ -12,12 +12,12 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{
-    models::{Task, TaskInput, TaskList, TaskListInput},
-    routes::extract::AuthUser,
-    tasks, AppState,
-};
+use crate::{routes::extract::AuthUser, AppState};
 use synchaven_core::error::{AppResult, ErrorBody};
+use synchaven_domain::{
+    models::{Task, TaskInput, TaskList, TaskListInput},
+    tasks,
+};
 
 const TAG: &str = "tasks";
 

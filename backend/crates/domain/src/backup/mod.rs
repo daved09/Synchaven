@@ -75,7 +75,12 @@ async fn last_migration(conn: &mut SqliteConnection) -> Option<i64> {
 
 /// Reads all tables in one read transaction – a consistent state, even while the server is running.
 /// `secrets` decrypts the TOTP secrets; without it, an export of accounts with two-factor authentication fails.
-pub async fn export_db(db: &SqlitePool, secrets: Option<&SecretBox>) -> anyhow::Result<(Export, Vec<String>)> {
+/// `app_version` is the server version recorded in the export.
+pub async fn export_db(
+    db: &SqlitePool,
+    secrets: Option<&SecretBox>,
+    app_version: &str,
+) -> anyhow::Result<(Export, Vec<String>)> {
     let mut tx = db.begin().await?;
     let mut tables_out = BTreeMap::new();
     let mut summary = Vec::new();
@@ -118,7 +123,7 @@ pub async fn export_db(db: &SqlitePool, secrets: Option<&SecretBox>) -> anyhow::
     let export = Export {
         format: FORMAT.into(),
         format_version: FORMAT_VERSION,
-        app_version: env!("SYNCHAVEN_VERSION").into(),
+        app_version: app_version.into(),
         exported_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
         migration: last_migration(&mut tx).await,
         tables: tables_out,

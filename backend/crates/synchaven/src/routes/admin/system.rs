@@ -10,16 +10,12 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{require_admin, TAG};
-use crate::{
-    logs::LogEntry,
-    routes::extract::AuthUser,
-    settings::{Settings, TOKEN_TTL_RANGE},
-    AppState,
-};
+use crate::{logs::LogEntry, routes::extract::AuthUser, AppState};
 use synchaven_core::{
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
 };
+use synchaven_domain::settings::{Settings, TOKEN_TTL_RANGE};
 
 // ---------- Overview ----------
 

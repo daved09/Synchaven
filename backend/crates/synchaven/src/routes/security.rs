@@ -1,5 +1,5 @@
 //! Two-factor authentication (TOTP) and app passwords of the signed-in account. The rules are in
-//! [`crate::accounts::two_factor`] and [`crate::accounts::app_passwords`].
+//! [`synchaven_domain::accounts::two_factor`] and [`synchaven_domain::accounts::app_passwords`].
 
 use axum::{
     extract::{Path, State},
@@ -12,17 +12,14 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{
-    accounts::{
-        app_passwords::{self, AppPasswordRow},
-        two_factor,
-    },
-    routes::extract::AuthUser,
-    AppState,
-};
+use crate::{routes::extract::AuthUser, AppState};
 use synchaven_core::{
     error::{AppResult, ErrorBody},
     time,
+};
+use synchaven_domain::accounts::{
+    app_passwords::{self, AppPasswordRow},
+    two_factor,
 };
 
 const TAG: &str = "account";
@@ -148,7 +145,8 @@ pub async fn disable(
     auth: AuthUser,
     Json(input): Json<PasswordCodeInput>,
 ) -> AppResult<StatusCode> {
-    two_factor::disable(&state, &auth.id, input.current_password.as_deref(), input.code.as_deref()).await?;
+    two_factor::disable(&state.db, &state.secrets, &auth.id, input.current_password.as_deref(), input.code.as_deref())
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -169,7 +167,8 @@ pub async fn regenerate_recovery_codes(
     Json(input): Json<PasswordCodeInput>,
 ) -> AppResult<Json<RecoveryCodes>> {
     let recovery_codes = two_factor::regenerate_recovery_codes(
-        &state,
+        &state.db,
+        &state.secrets,
         &auth.id,
         input.current_password.as_deref(),
         input.code.as_deref(),

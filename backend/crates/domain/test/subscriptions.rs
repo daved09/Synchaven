@@ -47,7 +47,7 @@ fn ip_literals_are_checked_without_resolver() {
 
 #[tokio::test]
 async fn fetching_a_private_address_is_blocked() {
-    let fetcher = Fetcher::new(false).unwrap();
+    let fetcher = Fetcher::new(false, "Synchaven/test (calendar subscription)").unwrap();
     let url = normalize_url("http://127.0.0.1:9/x.ics").unwrap();
     assert_eq!(fetcher.fetch(&url).await.err(), Some(FetchError::Blocked));
     let url = normalize_url("http://localhost:9/x.ics").unwrap();

@@ -14,11 +14,11 @@ use super::{
     xml::{esc, parse_xml, precondition, render_prop, El, Multistatus, QName, NS_CARD, NS_DAV},
     MAX_VCARD,
 };
-use crate::contacts::{
+use synchaven_core::{error::AppResult, i18n::tr, validate::MAX_NAME_CHARS, vcard};
+use synchaven_domain::contacts::{
     self,
     store::{self, ContactRow},
 };
-use synchaven_core::{error::AppResult, i18n::tr, validate::MAX_NAME_CHARS, vcard};
 
 /// New values for display name/description from PROPPATCH or extended MKCOL.
 struct BookProps {

@@ -199,7 +199,7 @@ async fn concurrent_first_access_creates_one_default_book() {
         let tasks: Vec<_> = (0..8)
             .map(|_| {
                 let (db, id) = (db.clone(), user.id.clone());
-                tokio::spawn(async move { crate::contacts::ensure_default_book(&db, &id).await })
+                tokio::spawn(async move { synchaven_domain::contacts::ensure_default_book(&db, &id).await })
             })
             .collect();
         for t in tasks {

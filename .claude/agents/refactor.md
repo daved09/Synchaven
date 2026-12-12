@@ -22,8 +22,10 @@ UI must stay the same unless the task explicitly says otherwise.
 Work through these, in this order of value:
 
 1. **Architecture conventions**
-   - Backend: route handler → domain module → store. Handlers in `routes/*.rs` stay thin (extract, call domain,
-     map result) and keep their `#[utoipa::path]`. DB-free rules belong in `rules.rs`, SQL in `store.rs`.
+   - Backend: route handler → domain module → store. Handlers in `routes/*.rs` (crate `crates/synchaven`) stay
+     thin (extract, call domain, map result) and keep their `#[utoipa::path]`. Domain modules live in
+     `crates/domain` and take what they need (pool, stores) instead of `AppState`; foundation code without domain
+     knowledge in `crates/core`. DB-free rules belong in `rules.rs`, SQL in `store.rs`.
      Errors via `AppError`/`AppResult`. Write transactions use `db::begin_write()`.
    - Web UI: API calls only through `src/api/client.ts`; shared state in Pinia stores; reusable logic in
      `src/composables/` or `src/utils/`; views stay thin, dialogs/editors in `src/components/`.

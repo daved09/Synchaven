@@ -129,8 +129,8 @@ async fn info(axum::extract::State(state): axum::extract::State<AppState>) -> Ap
         name: "Synchaven",
         version: env!("SYNCHAVEN_VERSION"),
         api_version: 1,
-        allow_registration: crate::accounts::registration_open(&state).await?,
-        setup_required: crate::setup::pending(&state.db).await?,
+        allow_registration: synchaven_domain::accounts::registration_open(&state.db, &state.settings).await?,
+        setup_required: synchaven_domain::setup::pending(&state.db).await?,
     }))
 }
 

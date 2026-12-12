@@ -6,14 +6,15 @@ use axum::{
 use synchaven_core::i18n::tr;
 
 use super::extract::AuthUser;
-use crate::{
-    birthdays,
-    models::{Calendar, CalendarInput, CalendarRow},
-    reminders, subscriptions, AppState,
-};
+use crate::AppState;
 use synchaven_core::{
     error::{AppError, AppResult},
     i18n, time, validate,
+};
+use synchaven_domain::{
+    birthdays,
+    models::{Calendar, CalendarInput, CalendarRow},
+    reminders, subscriptions,
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 

@@ -13,6 +13,7 @@ repository = "https://github.com/daved09/Synchaven"
 [workspace.dependencies]
 # Workspace crates
 synchaven-core = { path = "crates/core" }
+synchaven-domain = { path = "crates/domain" }
 
 # External crates
 aes-gcm = "0.11.1"

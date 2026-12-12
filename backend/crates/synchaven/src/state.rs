@@ -5,8 +5,9 @@ use std::sync::Arc;
 use anyhow::Context;
 use sqlx::SqlitePool;
 
-use crate::{birthdays, dav, logs, settings, setup, subscriptions};
+use crate::{dav, logs};
 use synchaven_core::{auth, config::Config, crypto, push, throttle};
+use synchaven_domain::{birthdays, settings, setup, subscriptions};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -58,7 +59,10 @@ impl AppState {
             db,
             push: Arc::new(push),
             jwt: Arc::new(auth::JwtKeys::new(&config.jwt_secret)),
-            subscriptions: Arc::new(subscriptions::Fetcher::new(config.subscriptions_allow_private)?),
+            subscriptions: Arc::new(subscriptions::Fetcher::new(
+                config.subscriptions_allow_private,
+                concat!("Synchaven/", env!("SYNCHAVEN_VERSION"), " (calendar subscription)"),
+            )?),
             config: Arc::new(config),
             dav_auth: Arc::default(),
             login_throttle: Arc::default(),

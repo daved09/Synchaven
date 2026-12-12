@@ -320,7 +320,7 @@ so included in Android backups) – with all features: managing calendars, task 
 birthday calendar from the contacts, .ics and .vcf import/export and sync with the Android calendar
 and the system contacts (account "Synchaven (lokal)"). Technically, `data/local/LocalApi.kt` replaces the REST API: it
 stores data in the same local storage as the offline cache and validates input like the server; iCalendar, vCard and
-birthdays are ports from `backend/crates/synchaven/src`. On vCard import, only the fields the app knows are kept.
+birthdays are ports from `backend/crates/core/src` and `backend/crates/domain/src`. On vCard import, only the fields the app knows are kept.
 *Settings → Connect to server* switches to sign-in; the local data stays on the device and is back the
 next time *Use without server* is chosen – it is not transferred to a server (use export and import for that; tasks are not
 included).
@@ -420,13 +420,15 @@ backend/            Rust Cargo workspace (axum, sqlx/SQLite, rrule, jsonwebtoken
   src/ical/         iCalendar import/export
   src/vcard/        Reading/writing vCards (incl. 2.1 import), lossless editing
   test/             Unit tests of the core modules
-  crates/synchaven/ The server crate (binary `synchaven`), containing:
-  src/routes/       REST endpoints (auth, calendars, events, ical, contacts)
+  crates/domain/    Library crate `synchaven-domain` with the business rules, containing:
   src/recurrence.rs Expansion of recurring events
   src/contacts/     Storage of address books and contacts
   src/birthdays.rs  Birthday calendar from the contacts
+  test/             Unit tests, mirroring src/ (test/birthdays.rs tests src/birthdays.rs)
+  crates/synchaven/ The server crate (binary `synchaven`), containing:
+  src/routes/       REST endpoints (auth, calendars, events, ical, contacts)
   src/dav/          CardDAV server for DAVx⁵ & co.
-  test/             Unit and HTTP tests, mirroring src/ (test/birthdays.rs tests src/birthdays.rs)
+  test/             HTTP tests and unit tests of the server modules
 frontend/           Vue 3 + Vuetify 3 (Material 3) + Pinia
   src/components/   Month, week/day and list views, contact details, dialogs
   src/views/        Sign-in, calendar, contacts

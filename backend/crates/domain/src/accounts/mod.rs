@@ -19,9 +19,10 @@ pub use sign_in::{register, registration_open, sign_in, touch_login, Registratio
 
 use sqlx::SqlitePool;
 
-use crate::{models::UserRow, AppState};
+use crate::models::UserRow;
 use synchaven_core::{
     auth,
+    crypto::SecretBox,
     error::{AppError, AppResult},
     i18n::{tr, tr_in, Lang},
     time, totp,
@@ -150,7 +151,8 @@ pub async fn require_password(user: &UserRow, password: Option<&str>) -> AppResu
 
 /// Password and – with two-factor authentication on – a code of the second factor
 pub async fn require_password_and_code(
-    state: &AppState,
+    db: &SqlitePool,
+    secrets: &SecretBox,
     user: &UserRow,
     password: Option<&str>,
     code: Option<&str>,
@@ -159,7 +161,7 @@ pub async fn require_password_and_code(
     if let Some(secret) = &user.totp_secret {
         let code = code.map(str::trim).filter(|c| !c.is_empty());
         let Some(code) = code else { return Err(AppError::TotpRequired(tr!("auth.totp_required"))) };
-        totp::verify_second_factor(&state.db, &state.secrets, &user.id, secret, code).await?;
+        totp::verify_second_factor(db, secrets, &user.id, secret, code).await?;
     }
     Ok(())
 }

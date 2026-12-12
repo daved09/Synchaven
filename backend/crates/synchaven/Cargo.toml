@@ -16,12 +16,12 @@ hmac = { workspace = true }
 quick-xml = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true }
-rrule = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 synchaven-core = { workspace = true }
+synchaven-domain = { workspace = true }
 tokio = { workspace = true }
 tower-http = { workspace = true }
 tracing = { workspace = true }

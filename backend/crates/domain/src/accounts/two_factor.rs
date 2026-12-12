@@ -4,7 +4,6 @@
 use sqlx::SqlitePool;
 
 use super::{load, require_password, require_password_and_code};
-use crate::AppState;
 use synchaven_core::{
     crypto::SecretBox,
     error::{AppError, AppResult},
@@ -95,34 +94,41 @@ pub async fn enable(db: &SqlitePool, secrets: &SecretBox, user_id: &str, code: &
 
 /// New recovery codes; the old ones become invalid. Needs the password and a code (or a recovery code).
 pub async fn regenerate_recovery_codes(
-    state: &AppState,
+    db: &SqlitePool,
+    secrets: &SecretBox,
     user_id: &str,
     password: Option<&str>,
     code: Option<&str>,
 ) -> AppResult<Vec<String>> {
-    let user = load(&state.db, user_id).await?;
+    let user = load(db, user_id).await?;
     if user.totp_secret.is_none() {
         return Err(AppError::BadRequest(tr!("auth.totp_not_enabled")));
     }
-    require_password_and_code(state, &user, password, code).await?;
+    require_password_and_code(db, secrets, &user, password, code).await?;
     let (codes, hashes) = totp::generate_recovery_codes();
     sqlx::query("UPDATE users SET totp_recovery_codes = ? WHERE id = ?")
         .bind(&hashes)
         .bind(&user.id)
-        .execute(&state.db)
+        .execute(db)
         .await?;
     tracing::info!("Account {}: new recovery codes", user.id);
     Ok(codes)
 }
 
 /// Turns two-factor authentication off at the user's request. Needs the password and a code (or a recovery code).
-pub async fn disable(state: &AppState, user_id: &str, password: Option<&str>, code: Option<&str>) -> AppResult<()> {
-    let user = load(&state.db, user_id).await?;
+pub async fn disable(
+    db: &SqlitePool,
+    secrets: &SecretBox,
+    user_id: &str,
+    password: Option<&str>,
+    code: Option<&str>,
+) -> AppResult<()> {
+    let user = load(db, user_id).await?;
     if user.totp_secret.is_none() {
         return Err(AppError::BadRequest(tr!("auth.totp_not_enabled")));
     }
-    require_password_and_code(state, &user, password, code).await?;
-    turn_off(&state.db, &user.id).await?;
+    require_password_and_code(db, secrets, &user, password, code).await?;
+    turn_off(db, &user.id).await?;
     tracing::info!("Account {}: two-factor authentication disabled", user.id);
     Ok(())
 }

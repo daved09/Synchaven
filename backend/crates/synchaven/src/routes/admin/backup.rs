@@ -1,4 +1,4 @@
-//! Export and import of the whole database from the admin page (the format is in [`crate::backup`]).
+//! Export and import of the whole database from the admin page (the format is in [`synchaven_domain::backup`]).
 
 use axum::{
     body::Bytes,
@@ -12,15 +12,14 @@ use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use super::{require_admin, TAG};
-use crate::{
-    accounts,
-    backup::{self, ImportReport},
-    routes::extract::AuthUser,
-    AppState,
-};
+use crate::{routes::extract::AuthUser, AppState};
 use synchaven_core::{
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
+};
+use synchaven_domain::{
+    accounts,
+    backup::{self, ImportReport},
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -57,13 +56,19 @@ pub async fn export(
 ) -> AppResult<impl IntoResponse> {
     require_admin(&state, &auth).await?;
     let user = accounts::load(&state.db, &auth.id).await?;
-    accounts::require_password_and_code(&state, &user, input.current_password.as_deref(), input.code.as_deref())
-        .await?;
+    accounts::require_password_and_code(
+        &state.db,
+        &state.secrets,
+        &user,
+        input.current_password.as_deref(),
+        input.code.as_deref(),
+    )
+    .await?;
     let passphrase = input.passphrase.filter(|p| !p.is_empty());
     if let Some(p) = &passphrase {
         synchaven_core::export_crypto::check_passphrase(p).map_err(AppError::BadRequest)?;
     }
-    let (export, _) = backup::export_db(&state.db, Some(&state.secrets)).await?;
+    let (export, _) = backup::export_db(&state.db, Some(&state.secrets), env!("SYNCHAVEN_VERSION")).await?;
     let mut json = serde_json::to_vec_pretty(&export).map_err(anyhow::Error::from)?;
     if let Some(p) = passphrase {
         // Argon2id is deliberately compute-intensive

@@ -23,7 +23,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use crate::{contacts, AppState};
+use crate::AppState;
 use auth::DavAuth;
 use paths::{parse_target, Target};
 use props::Ctx;
@@ -31,6 +31,7 @@ use synchaven_core::{
     error::{AppError, AppResult},
     i18n::tr,
 };
+use synchaven_domain::contacts;
 use xml::precondition;
 
 pub use auth::AuthCache;

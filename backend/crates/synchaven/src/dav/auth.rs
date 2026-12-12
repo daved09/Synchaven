@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{models::UserRow, AppState};
+use crate::AppState;
 use axum::{
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
@@ -17,6 +17,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use rand::RngCore;
 use sha2::Sha256;
 use synchaven_core::{auth::verify_password, error::AppResult, i18n::tr};
+use synchaven_domain::models::UserRow;
 
 /// Cache of successful sign-ins: sync clients send the password with every
 /// request, but Argon2 is deliberately slow.
@@ -120,7 +121,7 @@ pub(super) async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppRe
     // App passwords are long random strings: a SHA-256 lookup is enough, no cache needed – a deleted one
     // stops working immediately. They can't be guessed, so they are not throttled: someone guessing the account
     // password doesn't stop sync clients that use one.
-    if let Some(app_id) = crate::accounts::app_passwords::check(&state.db, &user.id, password).await? {
+    if let Some(app_id) = synchaven_domain::accounts::app_passwords::check(&state.db, &user.id, password).await? {
         tracing::debug!("CardDAV: account {} signed in with app password {app_id}", user.id);
         return Ok(DavAuth::User(DavUser { id: user.id, name: user.name }));
     }

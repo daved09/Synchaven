@@ -1,4 +1,4 @@
-//! REST endpoints for address books and contacts incl. vCard import/export. The rules are in [`crate::contacts`].
+//! REST endpoints for address books and contacts incl. vCard import/export. The rules are in [`synchaven_domain::contacts`].
 
 use axum::{
     extract::{Path, Query, State},
@@ -11,19 +11,16 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{
-    contacts::{
-        self,
-        store::{AddressBookRow, ContactRow},
-        ContactInput,
-    },
-    routes::extract::AuthUser,
-    AppState,
-};
+use crate::{routes::extract::AuthUser, AppState};
 use synchaven_core::{
     error::{AppResult, ErrorBody},
     time::from_db,
     vcard::{self, ContactData},
+};
+use synchaven_domain::contacts::{
+    self,
+    store::{AddressBookRow, ContactRow},
+    ContactInput,
 };
 
 const TAG: &str = "contacts";

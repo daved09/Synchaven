@@ -15,6 +15,7 @@ WORKDIR /app
 # (add a COPY line for every crate in backend/crates/) and give each member dummy sources.
 COPY backend/Cargo.toml backend/Cargo.lock ./
 COPY backend/crates/core/Cargo.toml crates/core/
+COPY backend/crates/domain/Cargo.toml crates/domain/
 COPY backend/crates/synchaven/Cargo.toml crates/synchaven/
 RUN for dir in crates/*/; do \
         mkdir -p "${dir}src" && echo 'fn main() {}' > "${dir}src/main.rs" && touch "${dir}src/lib.rs"; \
@@ -25,7 +26,7 @@ COPY backend/ ./
 # build.rs reads the version from version.properties (found next to the workspace root)
 COPY version.properties ./
 # touch: COPY keeps old timestamps, Cargo should rebuild the real crates
-RUN touch crates/core/src/lib.rs crates/synchaven/src/main.rs && cargo build --release --locked
+RUN touch crates/core/src/lib.rs crates/domain/src/lib.rs crates/synchaven/src/main.rs && cargo build --release --locked
 
 # ---------- 3. Runtime image ----------
 FROM debian:bookworm-slim

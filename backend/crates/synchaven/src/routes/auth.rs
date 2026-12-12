@@ -1,4 +1,4 @@
-//! Registration, sign-in and the own profile. The rules are in [`crate::accounts`].
+//! Registration, sign-in and the own profile. The rules are in [`synchaven_domain::accounts`].
 
 use axum::{extract::State, http::StatusCode, Json};
 use chrono::{DateTime, Utc};
@@ -6,13 +6,12 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{
+use crate::{routes::extract::AuthUser, AppState};
+use synchaven_core::error::{AppResult, ErrorBody};
+use synchaven_domain::{
     accounts::{self, ProfileUpdate, Registration},
     models::{User, UserRow},
-    routes::extract::AuthUser,
-    AppState,
 };
-use synchaven_core::error::{AppResult, ErrorBody};
 
 const TAG: &str = "account";
 
@@ -106,7 +105,7 @@ pub async fn register(
     State(state): State<AppState>,
     Json(input): Json<Registration>,
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
-    let user = accounts::register(&state, input).await?;
+    let user = accounts::register(&state.db, &state.settings, &state.setup, input).await?;
     Ok((StatusCode::CREATED, respond(&state, user)?))
 }
 
@@ -123,7 +122,15 @@ pub async fn register(
         (status = 429, body = ErrorBody, description = "Too many failed attempts"),
     ))]
 pub async fn login(State(state): State<AppState>, Json(input): Json<LoginInput>) -> AppResult<Json<AuthResponse>> {
-    let user = accounts::sign_in(&state, &input.email, &input.password, input.code.as_deref()).await?;
+    let user = accounts::sign_in(
+        &state.db,
+        &state.login_throttle,
+        &state.secrets,
+        &input.email,
+        &input.password,
+        input.code.as_deref(),
+    )
+    .await?;
     respond(&state, user)
 }
 

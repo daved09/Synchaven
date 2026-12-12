@@ -34,10 +34,10 @@ fn cli_passphrase(file: Option<&str>) -> anyhow::Result<Option<String>> {
     Ok(std::env::var(PASSPHRASE_ENV).ok().filter(|p| !p.is_empty()))
 }
 
-/// Runs `export`/`import`. `None` if `cmd` is neither of these commands.
-pub async fn run_cli(cmd: &str, args: &[String]) -> Option<anyhow::Result<()>> {
+/// Runs `export`/`import`. `None` if `cmd` is neither of these commands. `app_version` is recorded in exports.
+pub async fn run_cli(cmd: &str, args: &[String], app_version: &str) -> Option<anyhow::Result<()>> {
     match cmd {
-        "export" => Some(export_cli(args).await),
+        "export" => Some(export_cli(args, app_version).await),
         "import" => Some(import_cli(args).await),
         _ => None,
     }
@@ -70,7 +70,7 @@ fn write_private(path: &str, data: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-async fn export_cli(args: &[String]) -> anyhow::Result<()> {
+async fn export_cli(args: &[String], app_version: &str) -> anyhow::Result<()> {
     let mut passphrase_file = None;
     let mut target = None;
     let mut it = args.iter();
@@ -91,7 +91,7 @@ async fn export_cli(args: &[String]) -> anyhow::Result<()> {
     }
     let db = open(false).await?;
     let secrets = SecretBox::load(&synchaven_core::config::data_dir_from_env())?;
-    let (export, summary) = export_db(&db, secrets.as_ref()).await?;
+    let (export, summary) = export_db(&db, secrets.as_ref(), app_version).await?;
     db.close().await;
 
     let mut json = serde_json::to_vec_pretty(&export)?;

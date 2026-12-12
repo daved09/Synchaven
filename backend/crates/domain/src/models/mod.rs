@@ -1,5 +1,5 @@
 //! Database rows (`…Row`), API responses and API inputs (`…Input`) of calendars, events, tasks and accounts.
-//! Address books and contacts have theirs in [`crate::contacts`] and [`crate::routes::contacts`].
+//! Address books and contacts have theirs in [`crate::contacts`] and the server's `routes::contacts`.
 
 mod calendars;
 mod events;

@@ -159,9 +159,10 @@ pub struct Feed {
 }
 
 impl Fetcher {
-    pub fn new(allow_private: bool) -> anyhow::Result<Self> {
+    /// `user_agent` is sent with every request (the server passes its name and version).
+    pub fn new(allow_private: bool, user_agent: &str) -> anyhow::Result<Self> {
         let client = reqwest::Client::builder()
-            .user_agent(concat!("Synchaven/", env!("SYNCHAVEN_VERSION"), " (calendar subscription)"))
+            .user_agent(user_agent)
             .timeout(TIMEOUT)
             .connect_timeout(StdDuration::from_secs(10))
             .dns_resolver(Arc::new(Resolver { allow_private }))

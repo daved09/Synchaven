@@ -122,39 +122,42 @@ pub async fn list(
 
     let rows: Vec<EventRow> = qb.build_query_as().fetch_all(&state.db).await?;
 
-    let mut out = Vec::new();
-    for row in rows {
-        let birth_year = row.birth_year;
-        let ev: Event = row.into();
-        let duration = ev.end - ev.start;
-        let recurring = ev.rrule.is_some();
-        for start in recurrence::occurrences(&ev, q.start, q.end) {
-            out.push(Occurrence {
-                id: if recurring { format!("{}_{}", ev.id, start.timestamp()) } else { ev.id.clone() },
-                event_id: ev.id.clone(),
-                calendar_id: ev.calendar_id.clone(),
-                title: if ev.contact_id.is_some() {
-                    birthdays::occurrence_title(&ev.title, birth_year, start.year())
-                } else {
-                    ev.title.clone()
-                },
-                description: ev.description.clone(),
-                location: ev.location.clone(),
-                start,
-                end: start + duration,
-                all_day: ev.all_day,
-                timezone: ev.timezone.clone(),
-                recurring,
-                rrule: ev.rrule.clone(),
-                contact_id: ev.contact_id.clone(),
-                contact_ids: ev.contact_ids.clone(),
-                read_only: ev.read_only,
-                reminders: ev.reminders.clone(),
-            });
-        }
-    }
+    let mut out: Vec<Occurrence> = rows.into_iter().flat_map(|row| occurrences(row, q.start, q.end)).collect();
     out.sort_by(|a, b| a.start.cmp(&b.start).then(b.all_day.cmp(&a.all_day)).then(a.title.cmp(&b.title)));
     Ok(Json(out))
+}
+
+/// The occurrences of an event between `start` and `end` (one for a single event).
+fn occurrences(row: EventRow, start: DateTime<Utc>, end: DateTime<Utc>) -> Vec<Occurrence> {
+    let birth_year = row.birth_year;
+    let ev: Event = row.into();
+    let duration = ev.end - ev.start;
+    let recurring = ev.rrule.is_some();
+    recurrence::occurrences(&ev, start, end)
+        .into_iter()
+        .map(|start| Occurrence {
+            id: if recurring { format!("{}_{}", ev.id, start.timestamp()) } else { ev.id.clone() },
+            event_id: ev.id.clone(),
+            calendar_id: ev.calendar_id.clone(),
+            title: if ev.contact_id.is_some() {
+                birthdays::occurrence_title(&ev.title, birth_year, start.year())
+            } else {
+                ev.title.clone()
+            },
+            description: ev.description.clone(),
+            location: ev.location.clone(),
+            start,
+            end: start + duration,
+            all_day: ev.all_day,
+            timezone: ev.timezone.clone(),
+            recurring,
+            rrule: ev.rrule.clone(),
+            contact_id: ev.contact_id.clone(),
+            contact_ids: ev.contact_ids.clone(),
+            read_only: ev.read_only,
+            reminders: ev.reminders.clone(),
+        })
+        .collect()
 }
 
 /// All events of a calendar without expansion (series as one entry with `rrule`/`exdates`) –
@@ -317,10 +320,7 @@ pub async fn add_exdate(
     if ev.rrule.is_none() {
         return Err(AppError::BadRequest(tr!("event.not_recurring")));
     }
-    if !ev.exdates.contains(&input.occurrence_start) {
-        ev.exdates.push(input.occurrence_start);
-        ev.exdates.sort();
-    }
+    events::add_exdate(&mut ev.exdates, input.occurrence_start);
     sqlx::query("UPDATE events SET exdates = ?, updated_at = ? WHERE id = ?")
         .bind(events::exdates_json(&ev.exdates))
         .bind(time::to_db(time::now()))

@@ -190,6 +190,16 @@ pub fn new_uid() -> String {
     format!("{}@synchaven", uuid::Uuid::new_v4())
 }
 
+/// Adds an exception date to a series' sorted list; `false` if it was already there.
+pub fn add_exdate(exdates: &mut Vec<DateTime<Utc>>, at: DateTime<Utc>) -> bool {
+    if exdates.contains(&at) {
+        return false;
+    }
+    exdates.push(at);
+    exdates.sort();
+    true
+}
+
 /// Exception dates as stored in `events.exdates` (JSON list of database timestamps).
 pub fn exdates_json(exdates: &[DateTime<Utc>]) -> String {
     let list: Vec<String> = exdates.iter().map(|d| time::to_db(*d)).collect();

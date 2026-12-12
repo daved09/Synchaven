@@ -11,7 +11,7 @@ use super::calendars::{ensure_writable, owned_calendar};
 use crate::{
     auth::AuthUser,
     error::{AppError, AppResult},
-    events::{new_uid, upsert, EventData},
+    events::{add_exdate, exdates_json, new_uid, upsert, EventData},
     ical,
     models::{Event, EventInput, EventRow},
     reminders, time, AppState,
@@ -153,11 +153,9 @@ pub async fn import(
             .await?;
         if let Some(m) = master {
             let mut ev: Event = m.into();
-            if ev.rrule.is_some() && !ev.exdates.contains(&rid) {
-                ev.exdates.push(rid);
-                ev.exdates.sort();
+            if ev.rrule.is_some() && add_exdate(&mut ev.exdates, rid) {
                 sqlx::query("UPDATE events SET exdates = ? WHERE id = ?")
-                    .bind(crate::events::exdates_json(&ev.exdates))
+                    .bind(exdates_json(&ev.exdates))
                     .bind(&ev.id)
                     .execute(&state.db)
                     .await?;

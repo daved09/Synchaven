@@ -150,3 +150,12 @@ async fn queries_without_the_column_have_no_links() {
         sqlx::query_as::<_, EventRow>("SELECT * FROM events WHERE id = 'e1'").fetch_one(&db).await.unwrap().into();
     assert!(ev.contact_ids.is_empty());
 }
+
+#[test]
+fn exdates_are_added_once_and_sorted() {
+    let at = |s: &str| s.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    let mut list = vec![at("2027-01-18T18:00:00Z")];
+    assert!(add_exdate(&mut list, at("2027-01-11T18:00:00Z")));
+    assert!(!add_exdate(&mut list, at("2027-01-18T18:00:00Z")));
+    assert_eq!(list, [at("2027-01-11T18:00:00Z"), at("2027-01-18T18:00:00Z")]);
+}

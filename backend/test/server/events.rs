@@ -71,3 +71,56 @@ async fn link_contacts_to_an_event() {
     let get = app.api(&anna, "GET", &format!("/events/{id}"), Value::Null).await.json();
     assert_eq!(get["contact_ids"], json!([]));
 }
+
+#[tokio::test]
+async fn series_occurrences_and_exdates() {
+    let app = TestApp::start().await;
+    let anna = app.user("anna@example.org").await;
+    let cal = id_of(&app, &anna, "/calendars", json!({ "name": "Privat" })).await;
+    let series = id_of(
+        &app,
+        &anna,
+        "/events",
+        json!({ "calendar_id": cal, "title": "Yoga", "start": "2027-03-01T18:00:00Z",
+                "end": "2027-03-01T19:00:00Z", "rrule": "FREQ=DAILY;COUNT=3" }),
+    )
+    .await;
+    let single = id_of(
+        &app,
+        &anna,
+        "/events",
+        json!({ "calendar_id": cal, "title": "Arzt", "start": "2027-03-02T08:00:00Z",
+                "end": "2027-03-02T09:00:00Z" }),
+    )
+    .await;
+    let list = || async {
+        let r = app.api(&anna, "GET", "/events?start=2027-03-01T00:00:00Z&end=2027-03-05T00:00:00Z", Value::Null).await;
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json().as_array().unwrap().clone()
+    };
+
+    // Series expanded with ids `<event>_<timestamp>`, sorted by start, single events keep their id
+    let all = list().await;
+    let ids: Vec<&str> = all.iter().map(|o| o["id"].as_str().unwrap()).collect();
+    let occ = |ts: i64| format!("{series}_{ts}");
+    assert_eq!(ids, [occ(1_803_924_000), single.clone(), occ(1_804_010_400), occ(1_804_096_800)]);
+    assert_eq!(all[0]["recurring"], json!(true));
+    assert_eq!(all[0]["event_id"], json!(series));
+    assert_eq!(all[0]["end"], json!("2027-03-01T19:00:00Z"));
+    assert_eq!(all[1]["recurring"], json!(false));
+
+    // Excluding an occurrence (twice: no duplicate), sorted
+    for at in ["2027-03-03T18:00:00Z", "2027-03-02T18:00:00Z", "2027-03-02T18:00:00Z"] {
+        let r = app.api(&anna, "POST", &format!("/events/{series}/exdates"), json!({ "occurrence_start": at })).await;
+        assert_eq!(r.status, 200, "{}", r.body);
+    }
+    let ev = app.api(&anna, "GET", &format!("/events/{series}"), Value::Null).await.json();
+    assert_eq!(ev["exdates"], json!(["2027-03-02T18:00:00Z", "2027-03-03T18:00:00Z"]));
+    assert_eq!(list().await.len(), 2);
+
+    // Only for series
+    let r = app
+        .api(&anna, "POST", &format!("/events/{single}/exdates"), json!({ "occurrence_start": "2027-03-02T08:00:00Z" }))
+        .await;
+    assert_eq!(r.status, 400, "{}", r.body);
+}

@@ -19,6 +19,9 @@ use crate::error::ErrorBody;
 
 const TAG: &str = "calendars";
 
+/// Color of a new calendar without a chosen one
+const DEFAULT_COLOR: &str = "#6750A4";
+
 /// The calendar routes (with their events, import and export) together with their OpenAPI description.
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -66,13 +69,17 @@ fn validate(input: &CalendarInput) -> AppResult<(String, Option<String>)> {
     Ok((name, validate::color(input.color.as_deref())?))
 }
 
+/// A failed subscription address or file as an error of the request, in the request's language.
+fn rejected(e: subscriptions::FetchError) -> AppError {
+    AppError::BadRequest(e.message(i18n::current()))
+}
+
 /// Fetches a new subscription's file before anything is stored, so a wrong address is reported right away.
 async fn fetch_new(state: &AppState, source_url: &str) -> AppResult<(reqwest::Url, subscriptions::Feed)> {
-    let lang = i18n::current();
-    let url = subscriptions::normalize_url(source_url).map_err(|e| AppError::BadRequest(e.message(lang)))?;
-    let feed = state.subscriptions.fetch(&url).await.map_err(|e| AppError::BadRequest(e.message(lang)))?;
+    let url = subscriptions::normalize_url(source_url).map_err(rejected)?;
+    let feed = state.subscriptions.fetch(&url).await.map_err(rejected)?;
     // Checks that it is a calendar at all
-    subscriptions::events_of(&feed, "").map_err(|e| AppError::BadRequest(e.message(lang)))?;
+    subscriptions::events_of(&feed, "").map_err(rejected)?;
     Ok((url, feed))
 }
 
@@ -94,7 +101,7 @@ async fn create_subscription(
     };
     let name = validate::name(&name)?;
     let id = uuid::Uuid::new_v4().to_string();
-    let events = subscriptions::events_of(&feed, &id).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?;
+    let events = subscriptions::events_of(&feed, &id).map_err(rejected)?;
     let now = time::to_db(time::now());
     let mut tx = crate::db::begin_write(&state.db).await?;
     sqlx::query(
@@ -105,7 +112,7 @@ async fn create_subscription(
     .bind(&id)
     .bind(user_id)
     .bind(&name)
-    .bind(color.unwrap_or_else(|| "#6750A4".into()))
+    .bind(color.unwrap_or_else(|| DEFAULT_COLOR.into()))
     .bind(input.description.trim())
     .bind(input.visible.unwrap_or(true))
     .bind(subscriptions::KIND)
@@ -183,7 +190,7 @@ pub async fn create(
         .bind(&id)
         .bind(&auth.id)
         .bind(&name)
-        .bind(color.unwrap_or_else(|| "#6750A4".into()))
+        .bind(color.unwrap_or_else(|| DEFAULT_COLOR.into()))
         .bind(input.description.trim())
         .bind(input.visible.unwrap_or(true))
         .bind(defaults.unwrap_or_else(|| reminders::to_json(reminders::DEFAULT_TIMED)))
@@ -218,7 +225,7 @@ pub async fn update(
     // A new address of a subscription: fetch it first, so a wrong one leaves the calendar as it is
     let new_source = match input.source_url.as_deref().map(str::trim) {
         Some(u) if existing.kind == subscriptions::KIND && !u.is_empty() => {
-            let url = subscriptions::normalize_url(u).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?;
+            let url = subscriptions::normalize_url(u).map_err(rejected)?;
             (existing.source_url.as_deref() != Some(url.as_str())).then_some(u)
         }
         _ => None,
@@ -226,10 +233,7 @@ pub async fn update(
     let new_source = match new_source {
         Some(u) => {
             let (url, feed) = fetch_new(&state, u).await?;
-            Some((
-                url,
-                subscriptions::events_of(&feed, &id).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?,
-            ))
+            Some((url, subscriptions::events_of(&feed, &id).map_err(rejected)?))
         }
         None => None,
     };

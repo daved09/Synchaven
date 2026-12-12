@@ -14,7 +14,7 @@ sync) in [API.md](API.md).
 | Build / run | `Makefile`, `Dockerfile`, `docker-compose.yml`, `build.sh`, `docker/entrypoint.sh` | |
 | CI | `.github/workflows/` | `ci.yml` (backend + web), `android.yml`, `docker.yml` (image on `v*` tags), `release.yml` (manual release/pre-release: creates tag + GitHub release, calls the other two) |
 
-The version lives only in `version.properties`; `backend/build.rs` turns it into `SYNCHAVEN_VERSION`, the Makefile
+The version lives only in `version.properties`; `backend/crates/synchaven/build.rs` turns it into `SYNCHAVEN_VERSION`, the Makefile
 and the Android build read it too.
 
 The backend serves everything from one port: REST API under `/api`, CardDAV under `/dav` (plus
@@ -31,6 +31,11 @@ The backend serves everything from one port: REST API under `/api`, CardDAV unde
 - `make fmt` / `make lint` – rustfmt / clippy
 
 ## Backend (`backend/`)
+
+`backend/` is a Cargo workspace (`Cargo.toml` with `[workspace.dependencies]` and the release profile;
+`Cargo.lock` and `target/` stay in `backend/`). Its members live in `crates/*`; currently the only one is the server
+crate `crates/synchaven/` (default member, so `cargo run` in `backend/` starts the server). All paths below are
+relative to `backend/crates/synchaven/` unless they start with `backend/`.
 
 ### Start-up and wiring
 
@@ -90,7 +95,7 @@ A REST request goes **route handler → domain module → database**:
 
 ### Database
 
-SQLite, migrations in `backend/migrations/NNNN_*.sql` (embedded at compile time, applied on start). Add a new
+SQLite, migrations in `backend/crates/synchaven/migrations/NNNN_*.sql` (embedded at compile time, applied on start). Add a new
 numbered file; never edit an existing one. Tables: `users`, `calendars`, `events`, `event_contacts`, `addressbooks`, `contacts`,
 `task_lists`, `tasks`, `push_subscriptions`, `app_passwords`, `server_state`, `settings`.
 
@@ -99,7 +104,7 @@ or columns that clients display need matching triggers there, otherwise live syn
 
 ### Tests
 
-Tests are in `backend/test/`, not next to the code: each source module includes them with
+Tests are in `backend/crates/synchaven/test/`, not next to the code: each source module includes them with
 `#[cfg(test)] #[path = "../test/<name>.rs"] mod tests;`. Integration tests over HTTP are in
 `test/server.rs` + `test/server/*.rs` (helpers in `test/server/support.rs`; `openapi.rs` checks the spec).
 

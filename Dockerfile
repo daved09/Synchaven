@@ -11,16 +11,20 @@ RUN npm run build
 # ---------- 2. Build the backend ----------
 FROM rust:1-slim-bookworm AS api
 WORKDIR /app
-# Build dependencies separately so they stay in the layer cache
+# Build dependencies separately so they stay in the layer cache: copy only the workspace manifests
+# (add a COPY line for every crate in backend/crates/) and give each member dummy sources.
 COPY backend/Cargo.toml backend/Cargo.lock ./
-RUN mkdir src && echo 'fn main() {}' > src/main.rs \
+COPY backend/crates/synchaven/Cargo.toml crates/synchaven/
+RUN for dir in crates/*/; do \
+        mkdir -p "${dir}src" && echo 'fn main() {}' > "${dir}src/main.rs" && touch "${dir}src/lib.rs"; \
+    done \
     && cargo build --release --locked \
-    && rm -rf src target/release/deps/synchaven* target/release/synchaven* target/release/.fingerprint/synchaven-*
+    && rm -rf crates/*/src target/release/deps/*synchaven* target/release/synchaven* target/release/.fingerprint/synchaven*
 COPY backend/ ./
-# build.rs reads the version from version.properties
+# build.rs reads the version from version.properties (found next to the workspace root)
 COPY version.properties ./
 # touch: COPY keeps old timestamps, Cargo should rebuild the real program
-RUN touch src/main.rs && cargo build --release --locked
+RUN touch crates/synchaven/src/main.rs && cargo build --release --locked
 
 # ---------- 3. Runtime image ----------
 FROM debian:bookworm-slim

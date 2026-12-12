@@ -48,8 +48,8 @@ Do not reformat untouched code, rename public things for taste, or introduce new
   keep matching the backend.
 - Translations: backend `locales/{en,de}.json`, frontend `src/locales/{en,de}.json`, Android
   `res/values{,-de}/strings.xml` – when removing or moving keys, do it in both languages.
-- Never edit existing migrations in `backend/migrations/`.
-- Backend tests live in `backend/test/`, included via `#[path = "../test/<name>.rs"]`; if you split a module,
+- Never edit existing migrations in `backend/crates/synchaven/migrations/`.
+- Backend tests live in `backend/crates/synchaven/test/`, included via `#[path = "../test/<name>.rs"]`; if you split a module,
   move/adjust its test include accordingly.
 - If you change where things live, update `docs/code-structure.md` so the map stays correct.
 

@@ -9,17 +9,18 @@
 //! tasks on the due date at [`TASK_ALL_DAY_MINUTE`] in the recipient's time zone.
 
 use crate::i18n::tr;
-use std::{collections::HashMap, time::Duration as StdDuration};
+use std::{collections::HashMap, sync::Arc, time::Duration as StdDuration};
 
 use chrono::{DateTime, Datelike, Duration, Utc};
 use chrono_tz::Tz;
 use serde_json::json;
+use sqlx::SqlitePool;
 
 use crate::{
     birthdays,
     models::{CalendarRow, Event, EventRow, Task, TaskRow},
-    push::{Outcome, Subscription},
-    recurrence, time, AppState,
+    push::{Outcome, Subscription, WebPush},
+    recurrence, time,
 };
 
 pub const MAX_COUNT: usize = 5;
@@ -200,12 +201,12 @@ pub fn task_payload(d: &TaskDue) -> serde_json::Value {
 }
 
 /// Starts the background service.
-pub fn spawn(state: AppState) {
+pub fn spawn(db: SqlitePool, push: Arc<WebPush>) {
     tokio::spawn(async move {
         let now = time::now();
         let saved: Option<(String,)> = sqlx::query_as("SELECT value FROM server_state WHERE key = ?")
             .bind(CHECKPOINT_KEY)
-            .fetch_optional(&state.db)
+            .fetch_optional(&db)
             .await
             .ok()
             .flatten();
@@ -220,7 +221,7 @@ pub fn spawn(state: AppState) {
             if now <= last {
                 continue;
             }
-            match run(&state, last, now).await {
+            match run(&db, &push, last, now).await {
                 Ok(()) => {
                     last = now;
                     let _ = sqlx::query(
@@ -228,7 +229,7 @@ pub fn spawn(state: AppState) {
                     )
                     .bind(CHECKPOINT_KEY)
                     .bind(time::to_db(now))
-                    .execute(&state.db)
+                    .execute(&db)
                     .await;
                 }
                 // The same range is checked again on the next run.
@@ -248,13 +249,13 @@ struct SubRow {
     timezone: String,
 }
 
-async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow::Result<()> {
+async fn run(db: &SqlitePool, push: &WebPush, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow::Result<()> {
     // Disabled accounts get no reminders (their subscriptions are removed when disabling; this also covers older data)
     let subs: Vec<SubRow> = sqlx::query_as(
         "SELECT s.id, s.user_id, s.endpoint, s.p256dh, s.auth, s.timezone FROM push_subscriptions s \
          JOIN users u ON u.id = s.user_id WHERE u.disabled = 0",
     )
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
     let mut by_user: HashMap<&str, Vec<&SubRow>> = HashMap::new();
     for s in &subs {
@@ -266,7 +267,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
         let calendars: HashMap<String, CalendarRow> =
             sqlx::query_as::<_, CalendarRow>("SELECT * FROM calendars WHERE user_id = ?")
                 .bind(user_id)
-                .fetch_all(&state.db)
+                .fetch_all(db)
                 .await?
                 .into_iter()
                 .map(|c| (c.id.clone(), c))
@@ -279,7 +280,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
         .bind(user_id)
         .bind(time::to_db(from - Duration::days(2)))
         .bind(time::to_db(to + Duration::minutes(MAX_BEFORE.into()) + Duration::days(2)))
-        .fetch_all(&state.db)
+        .fetch_all(db)
         .await?;
 
         // Open tasks whose reminder may fall into the time window (all-day: ± 1 day because of the time zone)
@@ -290,7 +291,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
         .bind(user_id)
         .bind(time::to_db(from - Duration::days(2)))
         .bind(time::to_db(to + Duration::days(2)))
-        .fetch_all(&state.db)
+        .fetch_all(db)
         .await?
         .into_iter()
         .map(Task::from)
@@ -315,7 +316,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
                 let body = payload(d).to_string();
                 let ttl = (d.end - to).num_seconds().clamp(60, 86_400) as u64;
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {
-                    deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl)).await;
+                    deliver(db, push, sub, body.as_bytes(), StdDuration::from_secs(ttl)).await;
                 }
                 sent += 1;
             }
@@ -324,7 +325,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
                 // Deliverable until the end of the due date, at least one hour
                 let ttl = 86_400 - (to - d.at).num_seconds().clamp(0, 86_400 - 3_600);
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {
-                    deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl as u64)).await;
+                    deliver(db, push, sub, body.as_bytes(), StdDuration::from_secs(ttl as u64)).await;
                 }
                 sent += 1;
             }
@@ -336,13 +337,13 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
     Ok(())
 }
 
-async fn deliver(state: &AppState, sub: &SubRow, body: &[u8], ttl: StdDuration) {
+async fn deliver(db: &SqlitePool, push: &WebPush, sub: &SubRow, body: &[u8], ttl: StdDuration) {
     let target = Subscription { endpoint: &sub.endpoint, p256dh: &sub.p256dh, auth: &sub.auth };
-    match state.push.send(&target, body, ttl).await {
+    match push.send(&target, body, ttl).await {
         Ok(Outcome::Sent) => {}
         Ok(Outcome::Gone) => {
             tracing::info!("Push subscription {} has expired and is being removed", sub.id);
-            let _ = sqlx::query("DELETE FROM push_subscriptions WHERE id = ?").bind(&sub.id).execute(&state.db).await;
+            let _ = sqlx::query("DELETE FROM push_subscriptions WHERE id = ?").bind(&sub.id).execute(db).await;
         }
         Err(e) => tracing::warn!("Push to subscription {} failed: {e:#}", sub.id),
     }

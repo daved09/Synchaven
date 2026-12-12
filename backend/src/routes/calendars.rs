@@ -289,7 +289,7 @@ pub async fn refresh(
     if cal.kind != subscriptions::KIND {
         return Err(AppError::BadRequest(tr!("calendar.not_subscription")));
     }
-    subscriptions::refresh(&state, &id, i18n::current()).await?;
+    subscriptions::refresh(&state.db, &state.subscriptions, &id, i18n::current()).await?;
     Ok(Json(owned_calendar(&state, &auth.id, &id).await?.into()))
 }
 

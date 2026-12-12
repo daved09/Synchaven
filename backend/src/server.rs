@@ -48,8 +48,8 @@ pub fn router(state: AppState) -> Router {
 
 /// Starts the background tasks, then serves until SIGINT/SIGTERM and lets open requests finish.
 pub async fn serve(state: AppState) -> anyhow::Result<()> {
-    crate::reminders::spawn(state.clone());
-    crate::subscriptions::spawn(state.clone());
+    crate::reminders::spawn(state.db.clone(), state.push.clone());
+    crate::subscriptions::spawn(state.db.clone(), state.subscriptions.clone());
 
     let bind = state.config.bind;
     let app = router(state);

@@ -17,11 +17,12 @@ mod feed;
 mod fetch;
 mod store;
 
-use std::time::Duration as StdDuration;
+use std::{sync::Arc, time::Duration as StdDuration};
 
 use chrono::Duration;
+use sqlx::SqlitePool;
 
-use crate::{error::AppResult, i18n::Lang, time, AppState};
+use crate::{error::AppResult, i18n::Lang, time};
 
 pub use feed::{events_of, feed_name};
 pub use fetch::{normalize_url, Feed, FetchError, Fetcher};
@@ -37,19 +38,24 @@ const CHECK_EVERY: StdDuration = StdDuration::from_secs(10 * 60);
 
 /// Fetches a subscription and stores the result (events or error). `Err` only for database errors;
 /// a failed fetch is returned as `Ok(Some(error))` and stored in `sync_error`.
-pub async fn refresh(state: &AppState, calendar_id: &str, lang: Lang) -> AppResult<Option<FetchError>> {
-    let Some(source_url) = store::source_url(&state.db, calendar_id).await? else { return Ok(None) };
+pub async fn refresh(
+    db: &SqlitePool,
+    fetcher: &Fetcher,
+    calendar_id: &str,
+    lang: Lang,
+) -> AppResult<Option<FetchError>> {
+    let Some(source_url) = store::source_url(db, calendar_id).await? else { return Ok(None) };
 
     let result = match normalize_url(&source_url) {
-        Ok(url) => match state.subscriptions.fetch(&url).await {
+        Ok(url) => match fetcher.fetch(&url).await {
             Ok(feed) => events_of(&feed, calendar_id),
             Err(e) => Err(e),
         },
         Err(e) => Err(e),
     };
     let now = time::to_db(time::now());
-    let _guard = state.subscriptions.apply_lock.lock().await;
-    let mut tx = crate::db::begin_write(&state.db).await?;
+    let _guard = fetcher.apply_lock.lock().await;
+    let mut tx = crate::db::begin_write(db).await?;
     let error = match result {
         Ok(events) => {
             let (changed, removed) = apply(&mut tx, calendar_id, &events).await?;
@@ -71,22 +77,22 @@ pub async fn refresh(state: &AppState, calendar_id: &str, lang: Lang) -> AppResu
 }
 
 /// Starts the background service that refreshes due subscriptions.
-pub fn spawn(state: AppState) {
+pub fn spawn(db: SqlitePool, fetcher: Arc<Fetcher>) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(CHECK_EVERY);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
-            if let Err(e) = refresh_due(&state).await {
+            if let Err(e) = refresh_due(&db, &fetcher).await {
                 tracing::warn!("Could not refresh subscribed calendars: {e:?}");
             }
         }
     });
 }
 
-async fn refresh_due(state: &AppState) -> AppResult<()> {
-    for (id, language) in store::due(&state.db).await? {
-        refresh(state, &id, Lang::from_tag(&language).unwrap_or_default()).await?;
+async fn refresh_due(db: &SqlitePool, fetcher: &Fetcher) -> AppResult<()> {
+    for (id, language) in store::due(db).await? {
+        refresh(db, fetcher, &id, Lang::from_tag(&language).unwrap_or_default()).await?;
     }
     Ok(())
 }

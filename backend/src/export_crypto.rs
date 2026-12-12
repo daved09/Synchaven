@@ -18,7 +18,36 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
-use crate::{backup::ImportError, i18n::tr};
+use crate::i18n::tr;
+
+/// Why an export can't be imported: also returned by the import of the database export
+#[derive(Debug, thiserror::Error)]
+pub enum ImportError {
+    /// File unusable or data doesn't fit (e.g. violated foreign keys)
+    #[error("{0}")]
+    Invalid(String),
+    /// The database already contains data and `replace` is not set
+    #[error("{0}")]
+    NotEmpty(String),
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+impl From<ImportError> for crate::error::AppError {
+    fn from(e: ImportError) -> Self {
+        match e {
+            ImportError::Invalid(m) => Self::BadRequest(m),
+            ImportError::NotEmpty(m) => Self::Conflict(m),
+            ImportError::Other(e) => Self::Internal(e),
+        }
+    }
+}
+
+impl From<sqlx::Error> for ImportError {
+    fn from(e: sqlx::Error) -> Self {
+        Self::Other(e.into())
+    }
+}
 
 pub const FORMAT: &str = "synchaven-export-encrypted";
 const FORMAT_VERSION: u32 = 1;

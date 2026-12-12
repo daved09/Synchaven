@@ -19,6 +19,7 @@
 
 mod cli;
 
+pub use crate::export_crypto::ImportError;
 use crate::{crypto::SecretBox, i18n::tr};
 use std::collections::BTreeMap;
 
@@ -170,34 +171,6 @@ pub struct ImportReport {
     pub summary: Vec<String>,
     /// Skipped tables and columns
     pub warnings: Vec<String>,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ImportError {
-    /// File unusable or data doesn't fit (e.g. violated foreign keys)
-    #[error("{0}")]
-    Invalid(String),
-    /// The database already contains data and `replace` is not set
-    #[error("{0}")]
-    NotEmpty(String),
-    #[error(transparent)]
-    Other(#[from] anyhow::Error),
-}
-
-impl From<ImportError> for crate::error::AppError {
-    fn from(e: ImportError) -> Self {
-        match e {
-            ImportError::Invalid(m) => Self::BadRequest(m),
-            ImportError::NotEmpty(m) => Self::Conflict(m),
-            ImportError::Other(e) => Self::Internal(e),
-        }
-    }
-}
-
-impl From<sqlx::Error> for ImportError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Other(e.into())
-    }
 }
 
 /// Loads an export in a single transaction: all or nothing.

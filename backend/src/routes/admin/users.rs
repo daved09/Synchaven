@@ -15,7 +15,7 @@ use crate::{
     auth::AuthUser,
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
-    time, AppState,
+    AppState,
 };
 
 #[derive(sqlx::FromRow)]
@@ -25,8 +25,8 @@ struct AdminUserRow {
     name: String,
     is_admin: bool,
     disabled: bool,
-    created_at: String,
-    last_login_at: Option<String>,
+    created_at: DateTime<Utc>,
+    last_login_at: Option<DateTime<Utc>>,
     totp_enabled: bool,
     calendars: i64,
     events: i64,
@@ -66,8 +66,8 @@ impl From<AdminUserRow> for AdminUser {
             name: r.name,
             is_admin: r.is_admin,
             disabled: r.disabled,
-            created_at: time::from_db(&r.created_at),
-            last_login_at: r.last_login_at.as_deref().map(time::from_db),
+            created_at: r.created_at,
+            last_login_at: r.last_login_at,
             totp_enabled: r.totp_enabled,
             calendars: r.calendars,
             events: r.events,

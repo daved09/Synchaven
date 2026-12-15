@@ -2,28 +2,28 @@ use super::*;
 
 #[test]
 fn accept_language_picks_preferred_supported_language() {
-    assert_eq!(Lang::from_accept_language("de-DE,de;q=0.9,en;q=0.8"), Some(Lang::De));
-    assert_eq!(Lang::from_accept_language("en-US,en;q=0.9,de;q=0.8"), Some(Lang::En));
-    assert_eq!(Lang::from_accept_language("fr-FR,fr;q=0.9,de;q=0.7,en;q=0.5"), Some(Lang::De));
-    assert_eq!(Lang::from_accept_language("en;q=0.5, de"), Some(Lang::De));
-    assert_eq!(Lang::from_accept_language("de_AT"), Some(Lang::De));
-    assert_eq!(Lang::from_accept_language("de;q=0, en;q=0.1"), Some(Lang::En));
-    assert_eq!(Lang::from_accept_language("fr, *"), None);
-    assert_eq!(Lang::from_accept_language(""), None);
+    assert_eq!(Language::from_accept_language("de-DE,de;q=0.9,en;q=0.8"), Some(Language::De));
+    assert_eq!(Language::from_accept_language("en-US,en;q=0.9,de;q=0.8"), Some(Language::En));
+    assert_eq!(Language::from_accept_language("fr-FR,fr;q=0.9,de;q=0.7,en;q=0.5"), Some(Language::De));
+    assert_eq!(Language::from_accept_language("en;q=0.5, de"), Some(Language::De));
+    assert_eq!(Language::from_accept_language("de_AT"), Some(Language::De));
+    assert_eq!(Language::from_accept_language("de;q=0, en;q=0.1"), Some(Language::En));
+    assert_eq!(Language::from_accept_language("fr, *"), None);
+    assert_eq!(Language::from_accept_language(""), None);
 }
 
 #[test]
 fn tr_uses_language_and_fills_placeholders() {
-    assert_eq!(tr_in!(Lang::En, "event.unknown_time_zone", tz = "Mars/Base"), "Unknown time zone: Mars/Base");
-    assert_eq!(tr_in!(Lang::De, "event.unknown_time_zone", tz = "Mars/Base"), "Unbekannte Zeitzone: Mars/Base");
-    assert_eq!(tr_in!(Lang::De, "error.not_found"), "Nicht gefunden");
+    assert_eq!(tr_in!(Language::En, "event.unknown_time_zone", tz = "Mars/Base"), "Unknown time zone: Mars/Base");
+    assert_eq!(tr_in!(Language::De, "event.unknown_time_zone", tz = "Mars/Base"), "Unbekannte Zeitzone: Mars/Base");
+    assert_eq!(tr_in!(Language::De, "error.not_found"), "Nicht gefunden");
     // Outside of a request: English
     assert_eq!(tr!("error.not_found"), "Not found");
 }
 
 #[tokio::test]
 async fn tr_follows_the_request_language() {
-    let text = REQUEST_LANG.scope(Some(Lang::De), async { tr!("error.not_found") }).await;
+    let text = REQUEST_LANG.scope(Some(Language::De), async { tr!("error.not_found") }).await;
     assert_eq!(text, "Nicht gefunden");
 }
 

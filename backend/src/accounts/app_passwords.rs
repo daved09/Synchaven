@@ -21,8 +21,8 @@ const MAX_NAME_CHARS: usize = 100;
 pub struct AppPasswordRow {
     pub id: String,
     pub name: String,
-    pub created_at: String,
-    pub last_used_at: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
 }
 
 /// A new app password; `password` is shown only this once.

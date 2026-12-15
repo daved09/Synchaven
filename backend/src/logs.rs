@@ -32,7 +32,7 @@ pub struct LogEntry {
 
 /// Level of a log entry
 // Only for the OpenAPI description; entries carry it as a string.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "only describes the OpenAPI schema")]
 #[derive(utoipa::ToSchema)]
 #[schema(rename_all = "UPPERCASE")]
 pub enum LogLevel {

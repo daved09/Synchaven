@@ -10,7 +10,7 @@ use std::{
 
 use reqwest::{redirect, Url};
 
-use crate::i18n::{tr_in, Lang};
+use crate::i18n::{tr_in, Language};
 
 /// Longest address accepted
 const MAX_URL_LEN: usize = 2000;
@@ -33,7 +33,7 @@ pub enum FetchError {
 }
 
 impl FetchError {
-    pub fn message(&self, lang: Lang) -> String {
+    pub fn message(&self, lang: Language) -> String {
         match self {
             Self::InvalidUrl => tr_in!(lang, "subscription.invalid_url"),
             Self::Blocked => tr_in!(lang, "subscription.blocked"),

@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use crate::{reminders, time::from_db};
+use crate::reminders;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct CalendarRow {
     pub id: String,
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
     pub user_id: String,
     pub name: String,
     pub color: String,
@@ -20,13 +20,13 @@ pub struct CalendarRow {
     pub kind: String,
     pub default_reminders: String,
     pub default_all_day_reminders: String,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     /// Subscriptions: address of the .ics file
     pub source_url: Option<String>,
-    pub synced_at: Option<String>,
-    #[allow(dead_code)]
-    pub sync_attempted_at: Option<String>,
+    pub synced_at: Option<DateTime<Utc>>,
+    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
+    pub sync_attempted_at: Option<DateTime<Utc>>,
     pub sync_error: Option<String>,
 }
 
@@ -59,7 +59,7 @@ pub struct Calendar {
 /// Kind of a calendar
 // Stored as a string (see `birthdays::KIND`, `subscriptions::KIND`): this type only describes the allowed values in
 // the OpenAPI description.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "only describes the OpenAPI schema")]
 #[derive(ToSchema)]
 #[schema(rename_all = "lowercase")]
 pub enum CalendarKind {
@@ -83,10 +83,10 @@ impl From<CalendarRow> for Calendar {
             default_reminders: reminders::from_json(&r.default_reminders),
             default_all_day_reminders: reminders::from_json(&r.default_all_day_reminders),
             source_url: r.source_url,
-            synced_at: r.synced_at.as_deref().map(from_db),
+            synced_at: r.synced_at,
             sync_error: r.sync_error,
-            created_at: from_db(&r.created_at),
-            updated_at: from_db(&r.updated_at),
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         }
     }
 }

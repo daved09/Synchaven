@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 
 use super::rules::{etag_of, Indexed};
@@ -16,13 +17,13 @@ use crate::{
 #[derive(Debug, Clone, FromRow)]
 pub struct AddressBookRow {
     pub id: String,
-    #[allow(dead_code)] // read with `SELECT *`
+    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
     pub user_id: String,
     pub name: String,
     pub description: String,
     pub revision: i64,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -33,14 +34,14 @@ pub struct ContactRow {
     pub href: String,
     pub etag: String,
     pub vcard: String,
-    #[allow(dead_code)] // read with `SELECT *`
+    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
     pub kind: String,
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
     pub full_name: String,
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
     pub search: String,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 // ---------- Address books ----------

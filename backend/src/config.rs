@@ -3,7 +3,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use anyhow::Context;
 use rand::RngCore;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     pub bind: SocketAddr,
     pub data_dir: PathBuf,
@@ -17,6 +17,23 @@ pub struct Config {
     pub vapid_subject: String,
     /// Calendar subscriptions may fetch addresses in private networks (home network, localhost)
     pub subscriptions_allow_private: bool,
+}
+
+/// Prints all fields except the JWT secret, so it cannot end up in logs or error messages.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("bind", &self.bind)
+            .field("data_dir", &self.data_dir)
+            .field("static_dir", &self.static_dir)
+            .field("jwt_secret", &"[redacted]")
+            .field("token_ttl_days", &self.token_ttl_days)
+            .field("allow_registration", &self.allow_registration)
+            .field("cors_origins", &self.cors_origins)
+            .field("vapid_subject", &self.vapid_subject)
+            .field("subscriptions_allow_private", &self.subscriptions_allow_private)
+            .finish()
+    }
 }
 
 fn env_or(key: &str, default: &str) -> String {
@@ -54,8 +71,14 @@ impl Config {
 
         let vapid_subject = env_or("VAPID_SUBJECT", "mailto:synchaven@example.org");
 
-        let jwt_secret = match std::env::var("JWT_SECRET").ok().filter(|s| s.len() >= 32) {
-            Some(s) => s,
+        let jwt_secret = match std::env::var("JWT_SECRET").ok().filter(|s| !s.is_empty()) {
+            Some(s) if s.len() >= 32 => s,
+            Some(_) => {
+                tracing::warn!(
+                    "JWT_SECRET is shorter than 32 characters and is ignored; using the secret in the data directory"
+                );
+                load_or_create_secret(&data_dir)?
+            }
             None => load_or_create_secret(&data_dir)?,
         };
 

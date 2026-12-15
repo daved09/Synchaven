@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use super::{KIND, REFRESH_EVERY, RETRY_AFTER};
-use crate::{error::AppResult, events::EventData, models::EventRow, time};
+use crate::{error::AppResult, events::EventData, i18n::Language, models::EventRow, time};
 
 /// Replaces the calendar's events with those of the file; unchanged events are not touched.
 /// Returns (added or changed, removed).
@@ -27,8 +27,8 @@ pub async fn apply(
                 if ev.title == d.title
                     && ev.description == d.description
                     && ev.location == d.location
-                    && ev.start_at == start
-                    && ev.end_at == end
+                    && time::to_db(ev.start_at) == start
+                    && time::to_db(ev.end_at) == end
                     && ev.all_day == d.all_day
                     && ev.timezone == d.timezone
                     && ev.rrule == d.rrule
@@ -124,7 +124,7 @@ pub(super) async fn mark_failed(
 }
 
 /// Subscriptions of active accounts that are due for a refresh, longest waiting first, with their owner's language.
-pub(super) async fn due(db: &SqlitePool) -> AppResult<Vec<(String, String)>> {
+pub(super) async fn due(db: &SqlitePool) -> AppResult<Vec<(String, Language)>> {
     let now = time::now();
     Ok(sqlx::query_as(
         "SELECT c.id, u.language FROM calendars c JOIN users u ON u.id = c.user_id

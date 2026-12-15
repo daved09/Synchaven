@@ -9,7 +9,7 @@ async fn db() -> SqlitePool {
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     for user in ["u1", "u2"] {
         sqlx::query(
-            "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES (?, ?, ?, 'x', 'now', 'now')",
+            "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES (?, ?, ?, 'x', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
         )
         .bind(user)
         .bind(format!("{user}@example.org"))
@@ -36,12 +36,12 @@ async fn bumps(db: &SqlitePool, sql: &str) {
 #[tokio::test]
 async fn every_change_increases_the_counter() {
     let db = db().await;
-    bumps(&db, "INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', 'now', 'now')").await;
+    bumps(&db, "INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").await;
     bumps(&db, "UPDATE calendars SET visible = 0 WHERE id = 'c'").await;
     bumps(
         &db,
         "INSERT INTO events (id, calendar_id, uid, title, start_at, end_at, created_at, updated_at)
-                VALUES ('e', 'c', 'e@x', 'E', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z', 'now', 'now')",
+                VALUES ('e', 'c', 'e@x', 'E', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
     )
     .await;
     bumps(&db, "UPDATE events SET exdates = '[]' WHERE id = 'e'").await;
@@ -49,20 +49,20 @@ async fn every_change_increases_the_counter() {
 
     bumps(
         &db,
-        "INSERT INTO addressbooks (id, user_id, name, created_at, updated_at) VALUES ('b', 'u1', 'B', 'now', 'now')",
+        "INSERT INTO addressbooks (id, user_id, name, created_at, updated_at) VALUES ('b', 'u1', 'B', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
     )
     .await;
     bumps(
         &db,
         "INSERT INTO contacts (id, addressbook_id, uid, href, etag, vcard, full_name, created_at, updated_at)
-                VALUES ('p', 'b', 'p@x', 'p.vcf', '1', 'BEGIN:VCARD', 'P', 'now', 'now')",
+                VALUES ('p', 'b', 'p@x', 'p.vcf', '1', 'BEGIN:VCARD', 'P', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
     )
     .await;
     bumps(&db, "UPDATE contacts SET href = 'q.vcf' WHERE id = 'p'").await;
     bumps(&db, "DELETE FROM contacts WHERE id = 'p'").await;
 
-    bumps(&db, "INSERT INTO task_lists (id, user_id, name, color, created_at, updated_at) VALUES ('l', 'u1', 'L', '#000', 'now', 'now')").await;
-    bumps(&db, "INSERT INTO tasks (id, list_id, title, created_at, updated_at) VALUES ('t', 'l', 'T', 'now', 'now')")
+    bumps(&db, "INSERT INTO task_lists (id, user_id, name, color, created_at, updated_at) VALUES ('l', 'u1', 'L', '#000', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").await;
+    bumps(&db, "INSERT INTO tasks (id, list_id, title, created_at, updated_at) VALUES ('t', 'l', 'T', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')")
         .await;
     bumps(&db, "UPDATE tasks SET position = 3 WHERE id = 't'").await;
     bumps(&db, "DELETE FROM tasks WHERE id = 't'").await;
@@ -73,7 +73,7 @@ async fn every_change_increases_the_counter() {
 #[tokio::test]
 async fn fetching_a_subscription_without_changes_is_not_counted() {
     let db = db().await;
-    sqlx::query("INSERT INTO calendars (id, user_id, name, color, kind, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', 'subscription', 'now', 'now')")
+    sqlx::query("INSERT INTO calendars (id, user_id, name, color, kind, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', 'subscription', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')")
         .execute(&db)
         .await
         .unwrap();
@@ -89,7 +89,7 @@ async fn fetching_a_subscription_without_changes_is_not_counted() {
 #[tokio::test]
 async fn deleting_a_user_still_works() {
     let db = db().await;
-    sqlx::query("INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', 'now', 'now')")
+    sqlx::query("INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')")
         .execute(&db)
         .await
         .unwrap();

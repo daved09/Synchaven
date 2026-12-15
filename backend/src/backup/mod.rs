@@ -27,7 +27,7 @@ use anyhow::{bail, Context};
 pub use cli::run_cli;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use sqlx::{sqlite::SqlitePool, Column, Row, SqliteConnection, TypeInfo, ValueRef};
+use sqlx::{sqlite::SqlitePool, Column, Connection, Row, SqliteConnection, TypeInfo, ValueRef};
 
 const FORMAT: &str = "synchaven-export";
 
@@ -204,21 +204,13 @@ impl From<sqlx::Error> for ImportError {
 /// The schema must already be current (migrations have run).
 pub async fn import_db(db: &SqlitePool, export: &Export, replace: bool) -> Result<ImportReport, ImportError> {
     let mut conn = db.acquire().await?;
-    // IMMEDIATE: take the write lock right away so the running server doesn't write in between
-    sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
-    match import_rows(&mut conn, export, replace).await {
-        Ok(report) => match sqlx::query("COMMIT").execute(&mut *conn).await {
-            Ok(_) => Ok(report),
-            Err(e) => {
-                let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
-                Err(ImportError::Invalid(tr!("backup.inconsistent", error = e)))
-            }
-        },
-        Err(e) => {
-            let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
-            Err(e)
-        }
-    }
+    // IMMEDIATE: take the write lock right away so the running server doesn't write in between.
+    // If `import_rows` fails, dropping `tx` rolls the transaction back.
+    let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
+    let report = import_rows(&mut tx, export, replace).await?;
+    // Deferred foreign keys are checked on COMMIT; a failed COMMIT is rolled back by sqlx.
+    tx.commit().await.map_err(|e| ImportError::Invalid(tr!("backup.inconsistent", error = e)))?;
+    Ok(report)
 }
 
 async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool) -> Result<ImportReport, ImportError> {

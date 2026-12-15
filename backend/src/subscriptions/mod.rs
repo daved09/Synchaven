@@ -21,7 +21,7 @@ use std::time::Duration as StdDuration;
 
 use chrono::Duration;
 
-use crate::{error::AppResult, i18n::Lang, time, AppState};
+use crate::{error::AppResult, i18n::Language, time, AppState};
 
 pub use feed::{events_of, feed_name};
 pub use fetch::{normalize_url, Feed, FetchError, Fetcher};
@@ -37,7 +37,7 @@ const CHECK_EVERY: StdDuration = StdDuration::from_secs(10 * 60);
 
 /// Fetches a subscription and stores the result (events or error). `Err` only for database errors;
 /// a failed fetch is returned as `Ok(Some(error))` and stored in `sync_error`.
-pub async fn refresh(state: &AppState, calendar_id: &str, lang: Lang) -> AppResult<Option<FetchError>> {
+pub async fn refresh(state: &AppState, calendar_id: &str, lang: Language) -> AppResult<Option<FetchError>> {
     let Some(source_url) = store::source_url(&state.db, calendar_id).await? else { return Ok(None) };
 
     let result = match normalize_url(&source_url) {
@@ -85,8 +85,8 @@ pub fn spawn(state: AppState) {
 }
 
 async fn refresh_due(state: &AppState) -> AppResult<()> {
-    for (id, language) in store::due(&state.db).await? {
-        refresh(state, &id, Lang::from_tag(&language).unwrap_or_default()).await?;
+    for (id, lang) in store::due(&state.db).await? {
+        refresh(state, &id, lang).await?;
     }
     Ok(())
 }

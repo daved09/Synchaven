@@ -19,7 +19,6 @@ use crate::{
         ContactInput,
     },
     error::{AppResult, ErrorBody},
-    time::from_db,
     vcard::{self, ContactData},
     AppState,
 };
@@ -58,8 +57,8 @@ impl AddressBook {
             name: r.name,
             description: r.description,
             contact_count,
-            created_at: from_db(&r.created_at),
-            updated_at: from_db(&r.updated_at),
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         }
     }
 }
@@ -101,8 +100,8 @@ impl Contact {
             data: vcard::extract(&card),
             has_photo: photo.is_some(),
             photo: if with_photo { photo } else { None },
-            created_at: from_db(&r.created_at),
-            updated_at: from_db(&r.updated_at),
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         }
     }
 }

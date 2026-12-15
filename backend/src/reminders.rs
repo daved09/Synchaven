@@ -199,6 +199,15 @@ pub fn task_payload(d: &TaskDue) -> serde_json::Value {
     })
 }
 
+/// Time of the saved checkpoint of the reminder service; `None` (with a warning) if the saved value is invalid.
+fn checkpoint(value: &str) -> Option<DateTime<Utc>> {
+    let time = time::from_db(value);
+    if time.is_none() {
+        tracing::warn!("Ignoring invalid reminder checkpoint {value:?}");
+    }
+    time
+}
+
 /// Starts the background service.
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
@@ -209,7 +218,8 @@ pub fn spawn(state: AppState) {
             .await
             .ok()
             .flatten();
-        let mut last = saved.map(|(v,)| time::from_db(&v)).filter(|t| *t <= now).unwrap_or(now).max(now - MAX_CATCH_UP);
+        let mut last =
+            saved.and_then(|(v,)| checkpoint(&v)).filter(|t| *t <= now).unwrap_or(now).max(now - MAX_CATCH_UP);
 
         tracing::info!("Reminder service started (checking from {})", time::to_db(last));
         let mut ticker = tokio::time::interval(INTERVAL);
@@ -223,13 +233,16 @@ pub fn spawn(state: AppState) {
             match run(&state, last, now).await {
                 Ok(()) => {
                     last = now;
-                    let _ = sqlx::query(
+                    if let Err(e) = sqlx::query(
                         "INSERT INTO server_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     )
                     .bind(CHECKPOINT_KEY)
                     .bind(time::to_db(now))
                     .execute(&state.db)
-                    .await;
+                    .await
+                    {
+                        tracing::warn!("Could not save the reminder checkpoint: {e:#}");
+                    }
                 }
                 // The same range is checked again on the next run.
                 Err(e) => tracing::warn!("Could not check reminders: {e:#}"),

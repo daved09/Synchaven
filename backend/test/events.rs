@@ -13,9 +13,9 @@ async fn db() -> SqlitePool {
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     for n in ["1", "2"] {
         for sql in [
-            "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES ('u' || ?1, 'u' || ?1 || '@example.org', 'U', 'x', 'now', 'now')",
-            "INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c' || ?1, 'u' || ?1, 'C', '#000', 'now', 'now')",
-            "INSERT INTO addressbooks (id, user_id, name, created_at, updated_at) VALUES ('b' || ?1, 'u' || ?1, 'B', 'now', 'now')",
+            "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES ('u' || ?1, 'u' || ?1 || '@example.org', 'U', 'x', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            "INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c' || ?1, 'u' || ?1, 'C', '#000', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            "INSERT INTO addressbooks (id, user_id, name, created_at, updated_at) VALUES ('b' || ?1, 'u' || ?1, 'B', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
         ] {
             sqlx::query(sql).bind(n).execute(&db).await.unwrap();
         }
@@ -23,7 +23,7 @@ async fn db() -> SqlitePool {
     for (id, book) in [("anna", "b1"), ("ben", "b1"), ("carl", "b2")] {
         sqlx::query(
             "INSERT INTO contacts (id, addressbook_id, uid, href, etag, vcard, full_name, created_at, updated_at)
-             VALUES (?1, ?2, ?1, ?1 || '.vcf', '1', 'BEGIN:VCARD', ?1, 'now', 'now')",
+             VALUES (?1, ?2, ?1, ?1 || '.vcf', '1', 'BEGIN:VCARD', ?1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
         )
         .bind(id)
         .bind(book)
@@ -33,7 +33,7 @@ async fn db() -> SqlitePool {
     }
     sqlx::query(
         "INSERT INTO events (id, calendar_id, uid, title, start_at, end_at, created_at, updated_at)
-         VALUES ('e1', 'c1', 'e1@x', 'Lunch', '2026-12-01T12:00:00Z', '2026-12-01T13:00:00Z', 'now', 'now')",
+         VALUES ('e1', 'c1', 'e1@x', 'Lunch', '2026-12-01T12:00:00Z', '2026-12-01T13:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
     )
     .execute(&db)
     .await

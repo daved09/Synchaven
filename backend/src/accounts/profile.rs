@@ -12,11 +12,9 @@ use crate::{
     auth,
     error::{AppError, AppResult},
     i18n::{self, tr},
+    models::ViewMode,
     time,
 };
-
-/// Views of the calendar a user can choose as default
-const VIEW_MODES: [&str; 4] = ["month", "week", "day", "list"];
 
 /// Changes to the own account; missing fields keep their value.
 #[derive(Deserialize, ToSchema)]
@@ -27,7 +25,9 @@ pub struct ProfileUpdate {
     current_password: Option<String>,
     /// Needs `current_password`; ends all other sessions, push subscriptions and app passwords
     new_password: Option<String>,
-    #[schema(value_type = Option<crate::models::ViewMode>)]
+    // Strings rather than `ViewMode`/`Language`: an unknown value is answered with 400 and a translated message
+    // instead of the JSON extractor's 422.
+    #[schema(value_type = Option<ViewMode>)]
     default_view: Option<String>,
     #[schema(value_type = Option<crate::models::Language>)]
     language: Option<String>,
@@ -42,7 +42,7 @@ pub async fn update_profile(db: &SqlitePool, user_id: &str, input: ProfileUpdate
     let mut name = user.name.clone();
     let mut email = user.email.clone();
     let mut hash = user.password_hash.clone();
-    let mut default_view = user.default_view.clone();
+    let mut default_view = user.default_view;
 
     if let Some(n) = input.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
         name = n.chars().take(MAX_NAME_CHARS).collect();
@@ -65,17 +65,14 @@ pub async fn update_profile(db: &SqlitePool, user_id: &str, input: ProfileUpdate
     }
     let language = i18n::parse_choice(input.language.as_deref())?;
     if let Some(v) = input.default_view.as_deref() {
-        if !VIEW_MODES.contains(&v) {
-            return Err(AppError::BadRequest(tr!("auth.invalid_default_view")));
-        }
-        default_view = v.to_string();
+        default_view = ViewMode::parse(v).ok_or_else(|| AppError::BadRequest(tr!("auth.invalid_default_view")))?;
     }
     if let Some(pw) = new_password {
         check_password(pw)?;
         hash = hash_password(pw).await?;
     }
 
-    let changed_language = language.filter(|l| l.code() != user.language);
+    let changed_language = language.filter(|l| *l != user.language);
     let mut tx = crate::db::begin_write(db).await?;
     sqlx::query(
         "UPDATE users SET name = ?, email = ?, password_hash = ?, default_view = ?, language = ?, updated_at = ?, \
@@ -84,8 +81,8 @@ pub async fn update_profile(db: &SqlitePool, user_id: &str, input: ProfileUpdate
     .bind(&name)
     .bind(&email)
     .bind(&hash)
-    .bind(&default_view)
-    .bind(language.map_or(user.language.as_str(), |l| l.code()))
+    .bind(default_view)
+    .bind(language.unwrap_or(user.language))
     .bind(time::to_db(time::now()))
     // A new password ends all sessions – e.g. on a device that someone else got hold of
     .bind(new_password.is_some())

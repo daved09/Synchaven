@@ -19,7 +19,7 @@ fn input(due: Option<chrono::DateTime<chrono::Utc>>, all_day: bool) -> TaskInput
 fn all_day_due_is_midnight_utc() {
     let due = chrono::Utc.with_ymd_and_hms(2026, 11, 24, 15, 30, 0).unwrap();
     let d = validate_task(input(Some(due), true)).unwrap();
-    assert_eq!(d.due.as_deref(), Some("2026-11-24T00:00:00Z"));
+    assert_eq!(d.due.map(time::to_db).as_deref(), Some("2026-11-24T00:00:00Z"));
     assert_eq!(d.title, "Einkaufen");
     assert_eq!(d.notes, "Milch");
 }
@@ -28,7 +28,7 @@ fn all_day_due_is_midnight_utc() {
 fn timed_due_keeps_time_and_no_due_is_all_day() {
     let due = chrono::Utc.with_ymd_and_hms(2026, 11, 24, 15, 30, 0).unwrap();
     let d = validate_task(input(Some(due), false)).unwrap();
-    assert_eq!(d.due.as_deref(), Some("2026-11-24T15:30:00Z"));
+    assert_eq!(d.due.map(time::to_db).as_deref(), Some("2026-11-24T15:30:00Z"));
     assert!(!d.all_day);
     let d = validate_task(input(None, false)).unwrap();
     assert!(d.due.is_none() && d.all_day);
@@ -59,15 +59,15 @@ fn completed_at_is_kept_while_completed() {
         notes: String::new(),
         due_at: None,
         all_day: true,
-        completed_at: Some("2026-01-01T00:00:00Z".into()),
+        completed_at: Some(chrono::Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()),
         position: 0,
         rrule: None,
         timezone: "UTC".into(),
-        created_at: String::new(),
-        updated_at: String::new(),
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        updated_at: chrono::DateTime::UNIX_EPOCH,
     };
-    assert_eq!(completed_at(&row, Some(true)).as_deref(), Some("2026-01-01T00:00:00Z"));
-    assert_eq!(completed_at(&row, None).as_deref(), Some("2026-01-01T00:00:00Z"));
+    assert_eq!(completed_at(&row, Some(true)).map(time::to_db).as_deref(), Some("2026-01-01T00:00:00Z"));
+    assert_eq!(completed_at(&row, None).map(time::to_db).as_deref(), Some("2026-01-01T00:00:00Z"));
     assert_eq!(completed_at(&row, Some(false)), None);
 }
 
@@ -122,14 +122,14 @@ fn kept_recurrence_is_dropped_without_due_date() {
         parent_id: None,
         title: "x".into(),
         notes: String::new(),
-        due_at: Some("2026-11-24T00:00:00Z".into()),
+        due_at: Some(chrono::Utc.with_ymd_and_hms(2026, 11, 24, 0, 0, 0).unwrap()),
         all_day: true,
         completed_at: None,
         position: 0,
         rrule: Some("FREQ=DAILY".into()),
         timezone: "Europe/Berlin".into(),
-        created_at: String::new(),
-        updated_at: String::new(),
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        updated_at: chrono::DateTime::UNIX_EPOCH,
     };
     let due = chrono::Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap();
     // Field missing (older clients): the rule and time zone are kept ...

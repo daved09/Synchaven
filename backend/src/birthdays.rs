@@ -12,7 +12,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::{
     error::AppResult,
-    i18n::{tr_in, Lang},
+    i18n::{tr_in, Language},
     models::EventRow,
     time,
     vcard::{self},
@@ -24,7 +24,7 @@ const COLOR: &str = "#D81B60";
 const NO_YEAR: i32 = 2000;
 
 /// Returns the ID of the birthday calendar and creates it if needed.
-pub async fn ensure_calendar(conn: &mut SqliteConnection, user_id: &str, lang: Lang) -> AppResult<String> {
+pub async fn ensure_calendar(conn: &mut SqliteConnection, user_id: &str, lang: Language) -> AppResult<String> {
     let now = time::to_db(time::now());
     sqlx::query(
         "INSERT INTO calendars (id, user_id, name, color, description, visible, kind, created_at, updated_at)
@@ -81,13 +81,13 @@ pub fn occurrence_title(title: &str, birth_year: Option<i64>, occurrence_year: i
     }
 }
 
-pub fn description_for(date: NaiveDate, year: Option<i32>, lang: Lang) -> String {
+pub fn description_for(date: NaiveDate, year: Option<i32>, lang: Language) -> String {
     if year.is_none() {
         return String::new();
     }
     let date = match lang {
-        Lang::En => date.format("%B %-d, %Y"),
-        Lang::De => date.format("%d.%m.%Y"),
+        Language::En => date.format("%B %-d, %Y"),
+        Language::De => date.format("%d.%m.%Y"),
     };
     tr_in!(lang, "birthdays.born_on", date = date)
 }
@@ -98,14 +98,14 @@ fn uid_for(contact_id: &str) -> String {
 
 /// Create, update or remove a contact's birthday event.
 pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppResult<()> {
-    let row: Option<(String, String, String, String)> = sqlx::query_as(
+    let row: Option<(String, String, String, Language)> = sqlx::query_as(
         "SELECT c.vcard, c.kind, b.user_id, u.language FROM contacts c
          JOIN addressbooks b ON b.id = c.addressbook_id JOIN users u ON u.id = b.user_id WHERE c.id = ?",
     )
     .bind(contact_id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((text, kind, user_id, language)) = row else {
+    let Some((text, kind, user_id, lang)) = row else {
         return Ok(());
     };
     let wanted = if kind == "group" {
@@ -127,7 +127,6 @@ pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppR
         return Ok(());
     };
 
-    let lang = Lang::from_tag(&language).unwrap_or_default();
     let calendar_id = ensure_calendar(conn, &user_id, lang).await?;
     let title = title_for(&name);
     let description = description_for(date, year, lang);
@@ -142,7 +141,7 @@ pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppR
             if ev.calendar_id == calendar_id
                 && ev.title == title
                 && ev.description == description
-                && ev.start_at == start
+                && time::to_db(ev.start_at) == start
                 && ev.rrule.as_deref() == Some(rrule)
                 && ev.birth_year == birth_year => {}
         Some(ev) => {

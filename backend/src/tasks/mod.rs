@@ -133,8 +133,9 @@ pub async fn create(db: &SqlitePool, user_id: &str, input: TaskInput) -> AppResu
     let (rrule, timezone) = rules::resolve_recurrence(None, &data, parent_id.as_deref())?;
     let position = store::new_position(&mut tx, &data.list_id, parent_id.as_deref()).await?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = time::to_db(time::now());
-    let completed_at = data.completed.unwrap_or(false).then(|| now.clone());
+    let now = time::now();
+    let completed_at = data.completed.unwrap_or(false).then_some(now);
+    let now = time::to_db(now);
     let values = TaskValues { data: &data, parent_id, rrule, timezone, position, completed_at };
     store::insert_task(&mut tx, &id, &values, &now).await?;
     let mut row = store::owned_task(&mut *tx, user_id, &id).await?;
@@ -182,7 +183,7 @@ pub async fn set_completed(db: &SqlitePool, user_id: &str, id: &str, completed: 
     let mut tx = crate::db::begin_write(db).await?;
     let existing = store::owned_task(&mut *tx, user_id, id).await?;
     let completed_at = rules::completed_at(&existing, Some(completed));
-    store::set_completed_at(&mut tx, id, completed_at.as_deref(), &time::to_db(time::now())).await?;
+    store::set_completed_at(&mut tx, id, completed_at.map(time::to_db).as_deref(), &time::to_db(time::now())).await?;
     let mut row = store::owned_task(&mut *tx, user_id, id).await?;
     // Checking off an already completed task again doesn't move a recurrence on
     if row.completed_at.is_some() && existing.completed_at.is_some() {
@@ -250,8 +251,8 @@ async fn resolve_parent(
 /// reopening a subtask also reopens its parent task.
 async fn cascade_completed(conn: &mut SqliteConnection, task: &TaskRow) -> AppResult<()> {
     let now = time::to_db(time::now());
-    if let Some(done) = &task.completed_at {
-        store::complete_open_subtasks(conn, &task.id, done, &now).await
+    if let Some(done) = task.completed_at {
+        store::complete_open_subtasks(conn, &task.id, &time::to_db(done), &now).await
     } else if let Some(parent) = &task.parent_id {
         store::reopen_task(conn, parent, &now).await
     } else {
@@ -263,9 +264,9 @@ async fn cascade_completed(conn: &mut SqliteConnection, task: &TaskRow) -> AppRe
 /// date and stays open, with its subtasks open again; otherwise the consequences of [`cascade_completed`] apply.
 /// Returns the task as stored afterwards.
 async fn after_completion(conn: &mut SqliteConnection, user_id: &str, task: TaskRow) -> AppResult<TaskRow> {
-    if let (Some(_), Some(rule), Some(due)) = (&task.completed_at, task.rrule.as_deref(), task.due_at.as_deref()) {
+    if let (Some(_), Some(rule), Some(due)) = (task.completed_at, task.rrule.as_deref(), task.due_at) {
         let tz = time::parse_tz(&task.timezone).unwrap_or(chrono_tz::UTC);
-        if let Some((next, rule)) = recurrence::next_task_due(rule, time::from_db(due), tz, task.all_day, time::now()) {
+        if let Some((next, rule)) = recurrence::next_task_due(rule, due, tz, task.all_day, time::now()) {
             let now = time::to_db(time::now());
             store::advance_recurring(&mut *conn, &task.id, &time::to_db(next), &rule, &now).await?;
             store::reopen_subtasks(&mut *conn, &task.id, &now).await?;

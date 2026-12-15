@@ -2,12 +2,14 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
 use sqlx::{SqliteConnection, SqlitePool};
 
 use super::rules::{ListData, TaskData, DEFAULT_LIST_COLOR};
 use crate::{
     error::{AppError, AppResult},
     models::{TaskListRow, TaskRow},
+    time,
 };
 
 // ---------- Lists ----------
@@ -187,7 +189,7 @@ pub(super) struct TaskValues<'a> {
     pub rrule: Option<String>,
     pub timezone: String,
     pub position: i64,
-    pub completed_at: Option<String>,
+    pub completed_at: Option<DateTime<Utc>>,
 }
 
 pub(super) async fn insert_task(conn: &mut SqliteConnection, id: &str, v: &TaskValues<'_>, now: &str) -> AppResult<()> {
@@ -200,9 +202,9 @@ pub(super) async fn insert_task(conn: &mut SqliteConnection, id: &str, v: &TaskV
     .bind(&v.parent_id)
     .bind(&v.data.title)
     .bind(&v.data.notes)
-    .bind(&v.data.due)
+    .bind(v.data.due.map(time::to_db))
     .bind(v.data.all_day)
-    .bind(&v.completed_at)
+    .bind(v.completed_at.map(time::to_db))
     .bind(v.position)
     .bind(&v.rrule)
     .bind(&v.timezone)
@@ -222,9 +224,9 @@ pub(super) async fn update_task(conn: &mut SqliteConnection, id: &str, v: &TaskV
     .bind(&v.parent_id)
     .bind(&v.data.title)
     .bind(&v.data.notes)
-    .bind(&v.data.due)
+    .bind(v.data.due.map(time::to_db))
     .bind(v.data.all_day)
-    .bind(&v.completed_at)
+    .bind(v.completed_at.map(time::to_db))
     .bind(v.position)
     .bind(&v.rrule)
     .bind(&v.timezone)

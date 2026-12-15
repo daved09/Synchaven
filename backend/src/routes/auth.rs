@@ -62,7 +62,7 @@ pub struct UpdateMeResponse {
 
 /// Type of the token
 // Only for the OpenAPI description; it is always `Bearer`.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "only describes the OpenAPI schema")]
 #[derive(ToSchema)]
 pub enum TokenType {
     Bearer,

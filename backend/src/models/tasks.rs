@@ -5,20 +5,18 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use crate::time::from_db;
-
 #[derive(Debug, Clone, FromRow)]
 pub struct TaskListRow {
     pub id: String,
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
     pub user_id: String,
     pub name: String,
     pub color: String,
     pub visible: bool,
     pub sort_by: String,
     pub position: i64,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -42,7 +40,7 @@ pub struct TaskList {
 /// Order of a list's open tasks
 // Stored and validated as a string (see `tasks::rules`): this type only describes the allowed values in the OpenAPI
 // description.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "only describes the OpenAPI schema")]
 #[derive(ToSchema)]
 #[schema(rename_all = "lowercase")]
 pub enum TaskSortBy {
@@ -62,8 +60,8 @@ impl TaskList {
             sort_by: r.sort_by,
             position: r.position,
             open_count,
-            created_at: from_db(&r.created_at),
-            updated_at: from_db(&r.updated_at),
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         }
     }
 }
@@ -85,14 +83,14 @@ pub struct TaskRow {
     pub parent_id: Option<String>,
     pub title: String,
     pub notes: String,
-    pub due_at: Option<String>,
+    pub due_at: Option<DateTime<Utc>>,
     pub all_day: bool,
-    pub completed_at: Option<String>,
+    pub completed_at: Option<DateTime<Utc>>,
     pub position: i64,
     pub rrule: Option<String>,
     pub timezone: String,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -131,15 +129,15 @@ impl From<TaskRow> for Task {
             parent_id: r.parent_id,
             title: r.title,
             notes: r.notes,
-            due: r.due_at.as_deref().map(from_db),
+            due: r.due_at,
             all_day: r.all_day,
             completed: r.completed_at.is_some(),
-            completed_at: r.completed_at.as_deref().map(from_db),
+            completed_at: r.completed_at,
             position: r.position,
             rrule: r.rrule,
             timezone: r.timezone,
-            created_at: from_db(&r.created_at),
-            updated_at: from_db(&r.updated_at),
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         }
     }
 }

@@ -8,8 +8,11 @@ pub fn to_db(dt: DateTime<Utc>) -> String {
     dt.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-pub fn from_db(s: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(s).map(|d| d.with_timezone(&Utc)).unwrap_or_else(|_| Utc.timestamp_opt(0, 0).unwrap())
+/// Parses a timestamp in the storage format (any RFC 3339 timestamp is accepted); `None` if it is invalid.
+/// Row structs decode their timestamp columns directly as `DateTime<Utc>`; this is for timestamps stored inside
+/// other values (e.g. the JSON list of exception dates).
+pub fn from_db(s: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(s).map(|d| d.with_timezone(&Utc)).ok()
 }
 
 pub fn now() -> DateTime<Utc> {
@@ -38,3 +41,7 @@ pub fn local_to_utc(local: NaiveDateTime, tz: Tz) -> DateTime<Utc> {
             .unwrap_or_else(|| Utc.from_utc_datetime(&local)),
     }
 }
+
+#[cfg(test)]
+#[path = "../test/time.rs"]
+mod tests;

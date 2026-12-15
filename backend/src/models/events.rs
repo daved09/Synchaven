@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use crate::{reminders, time::from_db};
+use crate::{reminders, time};
 
 #[derive(Debug, Clone, FromRow)]
 pub struct EventRow {
@@ -15,8 +15,8 @@ pub struct EventRow {
     pub title: String,
     pub description: String,
     pub location: String,
-    pub start_at: String,
-    pub end_at: String,
+    pub start_at: DateTime<Utc>,
+    pub end_at: DateTime<Utc>,
     pub all_day: bool,
     pub timezone: String,
     pub rrule: Option<String>,
@@ -26,8 +26,8 @@ pub struct EventRow {
     pub birth_year: Option<i64>,
     /// JSON list (minutes before the start) or NULL for the calendar's default reminders
     pub reminders: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     /// Comes from a subscribed calendar
     pub subscribed: bool,
     /// Linked contacts as a JSON list of IDs; only present in queries that select it
@@ -67,7 +67,7 @@ pub struct Event {
 
 impl From<EventRow> for Event {
     fn from(r: EventRow) -> Self {
-        let exdates: Vec<String> = serde_json::from_str(&r.exdates).unwrap_or_default();
+        let exdates = parse_exdates(&r.id, &r.exdates);
         Self {
             id: r.id,
             calendar_id: r.calendar_id,
@@ -75,20 +75,37 @@ impl From<EventRow> for Event {
             title: r.title,
             description: r.description,
             location: r.location,
-            start: from_db(&r.start_at),
-            end: from_db(&r.end_at),
+            start: r.start_at,
+            end: r.end_at,
             all_day: r.all_day,
             timezone: r.timezone,
             rrule: r.rrule,
-            exdates: exdates.iter().map(|s| from_db(s)).collect(),
+            exdates,
             reminders: r.reminders.as_deref().map(reminders::from_json),
             read_only: r.contact_id.is_some() || r.subscribed,
             contact_id: r.contact_id,
             contact_ids: r.linked_contacts.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default(),
-            created_at: from_db(&r.created_at),
-            updated_at: from_db(&r.updated_at),
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         }
     }
+}
+
+/// The exception dates of the event `id` from their stored JSON list; invalid entries are left out with a warning.
+fn parse_exdates(id: &str, json: &str) -> Vec<DateTime<Utc>> {
+    let list: Vec<String> = serde_json::from_str(json).unwrap_or_else(|e| {
+        tracing::warn!("Event {id}: ignoring invalid list of exception dates ({e})");
+        Vec::new()
+    });
+    list.iter()
+        .filter_map(|s| {
+            let date = time::from_db(s);
+            if date.is_none() {
+                tracing::warn!("Event {id}: ignoring invalid exception date {s:?}");
+            }
+            date
+        })
+        .collect()
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

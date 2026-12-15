@@ -67,7 +67,7 @@ impl IntoResponse for AppError {
 }
 
 /// Body of every error response (for the OpenAPI description; [`AppError::into_response`] builds it).
-#[allow(dead_code)]
+#[expect(dead_code, reason = "only describes the OpenAPI schema")]
 #[derive(utoipa::ToSchema)]
 pub struct ErrorBody {
     /// Machine-readable code, e.g. `bad_request`, `unauthorized`, `not_found`

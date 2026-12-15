@@ -19,7 +19,7 @@ use crate::{
     },
     auth::AuthUser,
     error::{AppResult, ErrorBody},
-    time, AppState,
+    AppState,
 };
 
 const TAG: &str = "account";
@@ -192,13 +192,7 @@ pub struct AppPassword {
 
 impl From<AppPasswordRow> for AppPassword {
     fn from(r: AppPasswordRow) -> Self {
-        Self {
-            id: r.id,
-            name: r.name,
-            created_at: time::from_db(&r.created_at),
-            last_used_at: r.last_used_at.as_deref().map(time::from_db),
-            password: None,
-        }
+        Self { id: r.id, name: r.name, created_at: r.created_at, last_used_at: r.last_used_at, password: None }
     }
 }
 

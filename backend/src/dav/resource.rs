@@ -138,7 +138,7 @@ pub(super) async fn get_object(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, na
         [
             (header::CONTENT_TYPE, "text/vcard; charset=utf-8".to_string()),
             etag_header(&row.etag),
-            (header::LAST_MODIFIED, http_date(&row.updated_at)),
+            (header::LAST_MODIFIED, http_date(row.updated_at)),
         ],
         row.vcard,
     )

@@ -1,5 +1,6 @@
 //! The resources of the CardDAV tree and their properties (PROPFIND, REPORT).
 
+use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 
 use super::{
@@ -7,14 +8,14 @@ use super::{
     xml::{esc, parse_xml, qname, render_prop, El, Multistatus, QName, NS_CARD, NS_CS, NS_DAV},
     MAX_VCARD,
 };
-use crate::{contacts::store::AddressBookRow, i18n::tr, time::from_db};
+use crate::{contacts::store::AddressBookRow, i18n::tr};
 
 #[derive(Debug, FromRow)]
 pub(super) struct ObjMeta {
     pub href: String,
     pub etag: String,
     pub size: i64,
-    pub updated_at: String,
+    pub updated_at: DateTime<Utc>,
     pub vcard: Option<String>,
 }
 
@@ -111,7 +112,7 @@ impl Ctx<'_> {
                 _ => None,
             },
             (NS_DAV, "getlastmodified") => match res {
-                Res::Object(o) => Some(http_date(&o.updated_at)),
+                Res::Object(o) => Some(http_date(o.updated_at)),
                 _ => None,
             },
             (NS_CARD, "address-data") => match res {
@@ -155,8 +156,8 @@ impl Ctx<'_> {
     }
 }
 
-pub(super) fn http_date(db: &str) -> String {
-    from_db(db).format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+pub(super) fn http_date(dt: DateTime<Utc>) -> String {
+    dt.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
 }
 
 pub(super) enum PropReq {

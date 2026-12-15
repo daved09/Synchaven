@@ -22,7 +22,7 @@ use sqlx::SqlitePool;
 use crate::{
     auth,
     error::{AppError, AppResult},
-    i18n::{tr, tr_in, Lang},
+    i18n::{tr, tr_in, Language},
     models::UserRow,
     time, totp, AppState,
 };
@@ -86,7 +86,7 @@ pub async fn create(
     name: &str,
     password: &str,
     is_admin: Option<bool>,
-    lang: Lang,
+    lang: Language,
 ) -> AppResult<String> {
     let email = normalize_email(email)?;
     check_password(password)?;
@@ -115,7 +115,7 @@ pub async fn create(
     .bind(&now)
     .bind(&now)
     .bind(is_admin)
-    .bind(lang.code())
+    .bind(lang)
     .execute(&mut *tx)
     .await?;
     // Every new user gets a default calendar.

@@ -1,5 +1,7 @@
 //! Rules for task lists and tasks that need no database: validation, recurrence, completion time and order.
 
+use chrono::{DateTime, Utc};
+
 use crate::{
     error::{AppError, AppResult},
     i18n::tr,
@@ -32,8 +34,8 @@ pub(super) struct TaskData {
     pub list_id: String,
     pub title: String,
     pub notes: String,
-    /// Database timestamp; all-day tasks at midnight UTC
-    pub due: Option<String>,
+    /// All-day tasks at midnight UTC
+    pub due: Option<DateTime<Utc>>,
     pub all_day: bool,
     pub completed: Option<bool>,
     /// As in [`TaskInput::parent_id`]: `None` = keep, `Some(None)` = top-level task
@@ -62,7 +64,7 @@ pub(super) fn validate_task(input: TaskInput) -> AppResult<TaskData> {
         list_id: input.list_id,
         title,
         notes: input.notes.trim_end().to_string(),
-        due: due.map(time::to_db),
+        due,
         all_day,
         completed: input.completed,
         parent_id: input.parent_id,
@@ -85,7 +87,7 @@ pub(super) fn resolve_recurrence(
         None => (existing.and_then(|t| t.rrule.clone()), false),
     };
     let Some(rule) = rule else { return Ok((None, tz_name)) };
-    let due = match (data.due.as_deref().map(time::from_db), parent_id) {
+    let due = match (data.due, parent_id) {
         (Some(due), None) => due,
         (due, _) => {
             if !explicit {
@@ -100,11 +102,11 @@ pub(super) fn resolve_recurrence(
 }
 
 /// New value for `completed_at`: the completion time is kept as long as the task stays completed.
-pub(super) fn completed_at(existing: &TaskRow, completed: Option<bool>) -> Option<String> {
+pub(super) fn completed_at(existing: &TaskRow, completed: Option<bool>) -> Option<DateTime<Utc>> {
     match completed {
-        None => existing.completed_at.clone(),
+        None => existing.completed_at,
         Some(false) => None,
-        Some(true) => existing.completed_at.clone().or_else(|| Some(time::to_db(time::now()))),
+        Some(true) => existing.completed_at.or_else(|| Some(time::now())),
     }
 }
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_title">Handy verbinden</string>
+    <string name="link_hint">Auf dem Handy: Einstellungen → Uhr → „Server-Adresse an die Uhr senden“ einschalten.</string>
+    <string name="link_busy">Verbinde …</string>
+    <string name="link_button">Adresse holen</string>
+    <string name="link_server">Server: %1$s\n(von %2$s)</string>
+    <string name="link_bluetooth_off">Bluetooth ist aus.</string>
+    <string name="link_no_phone">Kein gekoppeltes Handy gefunden.</string>
+    <string name="link_failed">Keine Adresse erhalten:\n%1$s</string>
+    <string name="link_permission_denied">Berechtigung für Geräte in der Nähe verweigert.</string>
+</resources>

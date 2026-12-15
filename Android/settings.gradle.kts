@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Synchaven"
 include(":app")
+include(":wear")
  

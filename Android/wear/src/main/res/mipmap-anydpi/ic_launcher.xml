@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy of the phone app icon (app/src/main/res) -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground>
+        <layer-list>
+            <item android:drawable="@drawable/ic_launcher_calendar" />
+            <item android:drawable="@drawable/ic_launcher_grid" />
+        </layer-list>
+    </foreground>
+    <monochrome>
+        <layer-list>
+            <item android:drawable="@drawable/ic_launcher_calendar_mono" />
+            <item android:drawable="@drawable/ic_launcher_grid" />
+        </layer-list>
+    </monochrome>
+</adaptive-icon>

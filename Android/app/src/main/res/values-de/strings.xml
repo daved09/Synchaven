@@ -632,4 +632,14 @@
     <string name="api_contacts_invalid_birthday">Ungültiger Geburtstag</string>
     <string name="api_contacts_photo_too_large">Das Foto ist zu groß (max. 3,5 MB)</string>
     <string name="api_contacts_photo_format">Das Foto muss als data:-URL (Base64) übergeben werden</string>
+
+    <!-- Uhr (Prototyp) -->
+    <string name="settings_watch">Uhr</string>
+    <string name="watch_link_title">Server-Adresse an die Uhr senden</string>
+    <string name="watch_link_summary">Einschalten, dann Synchaven auf der gekoppelten Uhr öffnen.</string>
+    <string name="watch_link_waiting">Warte auf die Uhr …</string>
+    <string name="watch_link_sent">An %1$s gesendet</string>
+    <string name="watch_link_failed">Fehlgeschlagen: %1$s</string>
+    <string name="watch_link_unavailable">Bluetooth ist aus.</string>
+    <string name="watch_link_permission_denied">Berechtigung für Geräte in der Nähe verweigert</string>
 </resources>

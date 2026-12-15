@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Synchaven</string>
+    <string name="link_title">Connect phone</string>
+    <string name="link_hint">On the phone: Settings → Watch → turn on “Send server address to the watch”.</string>
+    <string name="link_busy">Connecting …</string>
+    <string name="link_button">Get address</string>
+    <string name="link_server">Server: %1$s\n(from %2$s)</string>
+    <string name="link_bluetooth_off">Bluetooth is off.</string>
+    <string name="link_no_phone">No paired phone found.</string>
+    <string name="link_failed">No address received:\n%1$s</string>
+    <string name="link_permission_denied">Permission for nearby devices denied.</string>
+</resources>

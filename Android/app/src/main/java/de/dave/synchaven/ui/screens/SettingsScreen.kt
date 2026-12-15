@@ -61,6 +61,7 @@ import de.dave.synchaven.ui.settings.OfflineSection
 import de.dave.synchaven.ui.settings.SectionTitle
 import de.dave.synchaven.ui.settings.SyncSection
 import de.dave.synchaven.ui.settings.SyncSetupDialog
+import de.dave.synchaven.ui.settings.WatchSection
 import de.dave.synchaven.ui.viewmodels.SettingsViewModel
 import java.time.DayOfWeek
 import java.time.format.TextStyle
@@ -160,6 +161,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             // ---------- Notifications ----------
             if (session != null) {
                 NotificationSection(settings.reminders, onToggle = { on -> vm.update { it.copy(reminders = on) } })
+                HorizontalDivider()
+            }
+
+            // ---------- Watch (prototype: hand the server address to the watch app over Bluetooth) ----------
+            session?.takeIf { !it.local }?.let { s ->
+                WatchSection(s.serverUrl)
                 HorizontalDivider()
             }
 

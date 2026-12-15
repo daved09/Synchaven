@@ -637,4 +637,14 @@
     <string name="api_contacts_invalid_birthday">Invalid birthday</string>
     <string name="api_contacts_photo_too_large">The photo is too large (max. 3.5 MB)</string>
     <string name="api_contacts_photo_format">The photo must be passed as a data: URL (Base64)</string>
+
+    <!-- Watch (prototype) -->
+    <string name="settings_watch">Watch</string>
+    <string name="watch_link_title">Send server address to the watch</string>
+    <string name="watch_link_summary">Turn on, then open Synchaven on the paired watch.</string>
+    <string name="watch_link_waiting">Waiting for the watch …</string>
+    <string name="watch_link_sent">Sent to %1$s</string>
+    <string name="watch_link_failed">Failed: %1$s</string>
+    <string name="watch_link_unavailable">Bluetooth is off.</string>
+    <string name="watch_link_permission_denied">Permission for nearby devices denied</string>
 </resources>

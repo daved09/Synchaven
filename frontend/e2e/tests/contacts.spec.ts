@@ -1,8 +1,18 @@
 import { expect, test, waitForCalendar } from '../support/fixtures'
 
+/** A birthday a week from now, so it is inside the range the calendar search shows (starting today). */
+function upcomingBirthday(): string {
+  const day = new Date()
+  day.setDate(day.getDate() + 7)
+  // February 29 only recurs in leap years
+  if (day.getMonth() === 1 && day.getDate() === 29) day.setDate(day.getDate() + 1)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `1815-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+}
+
 const VCARD = [
   'BEGIN:VCARD', 'VERSION:3.0', 'N:Lovelace;Ada;;;', 'FN:Ada Lovelace', 'TEL;TYPE=CELL:+49 170 1234567',
-  'EMAIL:ada@example.org', 'BDAY:1815-12-10', 'END:VCARD',
+  'EMAIL:ada@example.org', `BDAY:${upcomingBirthday()}`, 'END:VCARD',
   'BEGIN:VCARD', 'VERSION:3.0', 'N:Turing;Alan;;;', 'FN:Alan Turing', 'ORG:Bletchley Park', 'END:VCARD', '',
 ].join('\r\n')
 

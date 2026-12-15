@@ -9,7 +9,7 @@ mod import;
 mod values;
 
 pub use export::export;
-pub use import::{calendar_property, parse, ParsedEvent};
+pub use import::{ParsedEvent, calendar_property, parse};
 
 #[cfg(test)]
 #[path = "../../test/ical.rs"]

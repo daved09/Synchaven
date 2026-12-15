@@ -15,10 +15,10 @@ pub(super) fn resolve_tzid(tzid: &str) -> Option<Tz> {
     // e.g. "/mozilla.org/20050126_1/Europe/Berlin"
     let segs: Vec<&str> = tzid.split('/').filter(|s| !s.is_empty()).collect();
     for n in [3, 2] {
-        if segs.len() >= n {
-            if let Some(tz) = time::parse_tz(&segs[segs.len() - n..].join("/")) {
-                return Some(tz);
-            }
+        if segs.len() >= n
+            && let Some(tz) = time::parse_tz(&segs[segs.len() - n..].join("/"))
+        {
+            return Some(tz);
         }
     }
     let iana = match tzid {

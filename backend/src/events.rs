@@ -32,8 +32,7 @@ pub struct EventData {
 pub const MAX_CONTACTS: usize = 100;
 
 /// Column with the IDs of the linked contacts as a JSON list, for queries over `events e` into `EventRow`
-pub const LINKED_CONTACTS: &str =
-    "(SELECT json_group_array(contact_id ORDER BY position) FROM event_contacts WHERE event_id = e.id) AS linked_contacts";
+pub const LINKED_CONTACTS: &str = "(SELECT json_group_array(contact_id ORDER BY position) FROM event_contacts WHERE event_id = e.id) AS linked_contacts";
 
 /// Trims the IDs and drops empty ones and duplicates, keeping the order.
 pub fn clean_contact_ids(ids: Vec<String>) -> AppResult<Vec<String>> {
@@ -72,14 +71,14 @@ impl EventData {
         };
 
         let rrule = match input.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-            Some(r) => Some(recurrence::normalize(r, start, tz, input.all_day).map_err(AppError::BadRequest)?),
+            Some(r) => Some(recurrence::normalize(r, start, tz, input.all_day)?),
             None => None,
         };
         let mut exdates = if rrule.is_some() { input.exdates.unwrap_or_default() } else { vec![] };
         exdates.sort();
         exdates.dedup();
         let reminders = match input.reminders {
-            Some(Some(list)) => Some(Some(reminders::validate(list, input.all_day).map_err(AppError::BadRequest)?)),
+            Some(Some(list)) => Some(Some(reminders::validate(list, input.all_day)?)),
             other => other,
         };
         let contact_ids = input.contact_ids.map(clean_contact_ids).transpose()?;
@@ -113,7 +112,7 @@ impl EventData {
     }
 }
 
-/// Inserts an event or updates it by (calendar_id, uid).
+/// Inserts an event or updates it by (`calendar_id`, uid).
 pub async fn upsert(db: &SqlitePool, uid: &str, data: &EventData) -> AppResult<String> {
     let now = time::to_db(time::now());
     let (set_reminders, reminders) = data.reminders_db();
@@ -164,7 +163,7 @@ pub async fn check_contacts(db: &SqlitePool, user_id: &str, ids: &[String]) -> A
     }
     qb.push(")");
     let (found,): (i64,) = qb.build_query_as().fetch_one(db).await?;
-    if found as usize != ids.len() {
+    if usize::try_from(found) != Ok(ids.len()) {
         return Err(AppError::BadRequest(tr!("event.unknown_contact")));
     }
     Ok(())
@@ -174,11 +173,11 @@ pub async fn check_contacts(db: &SqlitePool, user_id: &str, ids: &[String]) -> A
 pub async fn set_contacts(db: &SqlitePool, event_id: &str, ids: &[String]) -> AppResult<()> {
     let mut tx = crate::db::begin_write(db).await?;
     sqlx::query("DELETE FROM event_contacts WHERE event_id = ?").bind(event_id).execute(&mut *tx).await?;
-    for (position, contact_id) in ids.iter().enumerate() {
+    for (position, contact_id) in (0_i64..).zip(ids) {
         sqlx::query("INSERT INTO event_contacts (event_id, contact_id, position) VALUES (?, ?, ?)")
             .bind(event_id)
             .bind(contact_id)
-            .bind(position as i64)
+            .bind(position)
             .execute(&mut *tx)
             .await?;
     }

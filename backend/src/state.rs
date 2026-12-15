@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use sqlx::SqlitePool;
 
-use crate::{auth, birthdays, config::Config, crypto, dav, logs, push, settings, setup, subscriptions, throttle};
+use crate::{auth, birthdays, config::Config, crypto, dav, logs, push, settings, setup, subscriptions, throttle, totp};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -15,6 +15,8 @@ pub struct AppState {
     pub dav_auth: Arc<dav::AuthCache>,
     /// Failed sign-ins per email address (web UI, app, CardDAV)
     pub login_throttle: Arc<throttle::Throttle>,
+    /// Failed two-factor codes per account
+    pub totp_attempts: Arc<totp::AttemptLimiter>,
     pub push: Arc<push::WebPush>,
     /// Settings from the admin page (registration, session lifetime)
     pub settings: Arc<settings::SettingsStore>,
@@ -57,6 +59,7 @@ impl AppState {
             config: Arc::new(config),
             dav_auth: Arc::default(),
             login_throttle: Arc::default(),
+            totp_attempts: Arc::default(),
             secrets: Arc::new(secrets),
             setup: Arc::new(setup),
         })

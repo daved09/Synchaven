@@ -1,7 +1,7 @@
 //! The OpenAPI description at `/api/openapi.json`: public, complete for the documented routes and in line with what
 //! the routes really return.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::support::TestApp;
 

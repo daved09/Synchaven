@@ -55,12 +55,12 @@ impl SettingsStore {
                 _ => {}
             }
         }
-        *self.current.write().unwrap_or_else(|e| e.into_inner()) = s;
+        *self.current.write().unwrap_or_else(std::sync::PoisonError::into_inner) = s;
         Ok(())
     }
 
     pub fn get(&self) -> Settings {
-        self.current.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.current.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     pub fn defaults(&self) -> &Settings {

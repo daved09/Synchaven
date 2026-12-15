@@ -1,10 +1,10 @@
 //! REST endpoints for address books and contacts incl. vCard import/export. The rules are in [`crate::contacts`].
 
 use axum::{
-    extract::{Path, Query, State},
-    http::{header, StatusCode},
-    response::IntoResponse,
     Json,
+    extract::{Path, Query, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -12,15 +12,14 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
+    AppState,
     auth::AuthUser,
     contacts::{
-        self,
+        self, ContactInput,
         store::{AddressBookRow, ContactRow},
-        ContactInput,
     },
     error::{AppResult, ErrorBody},
     vcard::{self, ContactData},
-    AppState,
 };
 
 const TAG: &str = "contacts";

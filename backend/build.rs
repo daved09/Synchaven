@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 fn main() {
-    let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("Cargo sets CARGO_MANIFEST_DIR"));
     let candidates = [manifest_dir.join("version.properties"), manifest_dir.join("../version.properties")];
 
     for path in &candidates {

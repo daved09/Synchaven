@@ -1,22 +1,22 @@
 //! Server overview, recent log output and the settings of the admin page.
 
 use axum::{
+    Json,
     extract::{Query, State},
     http::StatusCode,
-    Json,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use super::{require_admin, TAG};
+use super::{TAG, require_admin};
 use crate::{
+    AppState,
     auth::AuthUser,
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
     logs::LogEntry,
     settings::{Settings, TOKEN_TTL_RANGE},
-    AppState,
 };
 
 // ---------- Overview ----------

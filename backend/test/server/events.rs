@@ -1,6 +1,6 @@
 //! Contacts linked to events through the REST API.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::support::{TestApp, TestUser};
 
@@ -14,7 +14,7 @@ async fn id_of(app: &TestApp, user: &TestUser, path: &str, body: Value) -> Strin
 async fn link_contacts_to_an_event() {
     let app = TestApp::start().await;
     let (anna, ben) = (app.user("anna@example.org").await, app.user("ben@example.org").await);
-    let cal = id_of(&app, &anna, "/calendars", json!({ "name": "Privat" })).await;
+    let calendar = id_of(&app, &anna, "/calendars", json!({ "name": "Privat" })).await;
     let book = id_of(&app, &anna, "/addressbooks", json!({ "name": "Freunde" })).await;
     let carl = id_of(&app, &anna, "/contacts", json!({ "addressbook_id": book, "given_name": "Carl" })).await;
     let dora = id_of(&app, &anna, "/contacts", json!({ "addressbook_id": book, "given_name": "Dora" })).await;
@@ -22,7 +22,7 @@ async fn link_contacts_to_an_event() {
     let foreign = id_of(&app, &ben, "/contacts", json!({ "addressbook_id": other_book, "given_name": "Eve" })).await;
 
     let event = |contacts: Option<Value>| {
-        let mut e = json!({ "calendar_id": cal, "title": "Lunch",
+        let mut e = json!({ "calendar_id": calendar, "title": "Lunch",
                             "start": "2027-03-01T12:00:00Z", "end": "2027-03-01T13:00:00Z" });
         if let Some(c) = contacts {
             e["contact_ids"] = c;
@@ -58,7 +58,7 @@ async fn link_contacts_to_an_event() {
     // All ways of reading the event carry the links
     let get = app.api(&anna, "GET", &format!("/events/{id}"), Value::Null).await.json();
     assert_eq!(get["contact_ids"], json!([carl]));
-    let series = app.api(&anna, "GET", &format!("/calendars/{cal}/events"), Value::Null).await.json();
+    let series = app.api(&anna, "GET", &format!("/calendars/{calendar}/events"), Value::Null).await.json();
     let linked = series.as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap();
     assert_eq!(linked["contact_ids"], json!([carl]));
     let range = "start=2027-03-01T00:00:00Z&end=2027-03-02T00:00:00Z";

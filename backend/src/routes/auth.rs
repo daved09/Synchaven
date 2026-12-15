@@ -1,17 +1,17 @@
 //! Registration, sign-in and the own profile. The rules are in [`crate::accounts`].
 
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
+    AppState,
     accounts::{self, ProfileUpdate, Registration},
     auth::AuthUser,
     error::{AppResult, ErrorBody},
     models::{User, UserRow},
-    AppState,
 };
 
 const TAG: &str = "account";

@@ -1,6 +1,6 @@
 //! Helper functions for timestamps and time zones.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, SubsecRound, TimeZone, Utc};
 use chrono_tz::Tz;
 
 /// Storage format for timestamps in the database (lexicographically sortable).
@@ -17,7 +17,7 @@ pub fn from_db(s: &str) -> Option<DateTime<Utc>> {
 
 pub fn now() -> DateTime<Utc> {
     // Second precision, so values stay identical after saving.
-    Utc.timestamp_opt(Utc::now().timestamp(), 0).unwrap()
+    Utc::now().trunc_subsecs(0)
 }
 
 pub fn parse_tz(name: &str) -> Option<Tz> {
@@ -26,19 +26,17 @@ pub fn parse_tz(name: &str) -> Option<Tz> {
 
 /// Midnight (UTC) of the date – representation of all-day events.
 pub fn midnight_utc(date: NaiveDate) -> DateTime<Utc> {
-    Utc.from_utc_datetime(&date.and_hms_opt(0, 0, 0).unwrap())
+    Utc.from_utc_datetime(&date.and_time(NaiveTime::MIN))
 }
 
 /// Convert local time of a time zone to UTC (DST gaps are skipped).
 pub fn local_to_utc(local: NaiveDateTime, tz: Tz) -> DateTime<Utc> {
     match tz.from_local_datetime(&local) {
-        chrono::LocalResult::Single(d) => d.with_timezone(&Utc),
-        chrono::LocalResult::Ambiguous(d, _) => d.with_timezone(&Utc),
+        chrono::LocalResult::Single(d) | chrono::LocalResult::Ambiguous(d, _) => d.with_timezone(&Utc),
         chrono::LocalResult::None => tz
             .from_local_datetime(&(local + Duration::hours(1)))
             .earliest()
-            .map(|d| d.with_timezone(&Utc))
-            .unwrap_or_else(|| Utc.from_utc_datetime(&local)),
+            .map_or_else(|| Utc.from_utc_datetime(&local), |d| d.with_timezone(&Utc)),
     }
 }
 

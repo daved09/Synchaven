@@ -1,6 +1,6 @@
 //! The admin page: access, account changes and their consequences, and a backup round trip.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::support::{TestApp, TestUser};
 

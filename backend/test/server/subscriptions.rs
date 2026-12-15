@@ -1,15 +1,16 @@
 //! Subscribed calendars: the test server delivers the .ics file itself.
 
-use serde_json::{json, Value};
+use std::fmt::Write as _;
+
+use serde_json::{Value, json};
 
 use super::support::TestApp;
 
 fn ics(events: &[(&str, &str, &str)]) -> String {
     let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Feiertage\r\n");
     for (uid, title, day) in events {
-        out.push_str(&format!(
-            "BEGIN:VEVENT\r\nUID:{uid}\r\nSUMMARY:{title}\r\nDTSTART;VALUE=DATE:{day}\r\nEND:VEVENT\r\n"
-        ));
+        let _ =
+            write!(out, "BEGIN:VEVENT\r\nUID:{uid}\r\nSUMMARY:{title}\r\nDTSTART;VALUE=DATE:{day}\r\nEND:VEVENT\r\n");
     }
     out.push_str("END:VCALENDAR\r\n");
     out

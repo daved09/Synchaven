@@ -1,17 +1,18 @@
 use crate::i18n::tr;
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
 
 use crate::{
+    AppState,
     auth::AuthUser,
     birthdays,
     error::{AppError, AppResult},
     i18n,
     models::{Calendar, CalendarInput, CalendarRow},
-    reminders, subscriptions, time, validate, AppState,
+    reminders, subscriptions, time, validate,
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -55,7 +56,7 @@ pub async fn owned_calendar(state: &AppState, user_id: &str, id: &str) -> AppRes
 fn validate_defaults(input: &CalendarInput) -> AppResult<(Option<String>, Option<String>)> {
     let check = |list: &Option<Vec<i32>>, all_day| -> AppResult<Option<String>> {
         list.clone()
-            .map(|l| reminders::validate(l, all_day).map(|v| reminders::to_json(&v)).map_err(AppError::BadRequest))
+            .map(|l| reminders::validate(l, all_day).map(|v| reminders::to_json(&v)).map_err(AppError::from))
             .transpose()
     };
     Ok((check(&input.default_reminders, false)?, check(&input.default_all_day_reminders, true)?))

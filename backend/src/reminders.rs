@@ -16,10 +16,11 @@ use chrono_tz::Tz;
 use serde_json::json;
 
 use crate::{
-    birthdays,
+    AppState, birthdays,
+    error::AppError,
     models::{CalendarRow, Event, EventRow, Task, TaskRow},
     push::{Outcome, Subscription},
-    recurrence, time, AppState,
+    recurrence, time,
 };
 
 pub const MAX_COUNT: usize = 5;
@@ -27,6 +28,26 @@ pub const MAX_COUNT: usize = 5;
 pub const MAX_BEFORE: i32 = 4 * 7 * 24 * 60;
 /// All-day: at the latest 23:59 on the day itself
 const MIN_ALL_DAY: i32 = -(24 * 60 - 1);
+
+/// Why a list of reminders was rejected. The message is translated when it is displayed.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ReminderError {
+    /// More than [`MAX_COUNT`] reminders
+    #[error("{}", tr!("reminders.too_many", max = MAX_COUNT))]
+    TooMany,
+    /// A reminder of a timed event after its start or more than [`MAX_BEFORE`] minutes before
+    #[error("{}", tr!("reminders.range"))]
+    OutOfRange,
+    /// A reminder of an all-day event after the end of its day or more than [`MAX_BEFORE`] minutes before
+    #[error("{}", tr!("reminders.range_all_day"))]
+    OutOfRangeAllDay,
+}
+
+impl From<ReminderError> for AppError {
+    fn from(e: ReminderError) -> Self {
+        AppError::BadRequest(e.to_string())
+    }
+}
 
 /// Preset for new calendars: 15 minutes before
 pub const DEFAULT_TIMED: &[i32] = &[15];
@@ -47,19 +68,19 @@ pub fn from_json(s: &str) -> Vec<i32> {
 }
 
 pub fn to_json(list: &[i32]) -> String {
-    serde_json::to_string(list).unwrap()
+    serde_json::to_string(list).expect("a list of integers always serializes")
 }
 
 /// Sorts, removes duplicates and checks the limits.
-pub fn validate(mut list: Vec<i32>, all_day: bool) -> Result<Vec<i32>, String> {
+pub fn validate(mut list: Vec<i32>, all_day: bool) -> Result<Vec<i32>, ReminderError> {
     list.sort_unstable();
     list.dedup();
     if list.len() > MAX_COUNT {
-        return Err(tr!("reminders.too_many", max = MAX_COUNT));
+        return Err(ReminderError::TooMany);
     }
     let min = if all_day { MIN_ALL_DAY } else { 0 };
     if list.iter().any(|m| *m < min || *m > MAX_BEFORE) {
-        return Err(if all_day { tr!("reminders.range_all_day") } else { tr!("reminders.range") });
+        return Err(if all_day { ReminderError::OutOfRangeAllDay } else { ReminderError::OutOfRange });
     }
     Ok(list)
 }
@@ -326,7 +347,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
             }
             for d in &dues {
                 let body = payload(d).to_string();
-                let ttl = (d.end - to).num_seconds().clamp(60, 86_400) as u64;
+                let ttl = (d.end - to).num_seconds().clamp(60, 86_400).unsigned_abs();
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {
                     deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl)).await;
                 }
@@ -337,7 +358,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
                 // Deliverable until the end of the due date, at least one hour
                 let ttl = 86_400 - (to - d.at).num_seconds().clamp(0, 86_400 - 3_600);
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {
-                    deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl as u64)).await;
+                    deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl.unsigned_abs())).await;
                 }
                 sent += 1;
             }

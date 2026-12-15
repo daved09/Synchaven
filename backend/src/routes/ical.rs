@@ -1,20 +1,21 @@
 use crate::i18n::tr;
 use axum::{
+    Json,
     extract::{Path, Query, State},
     http::header,
     response::IntoResponse,
-    Json,
 };
 use serde::{Deserialize, Serialize};
 
 use super::calendars::{ensure_writable, owned_calendar};
 use crate::{
+    AppState,
     auth::AuthUser,
-    error::{AppError, AppResult},
-    events::{new_uid, upsert, EventData},
+    error::AppResult,
+    events::{EventData, new_uid, upsert},
     ical,
     models::{Event, EventInput, EventRow},
-    reminders, time, AppState,
+    reminders, time,
 };
 use utoipa::{IntoParams, ToSchema};
 
@@ -91,7 +92,7 @@ pub async fn import(
 ) -> AppResult<Json<ImportResult>> {
     ensure_writable(&owned_calendar(&state, &auth.id, &id).await?)?;
     let default_tz = q.timezone.as_deref().and_then(time::parse_tz).unwrap_or(chrono_tz::UTC);
-    let parsed = ical::parse(&body, default_tz).map_err(AppError::BadRequest)?;
+    let parsed = ical::parse(&body, default_tz)?;
 
     let (masters, overrides): (Vec<_>, Vec<_>) = parsed.into_iter().partition(|e| e.recurrence_id.is_none());
     let mut imported = 0usize;

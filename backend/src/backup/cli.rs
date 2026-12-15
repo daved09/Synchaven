@@ -2,7 +2,7 @@
 
 use std::{io::Write, path::Path};
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 use sqlx::SqlitePool;
 
 use super::{export_db, import_db, parse};
@@ -48,26 +48,10 @@ async fn open(create: bool) -> anyhow::Result<SqlitePool> {
     if !create && !path.is_file() {
         bail!("No database found at {} (check DATA_DIR)", path.display());
     }
-    if create {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))?;
-        }
+    if create && let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))?;
     }
     crate::db::open_for_cli(&path, create).await
-}
-
-/// Writes a file only the owner can read: the export contains password hashes and the two-factor secrets in plaintext.
-fn write_private(path: &str, data: &[u8]) -> std::io::Result<()> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path)?;
-    // `mode` only applies to new files – a left-over one would otherwise keep its permissions
-    #[cfg(unix)]
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    file.write_all(data)?;
-    file.sync_all()
 }
 
 async fn export_cli(args: &[String]) -> anyhow::Result<()> {
@@ -77,7 +61,7 @@ async fn export_cli(args: &[String]) -> anyhow::Result<()> {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--passphrase-file" => {
-                passphrase_file = Some(it.next().map(String::as_str).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?)
+                passphrase_file = Some(it.next().map(String::as_str).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?);
             }
             "-" if target.is_none() => target = Some(None),
             _ if target.is_none() => target = Some(Some(arg.as_str())),
@@ -87,7 +71,7 @@ async fn export_cli(args: &[String]) -> anyhow::Result<()> {
     let target = target.flatten();
     let passphrase = cli_passphrase(passphrase_file)?;
     if let Some(p) = &passphrase {
-        crate::export_crypto::check_passphrase(p).map_err(anyhow::Error::msg)?;
+        crate::export_crypto::check_passphrase(p)?;
     }
     let db = open(false).await?;
     let secrets = SecretBox::load(&crate::config::data_dir_from_env())?;
@@ -104,21 +88,19 @@ async fn export_cli(args: &[String]) -> anyhow::Result<()> {
              use --passphrase-file or {PASSPHRASE_ENV} to encrypt it"
         );
     }
-    match target {
-        Some(file) => {
-            // Write to a temporary file first, so an abort doesn't leave a half-written export behind
-            let tmp = format!("{file}.tmp");
-            write_private(&tmp, &json).with_context(|| format!("Cannot write {tmp}"))?;
-            std::fs::rename(&tmp, file).with_context(|| format!("Cannot write {file}"))?;
-            eprintln!("Export written to {file} ({})", summary.join(", "));
-        }
-        None => {
-            let mut stdout = std::io::stdout().lock();
-            stdout.write_all(&json)?;
-            stdout.write_all(b"\n")?;
-            stdout.flush()?;
-            eprintln!("Export finished ({})", summary.join(", "));
-        }
+    if let Some(file) = target {
+        // Write to a temporary file first, so an abort doesn't leave a half-written export behind.
+        // Only the owner may read it: the export contains password hashes and the two-factor secrets in plaintext.
+        let tmp = format!("{file}.tmp");
+        crate::fsutil::write_private(Path::new(&tmp), &json).with_context(|| format!("Cannot write {tmp}"))?;
+        std::fs::rename(&tmp, file).with_context(|| format!("Cannot write {file}"))?;
+        eprintln!("Export written to {file} ({})", summary.join(", "));
+    } else {
+        let mut stdout = std::io::stdout().lock();
+        stdout.write_all(&json)?;
+        stdout.write_all(b"\n")?;
+        stdout.flush()?;
+        eprintln!("Export finished ({})", summary.join(", "));
     }
     Ok(())
 }
@@ -132,7 +114,7 @@ async fn import_cli(args: &[String]) -> anyhow::Result<()> {
         match arg.as_str() {
             "--replace" => replace = true,
             "--passphrase-file" => {
-                passphrase_file = Some(it.next().map(String::as_str).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?)
+                passphrase_file = Some(it.next().map(String::as_str).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?);
             }
             _ if file.is_none() => file = Some(arg.as_str()),
             _ => bail!("{USAGE}"),

@@ -19,18 +19,17 @@ mod xml;
 
 use axum::{
     extract::{Request, State},
-    http::{header, HeaderValue, StatusCode},
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 
 use crate::{
-    contacts,
+    AppState, contacts,
     error::{AppError, AppResult},
     i18n::tr,
-    AppState,
 };
 use auth::DavAuth;
-use paths::{parse_target, Target};
+use paths::{Target, parse_target};
 use props::Ctx;
 use xml::precondition;
 

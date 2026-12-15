@@ -15,12 +15,12 @@ WORKDIR /app
 COPY backend/Cargo.toml backend/Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs \
     && cargo build --release --locked \
-    && rm -rf src target/release/deps/synchaven* target/release/synchaven* target/release/.fingerprint/synchaven-*
+    && rm -rf src target/release/deps/synchaven* target/release/deps/libsynchaven* target/release/synchaven* target/release/.fingerprint/synchaven-*
 COPY backend/ ./
 # build.rs reads the version from version.properties
 COPY version.properties ./
 # touch: COPY keeps old timestamps, Cargo should rebuild the real program
-RUN touch src/main.rs && cargo build --release --locked
+RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 
 # ---------- 3. Runtime image ----------
 FROM debian:bookworm-slim

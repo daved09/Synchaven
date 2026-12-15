@@ -12,7 +12,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::{
     error::AppResult,
-    i18n::{tr_in, Language},
+    i18n::{Language, tr_in},
     models::EventRow,
     time,
     vcard::{self},
@@ -62,11 +62,7 @@ pub fn parse(birthday: &str) -> Option<(NaiveDate, Option<i32>)> {
 
 /// Yearly recurrence; people born on Feb 29 celebrate on Feb 28 in non-leap years.
 pub fn rrule_for(date: NaiveDate) -> &'static str {
-    if date.month() == 2 && date.day() == 29 {
-        "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1"
-    } else {
-        "FREQ=YEARLY"
-    }
+    if date.month() == 2 && date.day() == 29 { "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" } else { "FREQ=YEARLY" }
 }
 
 pub fn title_for(name: &str) -> String {

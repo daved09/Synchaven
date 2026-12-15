@@ -3,17 +3,18 @@
 use crate::i18n::tr;
 use std::time::Duration;
 
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
+    AppState,
     auth::AuthUser,
     error::{AppError, AppResult, ErrorBody},
     push::{Outcome, Subscription},
-    time, AppState,
+    time,
 };
 
 const TAG: &str = "push";
@@ -69,7 +70,9 @@ fn validate_endpoint(endpoint: &str) -> AppResult<()> {
     }
     let host = url.host_str().unwrap_or("").to_ascii_lowercase();
     let is_ip = host.starts_with('[') || host.parse::<std::net::IpAddr>().is_ok();
-    if is_ip || !host.contains('.') || host.ends_with(".local") || host.ends_with(".localhost") {
+    #[expect(clippy::case_sensitive_file_extension_comparisons, reason = "host name suffixes; `host` is lowercase")]
+    let local = host.ends_with(".local") || host.ends_with(".localhost");
+    if is_ip || !host.contains('.') || local {
         return Err(bad());
     }
     Ok(())
@@ -94,12 +97,7 @@ pub async fn subscribe(
     if input.keys.p256dh.len() > 200 || input.keys.auth.len() > 100 {
         return Err(AppError::BadRequest(tr!("push.invalid_keys")));
     }
-    let tz = input
-        .timezone
-        .as_deref()
-        .and_then(time::parse_tz)
-        .map(|t| t.name().to_string())
-        .unwrap_or_else(|| "UTC".into());
+    let tz = input.timezone.as_deref().and_then(time::parse_tz).map_or_else(|| "UTC".into(), |t| t.name().to_string());
     let ua: String = input.user_agent.chars().take(300).collect();
     let now = time::to_db(time::now());
     // A browser can switch users: the endpoint always belongs to the one who subscribed last.

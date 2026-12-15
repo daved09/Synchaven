@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 
 use super::{
     card::Card,
-    contact::{address, typed_value, ContactData},
-    line::{escape, join_components, Line},
+    contact::{ContactData, address, typed_value},
+    line::{Line, escape, join_components},
 };
 
 pub(super) const KNOWN_TEL: [&str; 6] = ["mobile", "home", "work", "fax", "pager", "other"];
@@ -126,7 +126,7 @@ pub fn apply(card: &mut Card, old: &ContactData, new: &ContactData) {
     if new.addresses != old.addresses {
         replace_multi(card, "ADR", &new.addresses, address, |a| {
             let parts = [&a.po_box, &a.extended, &a.street, &a.locality, &a.region, &a.postal_code, &a.country];
-            (a.kind.clone(), join_components(&parts.map(|s| s.as_str())))
+            (a.kind.clone(), join_components(&parts.map(std::string::String::as_str)))
         });
     }
     card.drop_orphan_groups();

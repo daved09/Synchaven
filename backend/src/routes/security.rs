@@ -2,9 +2,9 @@
 //! [`crate::accounts::two_factor`] and [`crate::accounts::app_passwords`].
 
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
 use base64::Engine;
 use chrono::{DateTime, Utc};
@@ -13,13 +13,13 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
+    AppState,
     accounts::{
         app_passwords::{self, AppPasswordRow},
         two_factor,
     },
     auth::AuthUser,
     error::{AppResult, ErrorBody},
-    AppState,
 };
 
 const TAG: &str = "account";

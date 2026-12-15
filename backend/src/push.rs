@@ -5,14 +5,14 @@
 
 use std::{path::Path, time::Duration};
 
-use aes_gcm::{aead::Aead, Aes128Gcm, KeyInit};
+use aes_gcm::{Aes128Gcm, KeyInit, aead::Aead};
 use anyhow::Context;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use hkdf::Hkdf;
 use p256::{
-    ecdsa::{signature::Signer, Signature, SigningKey},
-    elliptic_curve::sec1::ToSec1Point,
     PublicKey, SecretKey,
+    ecdsa::{Signature, SigningKey, signature::Signer},
+    elliptic_curve::sec1::ToSec1Point,
 };
 use rand::RngCore;
 use sha2::Sha256;
@@ -47,23 +47,15 @@ pub enum Outcome {
 impl WebPush {
     pub fn load_or_create(data_dir: &Path, subject: String) -> anyhow::Result<Self> {
         let path = data_dir.join("vapid_private_key");
-        let secret = match std::fs::read_to_string(&path) {
-            Ok(s) => {
-                let bytes = B64.decode(s.trim()).context("vapid_private_key is not valid Base64url")?;
-                SecretKey::from_slice(&bytes).context("vapid_private_key is not a valid P-256 key")?
-            }
-            Err(_) => {
-                let secret = random_secret();
-                std::fs::write(&path, B64.encode(secret.to_bytes()))
-                    .with_context(|| format!("Cannot save {}", path.display()))?;
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-                }
-                tracing::info!("Generated new VAPID key for Web Push in {}", path.display());
-                secret
-            }
+        let secret = if let Ok(s) = std::fs::read_to_string(&path) {
+            let bytes = B64.decode(s.trim()).context("vapid_private_key is not valid Base64url")?;
+            SecretKey::from_slice(&bytes).context("vapid_private_key is not a valid P-256 key")?
+        } else {
+            let secret = random_secret();
+            crate::fsutil::write_private(&path, B64.encode(secret.to_bytes()).as_bytes())
+                .with_context(|| format!("Cannot save {}", path.display()))?;
+            tracing::info!("Generated new VAPID key for Web Push in {}", path.display());
+            secret
         };
         let public_key = B64.encode(secret.public_key().to_sec1_point(false).as_bytes());
         let client = reqwest::Client::builder()
@@ -117,7 +109,7 @@ impl WebPush {
 fn random_secret() -> SecretKey {
     loop {
         let mut bytes = [0u8; 32];
-        rand::thread_rng().fill_bytes(&mut bytes);
+        rand::rng().fill_bytes(&mut bytes);
         if let Ok(key) = SecretKey::from_slice(&bytes) {
             return key;
         }
@@ -126,7 +118,7 @@ fn random_secret() -> SecretKey {
 
 fn random_salt() -> [u8; 16] {
     let mut salt = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut salt);
+    rand::rng().fill_bytes(&mut salt);
     salt
 }
 
@@ -166,7 +158,7 @@ fn encrypt(payload: &[u8], p256dh: &str, auth: &str, sender: &SecretKey, salt: &
     let mut body = Vec::with_capacity(16 + 4 + 1 + as_public.len() + encrypted.len());
     body.extend_from_slice(salt);
     body.extend_from_slice(&RECORD_SIZE.to_be_bytes());
-    body.push(as_public.len() as u8);
+    body.push(u8::try_from(as_public.len())?);
     body.extend_from_slice(as_public);
     body.extend_from_slice(&encrypted);
     Ok(body)

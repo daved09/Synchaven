@@ -6,7 +6,7 @@ use utoipa::ToSchema;
 use super::{
     card::Card,
     edit::KNOWN_TEL,
-    line::{components, split_escaped, unescape, Line},
+    line::{Line, components, split_escaped, unescape},
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -82,24 +82,19 @@ impl ContactData {
     /// Own name: the nickname, if set, otherwise the name from the name parts.
     pub fn own_name(&self) -> String {
         let nickname = self.nickname.trim();
-        if nickname.is_empty() {
-            self.parts_name()
-        } else {
-            nickname.to_string()
-        }
+        if nickname.is_empty() { self.parts_name() } else { nickname.to_string() }
     }
 
     /// Derive the display name from nickname, name parts, company, email or phone.
     pub fn derived_name(&self) -> String {
         let name = self.own_name();
-        let found = [name.as_str(), self.organization.trim()]
+        [name.as_str(), self.organization.trim()]
             .into_iter()
             .chain(self.emails.iter().map(|e| e.value.trim()))
             .chain(self.phones.iter().map(|e| e.value.trim()))
             .find(|s| !s.is_empty())
             .unwrap_or("")
-            .to_string();
-        found
+            .to_string()
     }
 
     pub fn normalize(&mut self) {
@@ -154,11 +149,7 @@ impl ContactData {
 /// Lower-case known types, leave custom labels unchanged.
 fn normalize_kind(kind: &str) -> String {
     let lower = kind.trim().to_lowercase();
-    if lower.is_empty() || KNOWN_TEL.contains(&lower.as_str()) {
-        lower
-    } else {
-        kind.trim().to_string()
-    }
+    if lower.is_empty() || KNOWN_TEL.contains(&lower.as_str()) { lower } else { kind.trim().to_string() }
 }
 
 /// Map Apple labels such as `_$!<Mobile>!$_` to our types.
@@ -166,12 +157,11 @@ fn label_type(label: &str) -> String {
     let inner = label.trim().trim_start_matches("_$!<").trim_end_matches(">!$_");
     match inner.to_lowercase().as_str() {
         "mobile" | "iphone" | "cell" => "mobile".into(),
-        "home" => "home".into(),
+        "home" | "homepage" => "home".into(),
         "work" => "work".into(),
         "homefax" | "workfax" | "otherfax" | "fax" => "fax".into(),
         "pager" => "pager".into(),
         "other" => "other".into(),
-        "homepage" => "home".into(),
         _ => label.trim().to_string(),
     }
 }
@@ -232,7 +222,7 @@ pub(super) fn address(card: &Card, line: &Line) -> Address {
 fn normalize_bday(line: &Line) -> String {
     let v = line.value.trim();
     let v = v.split('T').next().unwrap_or(v);
-    let digits: String = v.chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits: String = v.chars().filter(char::is_ascii_digit).collect();
     let omit_year = line.param("X-APPLE-OMIT-YEAR").is_some();
     if v.starts_with("--") && digits.len() == 4 {
         return format!("--{}-{}", &digits[..2], &digits[2..]);
@@ -290,8 +280,7 @@ pub fn photo(card: &Card) -> Option<String> {
             .types()
             .into_iter()
             .find(|t| !t.is_empty())
-            .map(|t| t.trim_start_matches("image/").to_string())
-            .unwrap_or_else(|| "jpeg".into());
+            .map_or_else(|| "jpeg".into(), |t| t.trim_start_matches("image/").to_string());
         let data: String = v.chars().filter(|c| !c.is_whitespace()).collect();
         return Some(format!("data:image/{ty};base64,{data}"));
     }

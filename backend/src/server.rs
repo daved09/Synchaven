@@ -3,10 +3,10 @@
 use std::time::Duration;
 
 use axum::{
+    Router,
     extract::DefaultBodyLimit,
     http::HeaderValue,
     routing::{any, get_service},
-    Router,
 };
 use tower_http::{
     cors::{Any, CorsLayer},
@@ -60,7 +60,7 @@ pub async fn serve(state: AppState) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Without CORS_ORIGINS no CORS headers are sent: browsers then only allow the web UI of the same origin.
+/// Without `CORS_ORIGINS` no CORS headers are sent: browsers then only allow the web UI of the same origin.
 /// Apps and CardDAV clients are not affected by CORS.
 fn cors(config: &Config) -> Option<CorsLayer> {
     if config.cors_origins.is_empty() {
@@ -99,11 +99,15 @@ async fn shutdown_signal() {
     };
     #[cfg(not(unix))]
     let terminate = std::future::pending::<()>();
-    tokio::select! { _ = ctrl_c => {}, _ = terminate => {} }
+    tokio::select! { () = ctrl_c => {}, () = terminate => {} }
     tracing::info!("Shutdown signal received, finishing open requests");
 }
 
 /// `synchaven healthcheck` – for the Docker HEALTHCHECK (no curl in the image).
+///
+/// # Errors
+///
+/// If `BIND_ADDR` is invalid, or the local server doesn't answer `/api/info` with 200 within a few seconds.
 pub async fn healthcheck() -> anyhow::Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let bind: std::net::SocketAddr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into()).parse()?;

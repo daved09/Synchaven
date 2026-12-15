@@ -1,9 +1,9 @@
-use axum::http::{header, HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue, header};
 
 use super::{
     paths::{percent_decode, preconditions_ok},
-    props::{parse_propfind, PropReq},
-    xml::{parse_xml, qname, NS_CARD, NS_CS, NS_DAV},
+    props::{PropReq, parse_propfind},
+    xml::{NS_CARD, NS_CS, NS_DAV, parse_xml, qname},
 };
 
 #[test]

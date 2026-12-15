@@ -8,9 +8,9 @@ use std::{
     time::Duration as StdDuration,
 };
 
-use reqwest::{redirect, Url};
+use reqwest::{Url, redirect};
 
-use crate::i18n::{tr_in, Language};
+use crate::i18n::{Language, tr_in};
 
 /// Longest address accepted
 const MAX_URL_LEN: usize = 2000;
@@ -190,7 +190,7 @@ impl Fetcher {
             .header(reqwest::header::ACCEPT, "text/calendar, */*;q=0.5")
             .send()
             .await
-            .map_err(classify)?;
+            .map_err(|e| classify(&e))?;
         if !res.status().is_success() {
             return Err(FetchError::Status(res.status().as_u16()));
         }
@@ -198,7 +198,7 @@ impl Fetcher {
             return Err(FetchError::TooLarge);
         }
         let mut body = Vec::new();
-        while let Some(chunk) = res.chunk().await.map_err(classify)? {
+        while let Some(chunk) = res.chunk().await.map_err(|e| classify(&e))? {
             if body.len() + chunk.len() > MAX_BYTES {
                 return Err(FetchError::TooLarge);
             }
@@ -210,17 +210,13 @@ impl Fetcher {
     }
 }
 
-fn classify(e: reqwest::Error) -> FetchError {
-    let mut source: Option<&(dyn StdError + 'static)> = Some(&e);
+fn classify(e: &reqwest::Error) -> FetchError {
+    let mut source: Option<&(dyn StdError + 'static)> = Some(e);
     while let Some(s) = source {
         if s.is::<BlockedAddress>() {
             return FetchError::Blocked;
         }
         source = s.source();
     }
-    if e.is_timeout() {
-        FetchError::Timeout
-    } else {
-        FetchError::Unreachable
-    }
+    if e.is_timeout() { FetchError::Timeout } else { FetchError::Unreachable }
 }

@@ -1,6 +1,6 @@
 //! iCalendar import and export of a calendar through the REST API.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::support::TestApp;
 

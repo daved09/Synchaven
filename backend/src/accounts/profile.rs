@@ -5,8 +5,8 @@ use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 use super::{
-    app_passwords, check_password, email_taken, hash_password, load, normalize_email, remove_push_subscriptions,
-    verify_password, MAX_NAME_CHARS,
+    MAX_NAME_CHARS, app_passwords, check_password, email_taken, hash_password, load, normalize_email,
+    remove_push_subscriptions, verify_password,
 };
 use crate::{
     auth,

@@ -9,10 +9,10 @@ use std::{collections::VecDeque, fmt::Write as _, sync::Mutex};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tracing::{
-    field::{Field, Visit},
     Event, Level, Subscriber,
+    field::{Field, Visit},
 };
-use tracing_subscriber::{layer::Context, Layer};
+use tracing_subscriber::{Layer, layer::Context};
 
 /// Number of entries kept
 pub const CAPACITY: usize = 2000;
@@ -56,7 +56,7 @@ struct Inner {
 
 impl LogBuffer {
     pub fn push(&self, time: DateTime<Utc>, level: Level, target: &str, message: String) {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.next_id += 1;
         let entry = LogEntry { id: inner.next_id, time, level: level.as_str(), target: target.to_string(), message };
         if inner.entries.len() == CAPACITY {
@@ -67,14 +67,14 @@ impl LogBuffer {
 
     /// Entries with an `id` greater than `after`, oldest first
     pub fn since(&self, after: u64) -> Vec<LogEntry> {
-        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         // Ids are ascending: skip the older ones from the front
         let start = inner.entries.partition_point(|e| e.id <= after);
         inner.entries.range(start..).cloned().collect()
     }
 
     pub fn clear(&self) {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entries.clear();
     }
 }
 

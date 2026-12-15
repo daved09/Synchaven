@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use sqlx::{SqliteConnection, SqlitePool};
 
-use super::rules::{ListData, TaskData, DEFAULT_LIST_COLOR};
+use super::rules::{DEFAULT_LIST_COLOR, ListData, TaskData};
 use crate::{
     error::{AppError, AppResult},
     models::{TaskListRow, TaskRow},
@@ -107,11 +107,11 @@ pub(super) async fn write_list_order(
     moved: &str,
     now: &str,
 ) -> AppResult<()> {
-    for (pos, id) in order.iter().enumerate() {
+    for (pos, id) in (0_i64..).zip(order) {
         sqlx::query("UPDATE task_lists SET position = ? WHERE id = ? AND position != ?")
-            .bind(pos as i64)
+            .bind(pos)
             .bind(id)
-            .bind(pos as i64)
+            .bind(pos)
             .execute(&mut *conn)
             .await?;
     }
@@ -339,11 +339,11 @@ pub(super) async fn write_task_order(
     moved: &str,
     now: &str,
 ) -> AppResult<()> {
-    for (pos, id) in order.iter().enumerate() {
+    for (pos, id) in (0_i64..).zip(order) {
         sqlx::query("UPDATE tasks SET position = ? WHERE id = ? AND position != ?")
-            .bind(pos as i64)
+            .bind(pos)
             .bind(id)
-            .bind(pos as i64)
+            .bind(pos)
             .execute(&mut *conn)
             .await?;
     }

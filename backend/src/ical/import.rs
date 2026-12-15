@@ -6,8 +6,23 @@ use chrono_tz::Tz;
 use super::values::{parse_dt_value, parse_duration, parse_trigger};
 use crate::{
     content_line::{split_unquoted, unescape},
+    error::AppError,
     i18n::tr,
 };
+
+/// Why an iCalendar file could not be read. The message is translated when it is displayed.
+#[derive(Debug, thiserror::Error)]
+pub enum ParseError {
+    /// No `BEGIN:VCALENDAR`
+    #[error("{}", tr!("ical.invalid_file"))]
+    NotCalendar,
+}
+
+impl From<ParseError> for AppError {
+    fn from(e: ParseError) -> Self {
+        AppError::BadRequest(e.to_string())
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ParsedEvent {
@@ -124,16 +139,16 @@ pub fn calendar_property(text: &str, name: &str) -> Option<String> {
     unfold(text)
         .iter()
         .filter_map(|l| parse_prop(l))
-        .take_while(|p| !(p.name == "BEGIN" && !p.value.trim().eq_ignore_ascii_case("VCALENDAR")))
+        .take_while(|p| p.name != "BEGIN" || p.value.trim().eq_ignore_ascii_case("VCALENDAR"))
         .find(|p| p.name == name)
         .map(|p| unescape(&p.value).trim().to_string())
         .filter(|v| !v.is_empty())
 }
 
-pub fn parse(text: &str, default_tz: Tz) -> Result<Vec<ParsedEvent>, String> {
+pub fn parse(text: &str, default_tz: Tz) -> Result<Vec<ParsedEvent>, ParseError> {
     let lines = unfold(text);
     if !lines.iter().any(|l| l.trim().eq_ignore_ascii_case("BEGIN:VCALENDAR")) {
-        return Err(tr!("ical.invalid_file"));
+        return Err(ParseError::NotCalendar);
     }
 
     let mut events = Vec::new();
@@ -159,10 +174,10 @@ pub fn parse(text: &str, default_tz: Tz) -> Result<Vec<ParsedEvent>, String> {
             }
             "END" if nested > 0 => {
                 nested -= 1;
-                if nested == 0 {
-                    if let Some(alarm) = b.alarm.take() {
-                        b.reminders.get_or_insert_with(Vec::new).extend(alarm);
-                    }
+                if nested == 0
+                    && let Some(alarm) = b.alarm.take()
+                {
+                    b.reminders.get_or_insert_with(Vec::new).extend(alarm);
                 }
             }
             "TRIGGER" if nested == 1 => {

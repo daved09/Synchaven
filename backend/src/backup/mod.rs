@@ -10,7 +10,7 @@
 //! The events in the birthday calendar are not exported: they are derived from the contacts and are
 //! regenerated on import. The birthday calendar itself (color, visibility, reminders) stays in the export.
 //!
-//! The TOTP secrets are encrypted in the database with a key outside of it (see [crate::crypto]); the export
+//! The TOTP secrets are encrypted in the database with a key outside of it (see [`crate::crypto`]); the export
 //! contains them decrypted, so it can be imported on a server with a different key. On import they are encrypted
 //! again (web UI: right away, command line: on the next server start). Keep exports as safe as the database itself.
 //!
@@ -22,12 +22,12 @@ mod cli;
 use crate::{crypto::SecretBox, i18n::tr};
 use std::collections::BTreeMap;
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 
 pub use cli::run_cli;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use sqlx::{sqlite::SqlitePool, Column, Connection, Row, SqliteConnection, TypeInfo, ValueRef};
+use sqlx::{Column, Connection, Row, SqliteConnection, TypeInfo, ValueRef, sqlite::SqlitePool};
 
 const FORMAT: &str = "synchaven-export";
 
@@ -263,7 +263,7 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
             for col in &cols {
                 query = match &row[col.as_str()] {
                     Value::Null => query.bind(None::<String>),
-                    Value::Bool(b) => query.bind(*b as i64),
+                    Value::Bool(b) => query.bind(i64::from(*b)),
                     Value::Number(num) => match num.as_i64() {
                         Some(i) => query.bind(i),
                         None => query.bind(num.as_f64()),

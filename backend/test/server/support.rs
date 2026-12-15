@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use reqwest::{header::HeaderMap, Method, StatusCode};
+use reqwest::{Method, StatusCode, header::HeaderMap};
 use serde_json::Value;
 
 use crate::{config::Config, state::AppState};

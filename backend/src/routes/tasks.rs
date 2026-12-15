@@ -4,19 +4,20 @@
 //! paths in the description cannot drift from the real routes.
 
 use axum::{
+    Json,
     extract::{Path, Query, State},
     http::StatusCode,
-    Json,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
+    AppState,
     auth::AuthUser,
     error::{AppResult, ErrorBody},
     models::{Task, TaskInput, TaskList, TaskListInput},
-    tasks, AppState,
+    tasks,
 };
 
 const TAG: &str = "tasks";

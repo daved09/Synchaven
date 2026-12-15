@@ -16,18 +16,14 @@ pub(super) const MAX_UID: usize = 500;
 
 /// ETag of a stored vCard: the first 128 bits of its SHA-256 in hex.
 pub fn etag_of(vcard: &str) -> String {
-    Sha256::digest(vcard.as_bytes())[..16].iter().map(|b| format!("{b:02x}")).collect()
+    crate::hex::encode(&Sha256::digest(vcard.as_bytes())[..16])
 }
 
 /// File name of the CardDAV resource for a new card.
 pub(super) fn href_for(uid: &str) -> String {
     let safe =
         !uid.is_empty() && uid.len() <= 200 && uid.chars().all(|c| c.is_ascii_alphanumeric() || "-_.@".contains(c));
-    if safe {
-        format!("{uid}.vcf")
-    } else {
-        format!("{}.vcf", uuid::Uuid::new_v4())
-    }
+    if safe { format!("{uid}.vcf") } else { format!("{}.vcf", uuid::Uuid::new_v4()) }
 }
 
 pub(super) fn new_uid() -> String {

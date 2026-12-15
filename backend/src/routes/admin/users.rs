@@ -1,21 +1,21 @@
 //! Accounts in the admin page: list, create, change, sign out everywhere, delete.
 
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{require_admin, TAG};
+use super::{TAG, require_admin};
 use crate::{
+    AppState,
     accounts::{self, admin::AdminUpdate},
     auth::AuthUser,
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
-    AppState,
 };
 
 #[derive(sqlx::FromRow)]

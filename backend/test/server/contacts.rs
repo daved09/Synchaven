@@ -1,6 +1,6 @@
 //! Address books and contacts through the REST API: CRUD, moving, categories, vCard import and export.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::support::{TestApp, TestUser};
 

@@ -14,17 +14,17 @@ mod profile;
 mod sign_in;
 pub mod two_factor;
 
-pub use profile::{update_profile, ProfileUpdate};
-pub use sign_in::{register, registration_open, sign_in, touch_login, Registration};
+pub use profile::{ProfileUpdate, update_profile};
+pub use sign_in::{Registration, register, registration_open, sign_in, touch_login};
 
 use sqlx::SqlitePool;
 
 use crate::{
-    auth,
+    AppState, auth,
     error::{AppError, AppResult},
-    i18n::{tr, tr_in, Language},
+    i18n::{Language, tr, tr_in},
     models::UserRow,
-    time, totp, AppState,
+    time, totp,
 };
 
 /// Longest display name of an account (in characters)

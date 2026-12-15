@@ -8,14 +8,14 @@ use std::{
 };
 
 use hmac::{Hmac, KeyInit, Mac};
-use rand::RngCore;
+use rand::{RngCore, TryRngCore};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
 use crate::{
+    AppState,
     error::{AppError, AppResult},
     i18n::tr,
-    AppState,
 };
 
 const PERIOD: i64 = 30;
@@ -32,7 +32,7 @@ const CODE_ALPHABET: &[u8; 32] = b"abcdefghjkmnpqrstuvwxyz023456789";
 
 fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0u8; N];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    rand::rngs::OsRng.unwrap_err().fill_bytes(&mut bytes);
     bytes
 }
 
@@ -41,7 +41,7 @@ pub fn base32_encode(data: &[u8]) -> String {
     let mut out = String::with_capacity(data.len().div_ceil(5) * 8);
     let (mut buffer, mut bits) = (0u32, 0u32);
     for &b in data {
-        buffer = (buffer << 8) | b as u32;
+        buffer = (buffer << 8) | u32::from(b);
         bits += 8;
         while bits >= 5 {
             bits -= 5;
@@ -59,11 +59,12 @@ pub fn base32_decode(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let (mut buffer, mut bits) = (0u32, 0u32);
     for c in s.chars().filter(|c| !c.is_whitespace() && *c != '=') {
-        let v = BASE32.iter().position(|&b| b as char == c.to_ascii_uppercase())? as u32;
+        let (v, _) = (0u32..).zip(BASE32).find(|&(_, &b)| char::from(b) == c.to_ascii_uppercase())?;
         buffer = (buffer << 5) | v;
         bits += 5;
         if bits >= 8 {
             bits -= 8;
+            #[expect(clippy::cast_possible_truncation, reason = "the low 8 bits are the next byte")]
             out.push((buffer >> bits) as u8);
         }
     }
@@ -143,22 +144,22 @@ fn random_code(len: usize) -> String {
 
 /// Removes separators and spaces and ignores case, so codes can be typed as shown or without dashes
 pub fn normalize_code(code: &str) -> String {
-    code.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
+    code.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
 }
 
 pub fn hash_code(code: &str) -> String {
-    Sha256::digest(normalize_code(code).as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    crate::hex::encode(&Sha256::digest(normalize_code(code).as_bytes()))
 }
 
 fn group(code: &str, size: usize) -> String {
-    code.as_bytes().chunks(size).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("-")
+    code.as_bytes().chunks(size).map(|c| std::str::from_utf8(c).expect("codes are ASCII")).collect::<Vec<_>>().join("-")
 }
 
 /// New recovery codes (shown as `xxxxx-xxxxx`, 50 bits each) and their hashes as a JSON array for the database
 pub fn generate_recovery_codes() -> (Vec<String>, String) {
     let codes: Vec<String> = (0..RECOVERY_CODES).map(|_| group(&random_code(10), 5)).collect();
     let hashes: Vec<String> = codes.iter().map(|c| hash_code(c)).collect();
-    (codes, serde_json::to_string(&hashes).unwrap())
+    (codes, serde_json::to_string(&hashes).expect("a list of strings always serializes"))
 }
 
 /// New app password (shown as `xxxx-xxxx-xxxx-xxxx`, 80 bits) and its hash
@@ -170,44 +171,53 @@ pub fn generate_app_password() -> (String, String) {
 
 // ---------- Limiting failed attempts ----------
 
-/// Failed code entries per account: six digits could otherwise be guessed quickly.
-static FAILURES: Mutex<Option<HashMap<String, (u32, Instant)>>> = Mutex::new(None);
 const MAX_FAILURES: u32 = 5;
 const FAILURE_WINDOW: Duration = Duration::from_secs(5 * 60);
+/// Above this many entries, expired ones are removed
+const PRUNE_ABOVE: usize = 10_000;
 
-fn check_attempts(user_id: &str) -> AppResult<()> {
-    let mut map = FAILURES.lock().unwrap_or_else(|e| e.into_inner());
-    let map = map.get_or_insert_with(HashMap::new);
-    match map.get(user_id) {
-        Some((count, since)) if since.elapsed() < FAILURE_WINDOW && *count >= MAX_FAILURES => {
-            Err(AppError::TooManyRequests(tr!("auth.totp_too_many_attempts")))
-        }
-        _ => Ok(()),
-    }
+/// Failed code entries per account: six digits could otherwise be guessed quickly. After [`MAX_FAILURES`] failures
+/// within [`FAILURE_WINDOW`] further attempts are refused until the window has passed; a correct code resets the count.
+#[derive(Default)]
+pub struct AttemptLimiter {
+    failures: Mutex<HashMap<String, (u32, Instant)>>,
 }
 
-fn record_attempt(user_id: &str, success: bool) {
-    let mut map = FAILURES.lock().unwrap_or_else(|e| e.into_inner());
-    let map = map.get_or_insert_with(HashMap::new);
-    if success {
-        map.remove(user_id);
-        return;
+impl AttemptLimiter {
+    /// `Err(TooManyRequests)` if `user_id` has used up its attempts.
+    fn check(&self, user_id: &str) -> AppResult<()> {
+        let map = self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match map.get(user_id) {
+            Some((count, since)) if since.elapsed() < FAILURE_WINDOW && *count >= MAX_FAILURES => {
+                Err(AppError::TooManyRequests(tr!("auth.totp_too_many_attempts")))
+            }
+            _ => Ok(()),
+        }
     }
-    let now = Instant::now();
-    if map.len() > 10_000 {
-        map.retain(|_, (_, since)| since.elapsed() < FAILURE_WINDOW);
+
+    /// Records the outcome of an attempt: a success forgets earlier failures.
+    fn record(&self, user_id: &str, success: bool) {
+        let mut map = self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if success {
+            map.remove(user_id);
+            return;
+        }
+        let now = Instant::now();
+        if map.len() > PRUNE_ABOVE {
+            map.retain(|_, (_, since)| since.elapsed() < FAILURE_WINDOW);
+        }
+        let entry = map.entry(user_id.to_string()).or_insert((0, now));
+        if entry.1.elapsed() >= FAILURE_WINDOW {
+            *entry = (0, now);
+        }
+        entry.0 += 1;
     }
-    let entry = map.entry(user_id.to_string()).or_insert((0, now));
-    if entry.1.elapsed() >= FAILURE_WINDOW {
-        *entry = (0, now);
-    }
-    entry.0 += 1;
 }
 
 /// Checks the second factor of an account with two-factor authentication on: a TOTP code of `stored_secret`
 /// (as stored, i.e. encrypted) or an unused recovery code (which is then used up). Each code is accepted only once.
 pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret: &str, code: &str) -> AppResult<()> {
-    check_attempts(user_id)?;
+    state.totp_attempts.check(user_id)?;
     let ok = if as_totp(code).is_some() {
         let secret = &state.secrets.decrypt(user_id, stored_secret).map_err(|e| {
             tracing::error!("Account {user_id}: {e:#}");
@@ -235,7 +245,7 @@ pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret
     } else {
         use_recovery_code(state, user_id, code).await?
     };
-    record_attempt(user_id, ok);
+    state.totp_attempts.record(user_id, ok);
     if ok {
         Ok(())
     } else {
@@ -253,7 +263,7 @@ async fn use_recovery_code(state: &AppState, user_id: &str, code: &str) -> AppRe
     hashes.remove(pos);
     // Only if nobody else used a code in the meantime
     let used = sqlx::query("UPDATE users SET totp_recovery_codes = ? WHERE id = ? AND totp_recovery_codes = ?")
-        .bind(serde_json::to_string(&hashes).unwrap())
+        .bind(serde_json::to_string(&hashes).expect("a list of strings always serializes"))
         .bind(user_id)
         .bind(&stored)
         .execute(&state.db)
@@ -268,7 +278,7 @@ async fn use_recovery_code(state: &AppState, user_id: &str, code: &str) -> AppRe
 
 /// Number of unused recovery codes in the stored JSON array
 pub fn recovery_codes_left(stored: &str) -> usize {
-    serde_json::from_str::<Vec<String>>(stored).map(|v| v.len()).unwrap_or(0)
+    serde_json::from_str::<Vec<String>>(stored).map_or(0, |v| v.len())
 }
 
 #[cfg(test)]

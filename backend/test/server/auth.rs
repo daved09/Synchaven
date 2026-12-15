@@ -1,6 +1,6 @@
 //! Registration, sign-in, the own profile, two-factor authentication and app passwords.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::support::{Reply, TestApp, TestUser};
 

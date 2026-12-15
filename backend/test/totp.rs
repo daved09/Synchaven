@@ -6,6 +6,7 @@ const RFC_SECRET: &[u8] = b"12345678901234567890";
 #[test]
 fn rfc6238_test_vectors() {
     // Times from the RFC; the vectors have 8 digits, our codes are their last 6
+    #[expect(clippy::unreadable_literal, reason = "written as in the RFC")]
     for (time, expected) in [
         (59i64, 94287082u32),
         (1111111109, 7081804),
@@ -79,12 +80,15 @@ fn recovery_codes_and_app_passwords() {
 
 #[test]
 fn too_many_failures_block_further_attempts() {
+    let limiter = AttemptLimiter::default();
     let user = "totp-test-user";
     for _ in 0..MAX_FAILURES {
-        assert!(check_attempts(user).is_ok());
-        record_attempt(user, false);
+        assert!(limiter.check(user).is_ok());
+        limiter.record(user, false);
     }
-    assert!(matches!(check_attempts(user), Err(AppError::TooManyRequests(_))));
-    record_attempt(user, true);
-    assert!(check_attempts(user).is_ok());
+    assert!(matches!(limiter.check(user), Err(AppError::TooManyRequests(_))));
+    // Other accounts are not affected
+    assert!(limiter.check("other-user").is_ok());
+    limiter.record(user, true);
+    assert!(limiter.check(user).is_ok());
 }

@@ -159,7 +159,7 @@ fn categories() {
     assert!(search_text(&old).contains("arbeit"));
 
     let mut new = old.clone();
-    new.categories = vec![" Arbeit ".into(), "Verein".into(), "verein".into(), "".into()];
+    new.categories = vec![" Arbeit ".into(), "Verein".into(), "verein".into(), String::new()];
     new.normalize();
     assert_eq!(new.categories, ["Arbeit", "Verein"]);
     apply(&mut card, &old, &new);

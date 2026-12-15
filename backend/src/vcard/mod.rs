@@ -16,8 +16,8 @@ mod edit;
 mod import;
 mod line;
 
-pub use card::{parse_cards, Card};
-pub use contact::{clean_categories, extract, photo, search_text, ContactData};
+pub use card::{Card, parse_cards};
+pub use contact::{ContactData, clean_categories, extract, photo, search_text};
 pub use edit::{apply, create, set_photo, touch};
 pub use import::normalize_import;
 

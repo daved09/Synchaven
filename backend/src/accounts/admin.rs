@@ -4,8 +4,8 @@ use serde::Deserialize;
 use sqlx::SqlitePool;
 
 use super::{
-    app_passwords, check_password, email_taken, hash_password, load, normalize_email, remove_push_subscriptions,
-    two_factor, MAX_NAME_CHARS,
+    MAX_NAME_CHARS, app_passwords, check_password, email_taken, hash_password, load, normalize_email,
+    remove_push_subscriptions, two_factor,
 };
 use crate::{
     auth,

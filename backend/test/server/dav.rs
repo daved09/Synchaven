@@ -309,7 +309,7 @@ EMAIL;TYPE=WORK:ben@work.example\r\nTEL;TYPE=WORK:0221 5\r\nEND:VCARD\r\n";
             r#"<C:filter test="allof"><C:prop-filter name="FN"><C:text-match>Muster</C:text-match></C:prop-filter><C:prop-filter name="EMAIL"><C:text-match match-type="ends-with">work.example</C:text-match></C:prop-filter></C:filter>"#,
             vec![],
         ),
-        (r#"<C:filter/>"#, vec!["anna-1", "ben-1"]),
+        ("<C:filter/>", vec!["anna-1", "ben-1"]),
     ];
     for (filter, expected) in cases {
         let r = app.dav(&user, "REPORT", &base, &[], &query(filter, "")).await;

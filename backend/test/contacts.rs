@@ -8,7 +8,10 @@ fn etags_and_resource_names() {
     assert_eq!(href_for("abc-1@host"), "abc-1@host.vcf");
     // UIDs that are no safe file name get a random one
     let other = href_for("a/b c");
-    assert!(other.ends_with(".vcf") && other.len() == 40, "{other}");
+    #[expect(clippy::case_sensitive_file_extension_comparisons, reason = "the server generates the lowercase name")]
+    let is_vcf = other.ends_with(".vcf");
+    assert!(is_vcf, "the random name ends with .vcf");
+    assert_eq!(other.len(), 40);
 }
 
 #[test]
@@ -63,5 +66,5 @@ fn missing_categories_keep_old_ones() {
     let data = input.data(&old);
     assert_eq!((data.categories, data.given_name.as_str()), (vec!["Arbeit".to_string()], "A"));
     let input: ContactInput = serde_json::from_str(r#"{"addressbook_id":"b","categories":[]}"#).unwrap();
-    assert!(input.data(&old).categories.is_empty());
+    assert_eq!(input.data(&old).categories, Vec::<String>::new());
 }

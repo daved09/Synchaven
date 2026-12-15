@@ -8,9 +8,9 @@ use sqlx::SqlitePool;
 
 use super::{
     filter::Filter,
-    paths::{depth, percent_decode, Target},
-    props::{parse_propfind, Ctx, ObjMeta, PropReq, Res},
-    xml::{parse_xml, precondition, Multistatus, NS_CARD, NS_DAV},
+    paths::{Target, depth, percent_decode},
+    props::{Ctx, ObjMeta, PropReq, Res, parse_propfind},
+    xml::{Multistatus, NS_CARD, NS_DAV, parse_xml, precondition},
 };
 use crate::{contacts::store as contacts, error::AppResult, vcard};
 
@@ -111,7 +111,7 @@ pub(super) async fn report(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, body: 
             let href = h.text.trim();
             // Shorten absolute URLs to the path
             let path = match href.find("://") {
-                Some(i) => href[i + 3..].find('/').map(|j| &href[i + 3 + j..]).unwrap_or("/"),
+                Some(i) => href[i + 3..].find('/').map_or("/", |j| &href[i + 3 + j..]),
                 None => href,
             };
             let name = path.rsplit('/').next().unwrap_or("");

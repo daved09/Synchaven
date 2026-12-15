@@ -69,10 +69,11 @@ fn task_reminders() {
 #[test]
 fn validation() {
     assert_eq!(validate(vec![30, 10, 10], false), Ok(vec![10, 30]));
-    assert!(validate(vec![-5], false).is_err());
+    assert_eq!(validate(vec![-5], false), Err(ReminderError::OutOfRange));
     assert_eq!(validate(vec![-540], true), Ok(vec![-540]));
-    assert!(validate(vec![MAX_BEFORE + 1], true).is_err());
-    assert!(validate(vec![1, 2, 3, 4, 5, 6], false).is_err());
+    assert_eq!(validate(vec![MAX_BEFORE + 1], true), Err(ReminderError::OutOfRangeAllDay));
+    assert_eq!(validate(vec![1, 2, 3, 4, 5, 6], false), Err(ReminderError::TooMany));
+    assert_eq!(ReminderError::TooMany.to_string(), "At most 5 reminders per event");
 }
 
 #[test]
@@ -85,7 +86,7 @@ fn timed_reminder_fires_once() {
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].at, at);
     // The following window no longer contains it
-    assert!(due(&ev, None, &[10], chrono_tz::UTC, at, at + Duration::seconds(30)).is_empty());
+    assert_eq!(due(&ev, None, &[10], chrono_tz::UTC, at, at + Duration::seconds(30)), []);
 }
 
 #[test]
@@ -108,5 +109,5 @@ fn recurring_and_all_day_in_local_time() {
     // On the day itself at 09:00 (= 08:00 UTC)
     let at = Utc.with_ymd_and_hms(2026, 12, 24, 8, 0, 0).unwrap();
     assert_eq!(due(&ev, None, &[-540], berlin, at - Duration::seconds(30), at).len(), 1);
-    assert!(due(&ev, None, &[-540], chrono_tz::UTC, at - Duration::seconds(30), at).is_empty());
+    assert_eq!(due(&ev, None, &[-540], chrono_tz::UTC, at - Duration::seconds(30), at), []);
 }

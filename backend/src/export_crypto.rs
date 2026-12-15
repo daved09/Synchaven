@@ -9,16 +9,16 @@
 //! with AES-256-GCM. Format, version and KDF parameters are authenticated along with it, so they can't be swapped.
 
 use aes_gcm::{
-    aead::{Aead, Payload},
     Aes256Gcm, KeyInit,
+    aead::{Aead, Payload},
 };
 use anyhow::Context;
 use argon2::{Algorithm, Argon2, Params, Version};
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use rand::RngCore;
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
+use rand::{RngCore, TryRngCore};
 use serde::{Deserialize, Serialize};
 
-use crate::{backup::ImportError, i18n::tr};
+use crate::{backup::ImportError, error::AppError, i18n::tr};
 
 pub const FORMAT: &str = "synchaven-export-encrypted";
 const FORMAT_VERSION: u32 = 1;
@@ -79,10 +79,24 @@ impl Kdf {
     }
 }
 
+/// Why a new passphrase was rejected. The message is translated when it is displayed.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PassphraseError {
+    /// Fewer than [`MIN_PASSPHRASE_CHARS`] characters
+    #[error("{}", tr!("backup.passphrase_too_short", min = MIN_PASSPHRASE_CHARS))]
+    TooShort,
+}
+
+impl From<PassphraseError> for AppError {
+    fn from(e: PassphraseError) -> Self {
+        AppError::BadRequest(e.to_string())
+    }
+}
+
 /// Checks the length of a new passphrase.
-pub fn check_passphrase(passphrase: &str) -> Result<(), String> {
+pub fn check_passphrase(passphrase: &str) -> Result<(), PassphraseError> {
     if passphrase.chars().count() < MIN_PASSPHRASE_CHARS {
-        return Err(tr!("backup.passphrase_too_short", min = MIN_PASSPHRASE_CHARS));
+        return Err(PassphraseError::TooShort);
     }
     Ok(())
 }
@@ -103,8 +117,8 @@ pub fn encrypt(plain: &[u8], passphrase: &str) -> anyhow::Result<Vec<u8>> {
 fn encrypt_with_cost(plain: &[u8], passphrase: &str, memory_kib: u32, iterations: u32) -> anyhow::Result<Vec<u8>> {
     let mut salt = [0u8; SALT_LEN];
     let mut nonce = [0u8; NONCE_LEN];
-    rand::rngs::OsRng.fill_bytes(&mut salt);
-    rand::rngs::OsRng.fill_bytes(&mut nonce);
+    rand::rngs::OsRng.unwrap_err().fill_bytes(&mut salt);
+    rand::rngs::OsRng.unwrap_err().fill_bytes(&mut nonce);
     let kdf =
         Kdf { algorithm: ALGORITHM.into(), memory_kib, iterations, parallelism: PARALLELISM, salt: B64.encode(salt) };
     let key = kdf.key(passphrase)?;

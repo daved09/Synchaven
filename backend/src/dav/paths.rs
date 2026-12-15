@@ -8,7 +8,7 @@
 //! /dav/addressbooks/{user}/{book}/{x}.vcf   contact
 //! ```
 
-use axum::http::{header, HeaderMap};
+use axum::http::{HeaderMap, header};
 
 pub(super) enum Target {
     Root,
@@ -73,12 +73,11 @@ pub(super) fn preconditions_ok(headers: &HeaderMap, current: Option<&str>) -> bo
             return false;
         }
     }
-    if let Some(tags) = list(header::IF_NONE_MATCH) {
-        if let Some(cur) = current {
-            if tags.iter().any(|t| t == "*" || t == cur) {
-                return false;
-            }
-        }
+    if let Some(tags) = list(header::IF_NONE_MATCH)
+        && let Some(cur) = current
+        && tags.iter().any(|t| t == "*" || t == cur)
+    {
+        return false;
     }
     true
 }

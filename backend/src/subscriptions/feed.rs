@@ -32,13 +32,13 @@ pub fn events_of(feed: &Feed, calendar_id: &str) -> Result<Vec<(String, EventDat
         e.uid.clone().filter(|u| !u.trim().is_empty()).unwrap_or_else(|| {
             use sha2::{Digest, Sha256};
             let hash = Sha256::digest(format!("{}\n{}\n{}", e.title, time::to_db(e.start), time::to_db(e.end)));
-            let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            let hex: String = crate::hex::encode(&hash);
             format!("{hex}@subscription")
         })
     };
     // Occurrences replaced by a modified one, per series
     let mut overridden: HashMap<String, Vec<DateTime<Utc>>> = HashMap::new();
-    for e in parsed.iter() {
+    for e in &parsed {
         if let Some(rid) = e.recurrence_id {
             overridden.entry(uid_of(e)).or_default().push(rid);
         }

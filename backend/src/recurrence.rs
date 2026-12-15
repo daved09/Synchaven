@@ -1,13 +1,32 @@
 //! Validate and expand recurring events (RFC 5545 RRULE).
 
 use crate::i18n::tr;
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use rrule::{RRule, RRuleSet, Tz as RTz, Unvalidated};
 
-use crate::{models::Event, time};
+use crate::{error::AppError, models::Event, time};
+
+/// Why a recurrence rule was rejected. The message is translated when it is displayed.
+#[derive(Debug, thiserror::Error)]
+pub enum RecurrenceError {
+    /// The rule has no parts at all
+    #[error("{}", tr!("recurrence.empty"))]
+    Empty,
+    /// The rule doesn't parse or validate; carries the message of the RRULE parser
+    #[error("{}", tr!("recurrence.invalid", error = .0))]
+    Invalid(String),
+}
+
+impl From<RecurrenceError> for AppError {
+    fn from(e: RecurrenceError) -> Self {
+        AppError::BadRequest(e.to_string())
+    }
+}
 
 /// Maximum number of occurrences per event and query.
 const MAX_OCCURRENCES: u16 = 3000;
+/// Last second of a day, for UNTIL values given as a plain date.
+const END_OF_DAY: NaiveTime = NaiveTime::from_hms_opt(23, 59, 59).expect("valid time of day");
 
 fn dtstart(start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: bool) -> DateTime<RTz> {
     if all_day {
@@ -20,7 +39,12 @@ fn dtstart(start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: bool) -> DateTime<R
 
 /// Normalizes an RRULE (without `RRULE:` prefix, upper case, UNTIL always in UTC)
 /// and checks it for validity.
-pub fn normalize(rule: &str, start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: bool) -> Result<String, String> {
+pub fn normalize(
+    rule: &str,
+    start: DateTime<Utc>,
+    tz: chrono_tz::Tz,
+    all_day: bool,
+) -> Result<String, RecurrenceError> {
     let mut s = rule.trim().to_string();
     if s.to_uppercase().starts_with("RRULE:") {
         s = s[6..].to_string();
@@ -37,7 +61,7 @@ pub fn normalize(rule: &str, start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: b
         })
         .collect();
     if parts.is_empty() {
-        return Err(tr!("recurrence.empty"));
+        return Err(RecurrenceError::Empty);
     }
     let normalized = parts.join(";");
 
@@ -53,12 +77,8 @@ fn normalize_until(v: &str, tz: chrono_tz::Tz, all_day: bool) -> String {
     }
     let utc = if let Ok(d) = NaiveDate::parse_from_str(v, "%Y%m%d") {
         // A plain date includes the whole day.
-        let local = d.and_hms_opt(23, 59, 59).unwrap();
-        if all_day {
-            time::midnight_utc(d) + Duration::seconds(86399)
-        } else {
-            time::local_to_utc(local, tz)
-        }
+        let local = d.and_time(END_OF_DAY);
+        if all_day { time::midnight_utc(d) + Duration::seconds(86399) } else { time::local_to_utc(local, tz) }
     } else if let Ok(local) = NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%S") {
         if all_day {
             time::midnight_utc(local.date()) + Duration::seconds(86399)
@@ -71,9 +91,9 @@ fn normalize_until(v: &str, tz: chrono_tz::Tz, all_day: bool) -> String {
     utc.format("%Y%m%dT%H%M%SZ").to_string()
 }
 
-fn build(rule: &str, start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: bool) -> Result<RRuleSet, String> {
-    let parsed: RRule<Unvalidated> = rule.parse().map_err(|e| tr!("recurrence.invalid", error = e))?;
-    parsed.build(dtstart(start, tz, all_day)).map_err(|e| tr!("recurrence.invalid", error = e))
+fn build(rule: &str, start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: bool) -> Result<RRuleSet, RecurrenceError> {
+    let parsed: RRule<Unvalidated> = rule.parse().map_err(|e| RecurrenceError::Invalid(format!("{e}")))?;
+    parsed.build(dtstart(start, tz, all_day)).map_err(|e| RecurrenceError::Invalid(format!("{e}")))
 }
 
 /// Returns the start times of all occurrences that touch the range [from, to).

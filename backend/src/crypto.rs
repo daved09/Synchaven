@@ -6,17 +6,17 @@
 //!
 //! Stored format: `v1:` + Base64(nonce ‖ ciphertext). The account ID is authenticated along with it, so a value
 //! can't be copied to another account. Values without the prefix are plaintext from older versions; they are
-//! still read and get encrypted on the next server start ([encrypt_plaintext]).
+//! still read and get encrypted on the next server start ([`encrypt_plaintext`]).
 
 use std::path::Path;
 
 use aes_gcm::{
-    aead::{Aead, Payload},
     Aes256Gcm, KeyInit,
+    aead::{Aead, Payload},
 };
-use anyhow::{bail, Context};
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use rand::RngCore;
+use anyhow::{Context, bail};
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
+use rand::{RngCore, TryRngCore};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
@@ -43,14 +43,10 @@ impl SecretBox {
         }
         let path = data_dir.join(KEY_FILE);
         let mut bytes = [0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut bytes);
-        let material: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        std::fs::write(&path, &material).with_context(|| format!("Cannot save {}", path.display()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
+        rand::rngs::OsRng.unwrap_err().fill_bytes(&mut bytes);
+        let material: String = crate::hex::encode(&bytes);
+        crate::fsutil::write_private(&path, material.as_bytes())
+            .with_context(|| format!("Cannot save {}", path.display()))?;
         tracing::info!("Generated new key for two-factor secrets in {}", path.display());
         Ok(Self::from_material(&material))
     }
@@ -75,7 +71,7 @@ impl SecretBox {
     /// Encrypts `plain` for the account `user_id`
     pub fn encrypt(&self, user_id: &str, plain: &str) -> String {
         let mut nonce = [0u8; NONCE_LEN];
-        rand::rngs::OsRng.fill_bytes(&mut nonce);
+        rand::rngs::OsRng.unwrap_err().fill_bytes(&mut nonce);
         let ct = self
             .0
             .encrypt(&nonce.into(), Payload { msg: plain.as_bytes(), aad: user_id.as_bytes() })

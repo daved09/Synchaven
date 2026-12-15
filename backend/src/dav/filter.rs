@@ -94,11 +94,7 @@ impl Filter {
             return true;
         }
         let mut results = self.props.iter().map(|p| p.matches(card));
-        if self.all_of {
-            results.all(|r| r)
-        } else {
-            results.any(|r| r)
-        }
+        if self.all_of { results.all(|r| r) } else { results.any(|r| r) }
     }
 }
 
@@ -138,11 +134,7 @@ impl PropFilter {
         if results.peek().is_none() {
             return true;
         }
-        if self.all_of {
-            results.all(|r| r)
-        } else {
-            results.any(|r| r)
-        }
+        if self.all_of { results.all(|r| r) } else { results.any(|r| r) }
     }
 }
 

@@ -1,13 +1,15 @@
 //! The XML of WebDAV: a small namespace-aware element tree for request bodies and the multistatus responses.
 
+use std::fmt::Write as _;
+
 use axum::{
-    http::{header, StatusCode},
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use quick_xml::{
+    NsReader, XmlVersion,
     events::{BytesStart, Event},
     name::ResolveResult,
-    NsReader, XmlVersion,
 };
 
 pub(super) const NS_DAV: &str = "DAV:";
@@ -124,22 +126,23 @@ impl Multistatus {
     }
 
     pub(super) fn propstat(&mut self, href: &str, groups: &[(&str, Vec<String>)]) {
-        self.0.push_str(&format!("<D:response><D:href>{}</D:href>", esc(href)));
+        let _ = write!(self.0, "<D:response><D:href>{}</D:href>", esc(href));
         for (status, props) in groups.iter().filter(|(_, p)| !p.is_empty()) {
             self.0.push_str("<D:propstat><D:prop>");
             for p in props {
                 self.0.push_str(p);
             }
-            self.0.push_str(&format!("</D:prop><D:status>HTTP/1.1 {status}</D:status></D:propstat>"));
+            let _ = write!(self.0, "</D:prop><D:status>HTTP/1.1 {status}</D:status></D:propstat>");
         }
         self.0.push_str("</D:response>");
     }
 
     pub(super) fn status(&mut self, href: &str, status: &str) {
-        self.0.push_str(&format!(
+        let _ = write!(
+            self.0,
             "<D:response><D:href>{}</D:href><D:status>HTTP/1.1 {status}</D:status></D:response>",
             esc(href)
-        ));
+        );
     }
 
     pub(super) fn finish(mut self) -> Response {

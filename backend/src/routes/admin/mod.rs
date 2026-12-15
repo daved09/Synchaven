@@ -12,10 +12,10 @@ use utoipa_axum::{
 };
 
 use crate::{
+    AppState,
     auth::AuthUser,
     error::{AppError, AppResult},
     i18n::tr,
-    AppState,
 };
 
 const TAG: &str = "admin";

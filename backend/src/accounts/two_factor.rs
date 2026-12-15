@@ -5,10 +5,11 @@ use sqlx::SqlitePool;
 
 use super::{load, require_password, require_password_and_code};
 use crate::{
+    AppState,
     crypto::SecretBox,
     error::{AppError, AppResult},
     i18n::tr,
-    time, totp, AppState,
+    time, totp,
 };
 
 /// Is two-factor authentication on, and how many recovery codes are left (0 while it is off)?

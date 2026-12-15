@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 
-use super::rules::{etag_of, Indexed};
+use super::rules::{Indexed, etag_of};
 use crate::{
     error::{AppError, AppResult},
     time,

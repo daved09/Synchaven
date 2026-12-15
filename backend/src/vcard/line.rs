@@ -80,11 +80,11 @@ pub(super) fn unfold(text: &str) -> Vec<String> {
     while i < raw.len() {
         let line = raw[i];
         i += 1;
-        if line.starts_with([' ', '\t']) {
-            if let Some(last) = lines.last_mut() {
-                last.push_str(&line[1..]);
-                continue;
-            }
+        if line.starts_with([' ', '\t'])
+            && let Some(last) = lines.last_mut()
+        {
+            last.push_str(&line[1..]);
+            continue;
         }
         if line.trim().is_empty() {
             continue;
@@ -121,10 +121,11 @@ pub(super) fn parse_line(line: &str) -> Option<Line> {
     }
     let params = segs
         .filter(|p| !p.trim().is_empty())
-        .map(|p| match p.split_once('=') {
-            Some((k, v)) => (k.trim().to_uppercase(), v.trim().trim_matches('"').to_string()),
-            // vCard 2.1: parameters without a name, e.g. `TEL;CELL;PREF:` or `;QUOTED-PRINTABLE`
-            None => {
+        .map(|p| {
+            if let Some((k, v)) = p.split_once('=') {
+                (k.trim().to_uppercase(), v.trim().trim_matches('"').to_string())
+            } else {
+                // vCard 2.1: parameters without a name, e.g. `TEL;CELL;PREF:` or `;QUOTED-PRINTABLE`
                 let v = p.trim().to_uppercase();
                 let key = match v.as_str() {
                     "QUOTED-PRINTABLE" | "BASE64" | "8BIT" | "7BIT" | "B" => "ENCODING",

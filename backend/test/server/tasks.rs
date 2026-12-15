@@ -1,6 +1,6 @@
 //! Task lists and tasks through the REST API: subtasks, completion rules, recurrence and manual order.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::support::{TestApp, TestUser};
 
@@ -110,8 +110,8 @@ async fn recurring_task_moves_on_when_checked_off() {
 
     // At the end of the series the task is completed for good
     complete(&app, &user, &t["id"], true).await;
-    let last = complete(&app, &user, &t["id"], true).await;
-    assert_eq!(last["completed"], true);
+    let final_state = complete(&app, &user, &t["id"], true).await;
+    assert_eq!(final_state["completed"], true);
 
     // Rules need a due date and a top-level task
     let r = app.api(&user, "POST", "/tasks", json!({ "list_id": list, "title": "x", "rrule": "FREQ=DAILY" })).await;

@@ -1,12 +1,14 @@
 //! The resources of the CardDAV tree and their properties (PROPFIND, REPORT).
 
+use std::fmt::Write as _;
+
 use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 
 use super::{
-    auth::DavUser,
-    xml::{esc, parse_xml, qname, render_prop, El, Multistatus, QName, NS_CARD, NS_CS, NS_DAV},
     MAX_VCARD,
+    auth::DavUser,
+    xml::{El, Multistatus, NS_CARD, NS_CS, NS_DAV, QName, esc, parse_xml, qname, render_prop},
 };
 use crate::{contacts::store::AddressBookRow, i18n::tr};
 
@@ -78,15 +80,17 @@ impl Ctx<'_> {
                     "read-current-user-privilege-set",
                 ]
                 .iter()
-                .map(|p| format!("<D:privilege><D:{p}/></D:privilege>"))
-                .collect(),
+                .fold(String::new(), |mut out, p| {
+                    let _ = write!(out, "<D:privilege><D:{p}/></D:privilege>");
+                    out
+                }),
             ),
-            (NS_DAV, "supported-report-set") if matches!(res, Res::Book(_)) => Some(
-                ["C:addressbook-multiget", "C:addressbook-query"]
-                    .iter()
-                    .map(|r| format!("<D:supported-report><D:report><{r}/></D:report></D:supported-report>"))
-                    .collect(),
-            ),
+            (NS_DAV, "supported-report-set") if matches!(res, Res::Book(_)) => {
+                Some(["C:addressbook-multiget", "C:addressbook-query"].iter().fold(String::new(), |mut out, r| {
+                    let _ = write!(out, "<D:supported-report><D:report><{r}/></D:report></D:supported-report>");
+                    out
+                }))
+            }
             (NS_CS, "getctag") => match res {
                 Res::Book(b) => Some(format!("{}-{}", b.id, b.revision)),
                 _ => None,
@@ -179,7 +183,7 @@ impl PropReq {
 }
 
 pub(super) fn parse_propfind(body: &[u8]) -> Option<PropReq> {
-    if body.iter().all(|b| b.is_ascii_whitespace()) {
+    if body.iter().all(u8::is_ascii_whitespace) {
         return Some(PropReq::All);
     }
     let root = parse_xml(body)?;

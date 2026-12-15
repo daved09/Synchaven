@@ -6,14 +6,15 @@ use utoipa::ToSchema;
 
 use super::{create, load, verify_password};
 use crate::{
+    AppState,
     error::{AppError, AppResult},
     i18n::{self, tr},
     models::UserRow,
-    time, totp, AppState,
+    time, totp,
 };
 
 /// May new accounts register themselves (admin setting, otherwise `ALLOW_REGISTRATION`)? Not during the initial
-/// setup: the first account – the administrator – needs the setup token (see [crate::setup]).
+/// setup: the first account – the administrator – needs the setup token (see [`crate::setup`]).
 pub async fn registration_open(state: &AppState) -> AppResult<bool> {
     Ok(state.settings.get().allow_registration && !crate::setup::pending(&state.db).await?)
 }

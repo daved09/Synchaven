@@ -2,7 +2,7 @@
 //!
 //! Lines are kept as they are, so properties Synchaven does not know survive a round trip unchanged.
 
-use super::line::{fold, parse_line, unescape, unfold, Line};
+use super::line::{Line, fold, parse_line, unescape, unfold};
 
 #[derive(Debug, Clone, Default)]
 pub struct Card {
@@ -54,7 +54,7 @@ impl Card {
     }
 
     pub fn version(&self) -> &str {
-        self.get("VERSION").map(|l| l.value.trim()).unwrap_or("3.0")
+        self.get("VERSION").map_or("3.0", |l| l.value.trim())
     }
 
     pub fn uid(&self) -> Option<String> {
@@ -114,7 +114,8 @@ impl Card {
         let taken = |g: &str| {
             self.lines.iter().chain(extra).any(|l| l.group.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(g)))
         };
-        (1..).map(|n| format!("item{n}")).find(|g| !taken(g)).unwrap()
+        #[expect(clippy::maybe_infinite_iter, reason = "only finitely many names are taken, so `find` ends")]
+        (1..).map(|n| format!("item{n}")).find(|g| !taken(g)).expect("only finitely many groups are taken")
     }
 
     /// Custom label of a grouped property (`itemN.X-ABLabel`).

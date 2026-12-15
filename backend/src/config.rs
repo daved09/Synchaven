@@ -100,7 +100,7 @@ impl Config {
     }
 }
 
-/// Without JWT_SECRET, a random secret is stored in the data directory
+/// Without `JWT_SECRET`, a random secret is stored in the data directory
 /// so tokens survive a container restart.
 fn load_or_create_secret(data_dir: &std::path::Path) -> anyhow::Result<String> {
     let path = data_dir.join("jwt_secret");
@@ -111,9 +111,9 @@ fn load_or_create_secret(data_dir: &std::path::Path) -> anyhow::Result<String> {
         }
     }
     let mut bytes = [0u8; 48];
-    rand::thread_rng().fill_bytes(&mut bytes);
-    let secret: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    std::fs::write(&path, &secret).with_context(|| {
+    rand::rng().fill_bytes(&mut bytes);
+    let secret: String = crate::hex::encode(&bytes);
+    crate::fsutil::write_private(&path, secret.as_bytes()).with_context(|| {
         format!(
             "Cannot save {} – does the process have write permission for {}? \
              (Docker: set PUID/PGID to the owner of the data directory)",
@@ -121,11 +121,6 @@ fn load_or_create_secret(data_dir: &std::path::Path) -> anyhow::Result<String> {
             data_dir.display()
         )
     })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-    }
     tracing::info!("Generated new JWT secret in {}", path.display());
     Ok(secret)
 }

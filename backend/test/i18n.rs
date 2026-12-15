@@ -37,7 +37,7 @@ fn locale(name: &str) -> Texts {
 /// Placeholders `%{name}` in a text, sorted.
 fn placeholders(text: &str) -> Vec<&str> {
     let mut names: Vec<&str> = text.split("%{").skip(1).filter_map(|s| s.split_once('}').map(|(n, _)| n)).collect();
-    names.sort();
+    names.sort_unstable();
     names
 }
 
@@ -53,10 +53,10 @@ fn locales_match() {
         problems.push(format!("en.json is missing {key}"));
     }
     for (key, text) in &en {
-        if let Some(other) = de.get(key) {
-            if placeholders(text) != placeholders(other) {
-                problems.push(format!("{key}: placeholders differ: {text:?} / {other:?}"));
-            }
+        if let Some(other) = de.get(key)
+            && placeholders(text) != placeholders(other)
+        {
+            problems.push(format!("{key}: placeholders differ: {text:?} / {other:?}"));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));

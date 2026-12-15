@@ -97,7 +97,7 @@ pub(super) fn resolve_recurrence(
             return Err(AppError::BadRequest(msg));
         }
     };
-    let rule = recurrence::normalize(&rule, due, tz, data.all_day).map_err(AppError::BadRequest)?;
+    let rule = recurrence::normalize(&rule, due, tz, data.all_day)?;
     Ok((Some(rule), tz_name))
 }
 

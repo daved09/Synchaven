@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use rand::RngCore;
+use rand::{RngCore, TryRngCore};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
@@ -50,7 +50,9 @@ impl Setup {
     pub async fn prepare(&self, db: &SqlitePool) -> anyhow::Result<()> {
         if pending(db).await? {
             if from_env().is_some() {
-                tracing::warn!("Initial setup: no account exists yet. Create the administrator account in the web UI with the token from {ENV}");
+                tracing::warn!(
+                    "Initial setup: no account exists yet. Create the administrator account in the web UI with the token from {ENV}"
+                );
             } else {
                 let (token, created) = self.token().await?;
                 // A new token was already announced when it was created
@@ -70,20 +72,16 @@ impl Setup {
             return Ok((t, false));
         }
         let _guard = self.lock.lock().await;
-        if let Ok(t) = std::fs::read_to_string(&self.path) {
-            if t.trim().len() >= MIN_LEN {
-                return Ok((t.trim().to_string(), false));
-            }
+        if let Ok(t) = std::fs::read_to_string(&self.path)
+            && t.trim().len() >= MIN_LEN
+        {
+            return Ok((t.trim().to_string(), false));
         }
         let mut bytes = [0u8; 16];
-        rand::rngs::OsRng.fill_bytes(&mut bytes);
-        let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        std::fs::write(&self.path, &token).with_context(|| format!("Cannot save {}", self.path.display()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
-        }
+        rand::rngs::OsRng.unwrap_err().fill_bytes(&mut bytes);
+        let token: String = crate::hex::encode(&bytes);
+        crate::fsutil::write_private(&self.path, token.as_bytes())
+            .with_context(|| format!("Cannot save {}", self.path.display()))?;
         announce(&token, &self.path);
         Ok((token, true))
     }

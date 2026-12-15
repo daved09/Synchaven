@@ -3,7 +3,7 @@
 use super::{
     card::Card,
     contact::extract,
-    line::{escape, split_unquoted, Line},
+    line::{Line, escape, split_unquoted},
 };
 
 fn qp_decode(s: &str) -> Vec<u8> {

@@ -1,24 +1,23 @@
 //! Export and import of the whole database from the admin page (the format is in [`crate::backup`]).
 
 use axum::{
+    Json,
     body::Bytes,
     extract::{Query, State},
-    http::{header, HeaderMap},
+    http::{HeaderMap, header},
     response::IntoResponse,
-    Json,
 };
 use base64::Engine;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
-use super::{require_admin, TAG};
+use super::{TAG, require_admin};
 use crate::{
-    accounts,
+    AppState, accounts,
     auth::AuthUser,
     backup::{self, ImportReport},
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
-    AppState,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -28,6 +27,7 @@ pub struct ExportInput {
     /// Code of the second factor – only if the administrator has two-factor authentication on
     code: Option<String>,
     /// Encrypts the file with this passphrase (see [crate::export_crypto]); without it the file is plaintext JSON
+    #[expect(clippy::doc_markdown, reason = "the text is the OpenAPI description, which the frontend types pin")]
     passphrase: Option<String>,
 }
 
@@ -57,7 +57,7 @@ pub async fn export(
         .await?;
     let passphrase = input.passphrase.filter(|p| !p.is_empty());
     if let Some(p) = &passphrase {
-        crate::export_crypto::check_passphrase(p).map_err(AppError::BadRequest)?;
+        crate::export_crypto::check_passphrase(p)?;
     }
     let (export, _) = backup::export_db(&state.db, Some(&state.secrets)).await?;
     let mut json = serde_json::to_vec_pretty(&export).map_err(anyhow::Error::from)?;

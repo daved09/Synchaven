@@ -1,8 +1,8 @@
 //! Slows down password guessing for sign-ins (web UI, app and CardDAV).
 //!
 //! Failed attempts are counted per email address – unknown addresses as well, so a refusal doesn't reveal whether
-//! an account exists. The first [FREE_ATTEMPTS] failures cost nothing; after that each attempt has to wait, starting
-//! at [BASE_DELAY] and doubling up to [MAX_DELAY]. A correct password resets the count.
+//! an account exists. The first [`FREE_ATTEMPTS`] failures cost nothing; after that each attempt has to wait, starting
+//! at [`BASE_DELAY`] and doubling up to [`MAX_DELAY`]. A correct password resets the count.
 //!
 //! Counting per account rather than per IP address works behind a reverse proxy (all requests then come from the
 //! proxy). The price is that someone can slow down another person's sign-ins – but only new ones: sessions,
@@ -16,7 +16,7 @@ use std::{
 
 /// Failed attempts without any waiting time
 pub const FREE_ATTEMPTS: u32 = 5;
-/// Waiting time after the first attempt beyond [FREE_ATTEMPTS]
+/// Waiting time after the first attempt beyond [`FREE_ATTEMPTS`]
 pub const BASE_DELAY: Duration = Duration::from_secs(30);
 /// Longest waiting time between two attempts
 pub const MAX_DELAY: Duration = Duration::from_secs(15 * 60);
@@ -58,23 +58,19 @@ impl Throttle {
     }
 
     fn check_at(&self, email: &str, now: Instant) -> Result<(), Duration> {
-        let map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let map = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(entry) = map.get(&key(email)) else { return Ok(()) };
         let ready = entry.last + entry.delay();
-        if now < ready {
-            Err(ready - now)
-        } else {
-            Ok(())
-        }
+        if now < ready { Err(ready - now) } else { Ok(()) }
     }
 
     /// Records a wrong password (or an unknown address).
     pub fn failure(&self, email: &str) {
-        self.failure_at(email, Instant::now())
+        self.failure_at(email, Instant::now());
     }
 
     fn failure_at(&self, email: &str, now: Instant) {
-        let mut map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if map.len() > PRUNE_ABOVE {
             map.retain(|_, e| now.saturating_duration_since(e.last) < FORGET_AFTER);
         }
@@ -88,7 +84,7 @@ impl Throttle {
 
     /// A correct password: the count starts again.
     pub fn success(&self, email: &str) {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner()).remove(&key(email));
+        self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&key(email));
     }
 }
 

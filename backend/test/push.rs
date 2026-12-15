@@ -21,7 +21,7 @@ fn rfc8291_example() {
 
 #[test]
 fn vapid_jwt_verifies() {
-    use p256::ecdsa::{signature::Verifier, VerifyingKey};
+    use p256::ecdsa::{VerifyingKey, signature::Verifier};
     let secret = random_secret();
     let push = WebPush {
         key: SigningKey::from(&secret),

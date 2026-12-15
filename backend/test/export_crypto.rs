@@ -48,6 +48,7 @@ fn random_salt_and_nonce() {
 
 #[test]
 fn passphrase_length() {
-    assert!(check_passphrase("short").is_err());
+    assert_eq!(check_passphrase("short"), Err(PassphraseError::TooShort));
+    assert_eq!(PassphraseError::TooShort.to_string(), "The passphrase must be at least 12 characters long");
     assert!(check_passphrase("twelve chars").is_ok());
 }

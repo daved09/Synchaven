@@ -239,10 +239,10 @@ async fn resolve_parent(
     if parent.list_id != data.list_id {
         return Ok(None);
     }
-    if let Some(t) = existing {
-        if store::count_subtasks(conn, &t.id).await? > 0 {
-            return Err(AppError::BadRequest(tr!("tasks.parent_with_subtasks")));
-        }
+    if let Some(t) = existing
+        && store::count_subtasks(conn, &t.id).await? > 0
+    {
+        return Err(AppError::BadRequest(tr!("tasks.parent_with_subtasks")));
     }
     Ok(Some(parent_id))
 }

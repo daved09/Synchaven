@@ -55,7 +55,10 @@ fn until_date_is_normalized() {
     let start = Utc.with_ymd_and_hms(2026, 1, 1, 8, 0, 0).unwrap();
     let r = normalize("rrule:freq=daily;until=20260105", start, chrono_tz::Europe::Berlin, false).unwrap();
     assert_eq!(r, "FREQ=DAILY;UNTIL=20260105T225959Z");
-    assert!(normalize("FREQ=SOMETIMES", start, chrono_tz::UTC, false).is_err());
+    let err = normalize("FREQ=SOMETIMES", start, chrono_tz::UTC, false).unwrap_err();
+    assert!(matches!(err, RecurrenceError::Invalid(_)));
+    assert!(err.to_string().starts_with("Invalid recurrence rule: "), "{err}");
+    assert!(matches!(normalize(" ; ", start, chrono_tz::UTC, false), Err(RecurrenceError::Empty)));
 }
 
 fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
@@ -115,13 +118,15 @@ fn count_is_reduced_and_series_ends() {
     assert_eq!(rule, "FREQ=WEEKLY;COUNT=1");
     assert!(next_task_due(&rule, next, chrono_tz::UTC, true, utc(2026, 11, 16, 9, 0)).is_none());
     // UNTIL: no occurrence left
-    assert!(next_task_due(
-        "FREQ=DAILY;UNTIL=20261130T235959Z",
-        utc(2026, 11, 30, 0, 0),
-        chrono_tz::UTC,
-        true,
-        utc(2026, 11, 30, 8, 0)
-    )
-    .is_none());
+    assert!(
+        next_task_due(
+            "FREQ=DAILY;UNTIL=20261130T235959Z",
+            utc(2026, 11, 30, 0, 0),
+            chrono_tz::UTC,
+            true,
+            utc(2026, 11, 30, 8, 0)
+        )
+        .is_none()
+    );
     assert!(next_task_due("FREQ=NEVER", due, chrono_tz::UTC, true, due).is_none());
 }

@@ -21,10 +21,10 @@ use std::time::Duration as StdDuration;
 
 use chrono::Duration;
 
-use crate::{error::AppResult, i18n::Language, time, AppState};
+use crate::{AppState, error::AppResult, i18n::Language, time};
 
 pub use feed::{events_of, feed_name};
-pub use fetch::{normalize_url, Feed, FetchError, Fetcher};
+pub use fetch::{Feed, FetchError, Fetcher, normalize_url};
 pub use store::apply;
 
 pub const KIND: &str = "subscription";

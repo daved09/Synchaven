@@ -2,17 +2,17 @@
 
 use axum::{
     body::Body,
-    http::{header, HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use sqlx::SqlitePool;
 
 use super::{
-    paths::{percent_decode, preconditions_ok},
-    props::{http_date, Ctx},
-    query::list_objects,
-    xml::{esc, parse_xml, precondition, render_prop, El, Multistatus, QName, NS_CARD, NS_DAV},
     MAX_VCARD,
+    paths::{percent_decode, preconditions_ok},
+    props::{Ctx, http_date},
+    query::list_objects,
+    xml::{El, Multistatus, NS_CARD, NS_DAV, QName, esc, parse_xml, precondition, render_prop},
 };
 use crate::{
     contacts::{
@@ -94,15 +94,15 @@ pub(super) async fn mkcol(db: &SqlitePool, ctx: &Ctx<'_>, id: &str, body: &[u8])
     }
     let mut name = tr!("contacts.new_book_name");
     let mut description = String::new();
-    if !body.iter().all(|b| b.is_ascii_whitespace()) {
+    if !body.iter().all(u8::is_ascii_whitespace) {
         let Some(root) = parse_xml(body) else {
             return Ok(StatusCode::BAD_REQUEST.into_response());
         };
         // Address books only, no other collection types (e.g. calendars)
-        if let Some(rt) = root.find(NS_DAV, "resourcetype") {
-            if rt.child(NS_CARD, "addressbook").is_none() {
-                return Ok(precondition(StatusCode::FORBIDDEN, "<D:valid-resourcetype/>"));
-            }
+        if let Some(rt) = root.find(NS_DAV, "resourcetype")
+            && rt.child(NS_CARD, "addressbook").is_none()
+        {
+            return Ok(precondition(StatusCode::FORBIDDEN, "<D:valid-resourcetype/>"));
         }
         let p = book_props(&root);
         if let Some(n) = p.name.as_deref().and_then(book_name) {
@@ -184,17 +184,17 @@ pub(super) async fn put_object(
     let idx = contacts::index(&card, stem);
 
     let mut tx = crate::db::begin_write(db).await?;
-    if let Some(other) = store::find_by_uid(&mut tx, &book.id, &idx.uid).await? {
-        if existing.as_ref().is_none_or(|e| e.id != other.id) {
-            return Ok(precondition(
-                StatusCode::CONFLICT,
-                &format!(
-                    "<C:no-uid-conflict><D:href>{}{}</D:href></C:no-uid-conflict>",
-                    esc(&ctx.book(&book.id)),
-                    esc(&other.href)
-                ),
-            ));
-        }
+    if let Some(other) = store::find_by_uid(&mut tx, &book.id, &idx.uid).await?
+        && existing.as_ref().is_none_or(|e| e.id != other.id)
+    {
+        return Ok(precondition(
+            StatusCode::CONFLICT,
+            &format!(
+                "<C:no-uid-conflict><D:href>{}{}</D:href></C:no-uid-conflict>",
+                esc(&ctx.book(&book.id)),
+                esc(&other.href)
+            ),
+        ));
     }
     let created = existing.is_none();
     match &existing {

@@ -218,7 +218,9 @@ pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInpu
     let text = card.serialize();
     let idx = rules::index(&card, &row.uid);
 
-    if target != row.addressbook_id {
+    if target == row.addressbook_id {
+        store::update(&mut tx, &row, &text, &idx).await?;
+    } else {
         store::owned_book(&mut *tx, user_id, &target).await?;
         if store::find_by_uid(&mut tx, &target, &idx.uid).await?.is_some() {
             return Err(AppError::Conflict(tr!("contacts.exists_in_target")));
@@ -231,8 +233,6 @@ pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInpu
         store::move_to_book(&mut tx, &row, &target, &href).await?;
         let moved = ContactRow { addressbook_id: target, href, ..row };
         store::update(&mut tx, &moved, &text, &idx).await?;
-    } else {
-        store::update(&mut tx, &row, &text, &idx).await?;
     }
     let row = store::owned_contact(&mut *tx, user_id, id).await?;
     tx.commit().await?;

@@ -52,7 +52,7 @@ async fn event(db: &SqlitePool, id: &str) -> Event {
 }
 
 fn ids(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| s.to_string()).collect()
+    list.iter().map(ToString::to_string).collect()
 }
 
 async fn rev(db: &SqlitePool, user: &str) -> i64 {
@@ -63,7 +63,7 @@ async fn rev(db: &SqlitePool, user: &str) -> i64 {
 fn contact_ids_are_trimmed_and_deduplicated_in_order() {
     let cleaned = clean_contact_ids(ids(&[" ben ", "anna", "", "ben", "  "])).unwrap();
     assert_eq!(cleaned, ["ben", "anna"]);
-    assert!(clean_contact_ids(vec![]).unwrap().is_empty());
+    assert_eq!(clean_contact_ids(vec![]).unwrap(), Vec::<String>::new());
 }
 
 #[test]
@@ -104,7 +104,7 @@ async fn only_own_contacts_can_be_linked() {
 #[tokio::test]
 async fn links_are_replaced_and_keep_their_order() {
     let db = db().await;
-    assert!(event(&db, "e1").await.contact_ids.is_empty());
+    assert_eq!(event(&db, "e1").await.contact_ids, Vec::<String>::new());
 
     set_contacts(&db, "e1", &ids(&["ben", "anna"])).await.unwrap();
     assert_eq!(event(&db, "e1").await.contact_ids, ["ben", "anna"]);
@@ -113,7 +113,7 @@ async fn links_are_replaced_and_keep_their_order() {
     assert_eq!(event(&db, "e1").await.contact_ids, ["anna"]);
 
     set_contacts(&db, "e1", &[]).await.unwrap();
-    assert!(event(&db, "e1").await.contact_ids.is_empty());
+    assert_eq!(event(&db, "e1").await.contact_ids, Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -148,5 +148,5 @@ async fn queries_without_the_column_have_no_links() {
     // e.g. iCalendar export, reminders: they don't select the linked contacts
     let ev: Event =
         sqlx::query_as::<_, EventRow>("SELECT * FROM events WHERE id = 'e1'").fetch_one(&db).await.unwrap().into();
-    assert!(ev.contact_ids.is_empty());
+    assert_eq!(ev.contact_ids, Vec::<String>::new());
 }

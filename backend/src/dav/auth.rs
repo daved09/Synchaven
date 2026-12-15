@@ -7,14 +7,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{auth::verify_password, error::AppResult, i18n::tr, models::UserRow, AppState};
+use crate::{AppState, auth::verify_password, error::AppResult, i18n::tr, models::UserRow};
 use axum::{
-    http::{header, HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use base64::Engine;
 use hmac::{Hmac, KeyInit, Mac};
-use rand::RngCore;
+use rand::{RngCore, TryRngCore};
 use sha2::Sha256;
 
 /// Cache of successful sign-ins: sync clients send the password with every
@@ -30,7 +30,7 @@ pub struct AuthCache {
 impl Default for AuthCache {
     fn default() -> Self {
         let mut key = [0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut key);
+        rand::rngs::OsRng.unwrap_err().fill_bytes(&mut key);
         Self { entries: Mutex::default(), key }
     }
 }
@@ -44,7 +44,7 @@ impl AuthCache {
     /// The map stays usable even if a thread panicked while holding the lock: it holds no invariant that could
     /// be left broken, at worst a sign-in is checked again.
     fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Instant>> {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+        self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn is_cached(&self, key: &str) -> bool {
@@ -64,7 +64,7 @@ impl AuthCache {
         // The stored hash is part of the key: after a password change the entry no longer matches.
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.key).expect("HMAC accepts keys of any length");
         mac.update(format!("{email}\0{password}\0{hash}").as_bytes());
-        mac.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
+        crate::hex::encode(&mac.finalize().into_bytes())
     }
 }
 

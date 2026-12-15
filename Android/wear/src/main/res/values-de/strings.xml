@@ -1,12 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="link_title">Handy verbinden</string>
-    <string name="link_hint">Auf dem Handy: Einstellungen → Uhr → „Server-Adresse an die Uhr senden“ einschalten.</string>
-    <string name="link_busy">Verbinde …</string>
-    <string name="link_button">Adresse holen</string>
-    <string name="link_server">Server: %1$s\n(von %2$s)</string>
-    <string name="link_bluetooth_off">Bluetooth ist aus.</string>
-    <string name="link_no_phone">Kein gekoppeltes Handy gefunden.</string>
-    <string name="link_failed">Keine Adresse erhalten:\n%1$s</string>
-    <string name="link_permission_denied">Berechtigung für Geräte in der Nähe verweigert.</string>
+    <!-- Verbindung zum Handy -->
+    <string name="setup_title">Synchaven</string>
+    <string name="setup_hint">Auf dem Handy: Einstellungen → Uhr → „Uhr verbinden“</string>
+    <string name="setup_connecting">Verbinde mit dem Handy …</string>
+    <string name="setup_retry">Erneut versuchen</string>
+    <string name="problem_bluetooth_off">Bluetooth ist aus.</string>
+    <string name="problem_no_phone">Kein gekoppeltes Handy gefunden.</string>
+    <string name="problem_permission_denied">Berechtigung für Geräte in der Nähe verweigert.</string>
+    <string name="problem_phone_not_ready">Das Handy hat nicht geantwortet. Ist es in der Nähe? Sonst auf dem Handy: Einstellungen → Uhr → „Uhr verbinden“</string>
+
+    <!-- Termine -->
+    <string name="agenda_today">Heute</string>
+    <string name="agenda_tomorrow">Morgen</string>
+    <string name="agenda_day_pattern">EEE, d. MMM</string>
+    <string name="agenda_date_pattern">d. MMM</string>
+    <string name="agenda_all_day">Ganztägig</string>
+    <string name="agenda_all_day_until">Ganztägig bis %1$s</string>
+    <string name="agenda_empty">Keine Termine in den nächsten 7 Tagen.</string>
+    <string name="agenda_offline">Offline – Stand %1$s</string>
+    <string name="agenda_refresh">Aktualisieren</string>
+    <string name="agenda_loading">Lädt …</string>
+    <string name="event_location">Ort</string>
+    <string name="event_notes">Notizen</string>
+    <string name="event_gone">Dieser Termin ist nicht mehr geladen.</string>
 </resources>

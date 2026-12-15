@@ -638,13 +638,27 @@
     <string name="api_contacts_photo_too_large">The photo is too large (max. 3.5 MB)</string>
     <string name="api_contacts_photo_format">The photo must be passed as a data: URL (Base64)</string>
 
-    <!-- Watch (prototype) -->
+    <!-- Watch -->
     <string name="settings_watch">Watch</string>
-    <string name="watch_link_title">Send server address to the watch</string>
-    <string name="watch_link_summary">Turn on, then open Synchaven on the paired watch.</string>
-    <string name="watch_link_waiting">Waiting for the watch …</string>
-    <string name="watch_link_sent">Sent to %1$s</string>
-    <string name="watch_link_failed">Failed: %1$s</string>
-    <string name="watch_link_unavailable">Bluetooth is off.</string>
-    <string name="watch_link_permission_denied">Permission for nearby devices denied</string>
+    <string name="watch_none">No watch connected</string>
+    <string name="watch_none_hint">Connect the watch so that the Synchaven watch app can show your events. It gets them from this phone over Bluetooth.</string>
+    <string name="watch_connect">Connect watch</string>
+    <string name="watch_disconnect">Disconnect</string>
+    <string name="watch_choose_title">Which watch?</string>
+    <string name="watch_no_bonded">No paired Bluetooth device found. Pair the watch with this phone first.</string>
+    <string name="watch_connect_failed">Could not connect the watch: %1$s</string>
+    <string name="watch_permission_denied">Permission for nearby devices denied</string>
+    <string name="watch_unsupported">This phone doesn\'t support connecting a watch (companion devices).</string>
+    <string name="watch_foreground_only">On this Android version the phone only answers the watch while Synchaven is open.</string>
+    <string name="watch_no_request">No request from the watch yet</string>
+    <plurals name="watch_last_sent">
+        <item quantity="one">Last request: %1$s from %2$s – %3$d event sent</item>
+        <item quantity="other">Last request: %1$s from %2$s – %3$d events sent</item>
+    </plurals>
+    <string name="watch_last_failed">Last request: %1$s from %2$s – %3$s</string>
+    <string name="watch_error_not_signed_in">Sign in to Synchaven on the phone.</string>
+    <string name="watch_error_no_data">The phone has no events yet – open Synchaven on the phone.</string>
+    <string name="watch_error_bad_request">The phone didn\'t understand the request.</string>
+    <string name="watch_error_unknown_op">The phone app is too old for this – update Synchaven on the phone.</string>
+    <string name="watch_error_failed">The phone could not load the events: %1$s</string>
 </resources>

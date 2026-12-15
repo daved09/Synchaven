@@ -164,9 +164,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 HorizontalDivider()
             }
 
-            // ---------- Watch (prototype: hand the server address to the watch app over Bluetooth) ----------
-            session?.takeIf { !it.local }?.let { s ->
-                WatchSection(s.serverUrl)
+            // ---------- Watch (the watch app gets its data from this phone over Bluetooth) ----------
+            if (session != null) {
+                WatchSection()
                 HorizontalDivider()
             }
 

@@ -3,7 +3,7 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
 
-    <!-- Read the server address from the paired phone over Bluetooth (WatchLink) -->
+    <!-- All data comes from the phone app over the existing Bluetooth bond (WatchLink); no network access -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
@@ -13,7 +13,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault">
 
-        <!-- Works without the phone app being reachable at all times -->
+        <!-- Not tied to a Wear OS companion app (Google Play Services): the phone app is reached over Bluetooth -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="true" />

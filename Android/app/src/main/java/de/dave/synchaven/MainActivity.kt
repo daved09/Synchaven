@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.dave.synchaven.ui.AppRoot
 import de.dave.synchaven.ui.theme.SyncHavenTheme
+import de.dave.synchaven.watch.WatchLink
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -23,6 +24,17 @@ class MainActivity : ComponentActivity() {
                 AppRoot(container.sessionStore, container.syncController, container.settingsStore)
             }
         }
+    }
+
+    // While the app is visible the phone also answers the watch without a presence event (e.g. Android 12 and older)
+    override fun onStart() {
+        super.onStart()
+        (application as SyncHavenApp).container.watchLink.hold(WatchLink.HOLD_APP)
+    }
+
+    override fun onStop() {
+        (application as SyncHavenApp).container.watchLink.release(WatchLink.HOLD_APP)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

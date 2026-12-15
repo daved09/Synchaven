@@ -1,13 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Synchaven</string>
-    <string name="link_title">Connect phone</string>
-    <string name="link_hint">On the phone: Settings → Watch → turn on “Send server address to the watch”.</string>
-    <string name="link_busy">Connecting …</string>
-    <string name="link_button">Get address</string>
-    <string name="link_server">Server: %1$s\n(from %2$s)</string>
-    <string name="link_bluetooth_off">Bluetooth is off.</string>
-    <string name="link_no_phone">No paired phone found.</string>
-    <string name="link_failed">No address received:\n%1$s</string>
-    <string name="link_permission_denied">Permission for nearby devices denied.</string>
+
+    <!-- Connecting to the phone -->
+    <string name="setup_title">Synchaven</string>
+    <string name="setup_hint">On the phone: Settings → Watch → “Connect watch”</string>
+    <string name="setup_connecting">Connecting to the phone …</string>
+    <string name="setup_retry">Try again</string>
+    <string name="problem_bluetooth_off">Bluetooth is off.</string>
+    <string name="problem_no_phone">No paired phone found.</string>
+    <string name="problem_permission_denied">Permission for nearby devices denied.</string>
+    <string name="problem_phone_not_ready">The phone didn\'t answer. Is it nearby? Otherwise on the phone: Settings → Watch → “Connect watch”</string>
+
+    <!-- Events -->
+    <string name="agenda_today">Today</string>
+    <string name="agenda_tomorrow">Tomorrow</string>
+    <string name="agenda_day_pattern">EEE, MMM d</string>
+    <string name="agenda_date_pattern">MMM d</string>
+    <string name="agenda_all_day">All day</string>
+    <string name="agenda_all_day_until">All day until %1$s</string>
+    <string name="agenda_empty">No events in the next 7 days.</string>
+    <string name="agenda_offline">Offline – as of %1$s</string>
+    <string name="agenda_refresh">Refresh</string>
+    <string name="agenda_loading">Loading …</string>
+    <string name="event_location">Location</string>
+    <string name="event_notes">Notes</string>
+    <string name="event_gone">This event is no longer loaded.</string>
 </resources>

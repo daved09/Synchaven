@@ -22,6 +22,7 @@ import de.dave.synchaven.data.store.SettingsStore
 import de.dave.synchaven.data.store.ViewMode
 import de.dave.synchaven.sync.SyncController
 import de.dave.synchaven.sync.SyncKind
+import de.dave.synchaven.watch.WatchLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +71,8 @@ class AppContainer(context: Context) {
     /** Task lists and tasks (only with a server, not in local mode) */
     val taskRepository = TaskRepository(api, offlineStore, offlineSync, appScope)
     val fileTransfer = FileTransfer(context)
+    /** Answers the watch app over Bluetooth from the data of this phone */
+    val watchLink = WatchLink(context, sessionStore, calendarRepository, appScope)
 
     init {
         // The cache belongs to the signed-in account

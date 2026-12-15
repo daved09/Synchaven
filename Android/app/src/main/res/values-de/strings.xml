@@ -633,13 +633,27 @@
     <string name="api_contacts_photo_too_large">Das Foto ist zu groß (max. 3,5 MB)</string>
     <string name="api_contacts_photo_format">Das Foto muss als data:-URL (Base64) übergeben werden</string>
 
-    <!-- Uhr (Prototyp) -->
+    <!-- Uhr -->
     <string name="settings_watch">Uhr</string>
-    <string name="watch_link_title">Server-Adresse an die Uhr senden</string>
-    <string name="watch_link_summary">Einschalten, dann Synchaven auf der gekoppelten Uhr öffnen.</string>
-    <string name="watch_link_waiting">Warte auf die Uhr …</string>
-    <string name="watch_link_sent">An %1$s gesendet</string>
-    <string name="watch_link_failed">Fehlgeschlagen: %1$s</string>
-    <string name="watch_link_unavailable">Bluetooth ist aus.</string>
-    <string name="watch_link_permission_denied">Berechtigung für Geräte in der Nähe verweigert</string>
+    <string name="watch_none">Keine Uhr verbunden</string>
+    <string name="watch_none_hint">Verbinde die Uhr, damit die Synchaven-App auf der Uhr deine Termine anzeigen kann. Sie bekommt sie über Bluetooth von diesem Handy.</string>
+    <string name="watch_connect">Uhr verbinden</string>
+    <string name="watch_disconnect">Trennen</string>
+    <string name="watch_choose_title">Welche Uhr?</string>
+    <string name="watch_no_bonded">Kein gekoppeltes Bluetooth-Gerät gefunden. Kopple die Uhr zuerst mit diesem Handy.</string>
+    <string name="watch_connect_failed">Die Uhr konnte nicht verbunden werden: %1$s</string>
+    <string name="watch_permission_denied">Berechtigung für Geräte in der Nähe verweigert</string>
+    <string name="watch_unsupported">Dieses Handy unterstützt das Verbinden einer Uhr (Companion-Geräte) nicht.</string>
+    <string name="watch_foreground_only">Auf dieser Android-Version antwortet das Handy der Uhr nur, solange Synchaven geöffnet ist.</string>
+    <string name="watch_no_request">Noch keine Anfrage von der Uhr</string>
+    <plurals name="watch_last_sent">
+        <item quantity="one">Letzte Anfrage: %1$s von %2$s – %3$d Termin gesendet</item>
+        <item quantity="other">Letzte Anfrage: %1$s von %2$s – %3$d Termine gesendet</item>
+    </plurals>
+    <string name="watch_last_failed">Letzte Anfrage: %1$s von %2$s – %3$s</string>
+    <string name="watch_error_not_signed_in">Melde dich auf dem Handy bei Synchaven an.</string>
+    <string name="watch_error_no_data">Das Handy hat noch keine Termine – öffne Synchaven auf dem Handy.</string>
+    <string name="watch_error_bad_request">Das Handy hat die Anfrage nicht verstanden.</string>
+    <string name="watch_error_unknown_op">Die App auf dem Handy ist zu alt dafür – aktualisiere Synchaven auf dem Handy.</string>
+    <string name="watch_error_failed">Das Handy konnte die Termine nicht laden: %1$s</string>
 </resources>

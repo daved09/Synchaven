@@ -26,9 +26,16 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
-    <!-- Hand the server address to the watch app over the existing Bluetooth bond (WatchLink) -->
+    <!-- Answer the watch app over the existing Bluetooth bond (WatchLink) -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Associate the watch (CompanionDeviceManager) and listen in the background while it is nearby: presence
+         events bind WatchPresenceService; the association exempts the app from battery optimizations -->
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <!-- Stay awake while answering a request of the watch -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Find apps for opening phone numbers, email addresses and maps -->
     <queries>
@@ -527,6 +534,18 @@
             <meta-data
                 android:name="android.provider.CONTACTS_STRUCTURE"
                 android:resource="@xml/contacts" />
+        </service>
+
+        <!-- Bound by the system while the associated watch is nearby; only the system may bind it.
+             Presence is only observed from Android 12 on (WatchAssociations), so older versions never bind it. -->
+        <service
+            android:name=".watch.WatchPresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE"
+            tools:targetApi="s">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
         </service>
     </application>
 

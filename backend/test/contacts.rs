@@ -10,7 +10,8 @@ fn etags_and_resource_names() {
     let other = href_for("a/b c");
     #[expect(clippy::case_sensitive_file_extension_comparisons, reason = "the server generates the lowercase name")]
     let is_vcf = other.ends_with(".vcf");
-    assert!(is_vcf && other.len() == 40, "{other}");
+    assert!(is_vcf, "the random name ends with .vcf");
+    assert_eq!(other.len(), 40);
 }
 
 #[test]

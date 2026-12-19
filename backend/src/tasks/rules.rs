@@ -3,9 +3,10 @@
 use chrono::{DateTime, Utc};
 
 use crate::{
+    db::tasks::TaskRow,
     error::{AppError, AppResult},
     i18n::tr,
-    models::{TaskInput, TaskListInput, TaskRow},
+    models::{TaskInput, TaskListInput},
     recurrence, time, validate,
 };
 

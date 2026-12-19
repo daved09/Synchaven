@@ -1,3 +1,22 @@
 allow-unwrap-in-tests = true
 # Product and protocol names that are prose in the docs, not code (".." keeps clippy's defaults)
 doc-valid-idents = ["CardDAV", "CalDAV", "WebDAV", "DAVx⁵", "OpenAPI", "ETag", "ETags", "iCalendar", "vCard", ".."]
+
+# Only `src/db/` talks to the database (see `test/architecture.rs`). Code outside it cannot name sqlx's types or
+# run queries; the exceptions are allowed in `src/db/mod.rs` and for tests (`#![cfg_attr(test, allow(...))]`).
+disallowed-types = [
+    { path = "sqlx::Pool", reason = "database access belongs in src/db/" },
+    { path = "sqlx::SqlitePool", reason = "use db::Db" },
+    { path = "sqlx::sqlite::SqlitePool", reason = "use db::Db" },
+    { path = "sqlx::sqlite::SqliteConnection", reason = "database access belongs in src/db/" },
+    { path = "sqlx::Transaction", reason = "use db::Tx, started with Db::begin_write" },
+    { path = "sqlx::SqliteConnection", reason = "database access belongs in src/db/" },
+    { path = "sqlx::QueryBuilder", reason = "database access belongs in src/db/" },
+]
+disallowed-methods = [
+    { path = "sqlx::query", reason = "SQL belongs in a function in src/db/" },
+    { path = "sqlx::query_as", reason = "SQL belongs in a function in src/db/" },
+    { path = "sqlx::query_scalar", reason = "SQL belongs in a function in src/db/" },
+    { path = "sqlx::query_with", reason = "SQL belongs in a function in src/db/" },
+    { path = "sqlx::raw_sql", reason = "SQL belongs in a function in src/db/" },
+]

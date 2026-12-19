@@ -1,37 +1,66 @@
-//! Address books and contacts: the operations behind the REST API. CardDAV uses [`store`] directly.
+//! Address books and contacts: the operations behind the REST API. CardDAV shares [`insert_contact`], [`update_contact`] and the SQL in [`crate::db::contacts`].
 //!
 //! Contacts are stored as complete vCard text (see [`crate::vcard`]); the columns `uid`, `kind`, `full_name` and
 //! `search` are derived from it ([`rules::index`]). Every write runs in one write transaction that also reads the
 //! rows it changes, so concurrent changes are neither lost nor half applied.
 
 mod rules;
-pub mod store;
 
 use serde::Deserialize;
-use sqlx::SqlitePool;
 
 use crate::{
+    birthdays,
+    db::{
+        self, Access, Db, Tx,
+        contacts::{self as store, AddressBookRow, ContactRow, ContactValues},
+    },
     error::{AppError, AppResult},
     i18n::tr,
     time, validate,
     vcard::{self, Card, ContactData},
 };
-use store::{AddressBookRow, ContactRow};
 
 pub use rules::{etag_of, index};
 
 /// Every user has at least one address book (the first one named in the user's language).
-pub async fn ensure_default_book(db: &SqlitePool, user_id: &str) -> AppResult<()> {
-    let mut conn = db.acquire().await?;
-    let lang = crate::i18n::user_lang(&mut conn, user_id).await?;
+pub async fn ensure_default_book(on: impl Into<Access<'_>>, user_id: &str) -> AppResult<()> {
+    let mut on = on.into();
+    let lang = db::users::language(on.by_ref(), user_id).await?;
     let name = crate::i18n::tr_in!(lang, "contacts.default_book_name");
-    store::create_first_book(&mut conn, user_id, &uuid::Uuid::new_v4().to_string(), &name).await
+    Ok(store::create_first_book(on, user_id, &uuid::Uuid::new_v4().to_string(), &name).await?)
+}
+
+/// Inserts a contact (derived values from `idx`), increments its book's revision and brings its birthday event
+/// up to date. Returns the new ID.
+pub async fn insert_contact(
+    tx: &mut Tx,
+    book_id: &str,
+    href: &str,
+    text: &str,
+    idx: &rules::Indexed,
+) -> AppResult<String> {
+    let etag = etag_of(text);
+    let id = store::insert(tx, book_id, href, &values(text, &etag, idx)).await?;
+    birthdays::sync_contact(tx, &id).await?;
+    Ok(id)
+}
+
+/// Changes a contact (derived values from `idx`), increments its book's revision and brings its birthday event
+/// up to date.
+pub async fn update_contact(tx: &mut Tx, row: &ContactRow, text: &str, idx: &rules::Indexed) -> AppResult<()> {
+    let etag = etag_of(text);
+    store::update(tx, row, &values(text, &etag, idx)).await?;
+    birthdays::sync_contact(tx, &row.id).await
+}
+
+fn values<'a>(text: &'a str, etag: &'a str, idx: &'a rules::Indexed) -> ContactValues<'a> {
+    ContactValues { uid: &idx.uid, etag, vcard: text, kind: &idx.kind, full_name: &idx.full_name, search: &idx.search }
 }
 
 // ---------- Address books ----------
 
 /// The user's address books with their number of contacts; creates the default one first if needed.
-pub async fn books(db: &SqlitePool, user_id: &str) -> AppResult<Vec<(AddressBookRow, i64)>> {
+pub async fn books(db: &Db, user_id: &str) -> AppResult<Vec<(AddressBookRow, i64)>> {
     ensure_default_book(db, user_id).await?;
     let counts = store::contact_counts(db, user_id).await?;
     let rows = store::list_books(db, user_id).await?;
@@ -45,28 +74,28 @@ pub async fn books(db: &SqlitePool, user_id: &str) -> AppResult<Vec<(AddressBook
 }
 
 /// One of the user's address books with its number of contacts
-pub async fn book(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<(AddressBookRow, i64)> {
+pub async fn book(db: &Db, user_id: &str, id: &str) -> AppResult<(AddressBookRow, i64)> {
     let row = store::owned_book(db, user_id, id).await?;
     let n = store::contact_counts(db, user_id).await?.get(id).copied().unwrap_or(0);
     Ok((row, n))
 }
 
 /// Creates an address book and returns its ID.
-pub async fn create_book(db: &SqlitePool, user_id: &str, name: &str, description: &str) -> AppResult<String> {
+pub async fn create_book(db: &Db, user_id: &str, name: &str, description: &str) -> AppResult<String> {
     let name = validate::name(name)?;
     let id = uuid::Uuid::new_v4().to_string();
     store::create_book(db, user_id, &id, &name, description.trim()).await?;
     Ok(id)
 }
 
-pub async fn update_book(db: &SqlitePool, user_id: &str, id: &str, name: &str, description: &str) -> AppResult<()> {
+pub async fn update_book(db: &Db, user_id: &str, id: &str, name: &str, description: &str) -> AppResult<()> {
     store::owned_book(db, user_id, id).await?;
     let name = validate::name(name)?;
-    store::update_book(db, id, &name, description.trim()).await
+    Ok(store::update_book(db, id, &name, description.trim()).await?)
 }
 
 /// Deletes an address book with its contacts.
-pub async fn delete_book(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<()> {
+pub async fn delete_book(db: &Db, user_id: &str, id: &str) -> AppResult<()> {
     store::owned_book(db, user_id, id).await?;
     store::delete_book(db, id).await?;
     tracing::info!("Address book {id} deleted by account {user_id}");
@@ -74,7 +103,7 @@ pub async fn delete_book(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<
 }
 
 /// The address book and all its cards as one .vcf text, sorted by name.
-pub async fn export_book(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<(AddressBookRow, String)> {
+pub async fn export_book(db: &Db, user_id: &str, id: &str) -> AppResult<(AddressBookRow, String)> {
     let book = store::owned_book(db, user_id, id).await?;
     let mut body = String::new();
     for text in store::vcards(db, id).await? {
@@ -95,17 +124,17 @@ pub struct ImportSummary {
 
 /// Imports a .vcf file (any number of cards, vCard 2.1/3.0/4.0) in one transaction.
 /// Contacts with an existing UID are updated.
-pub async fn import_book(db: &SqlitePool, user_id: &str, id: &str, text: &str) -> AppResult<ImportSummary> {
+pub async fn import_book(db: &Db, user_id: &str, id: &str, text: &str) -> AppResult<ImportSummary> {
     store::owned_book(db, user_id, id).await?;
     let cards = vcard::parse_cards(text);
     if cards.is_empty() {
         return Err(AppError::BadRequest(tr!("contacts.no_vcards")));
     }
     // Stored in the card, so in the user's language rather than the request's
-    let lang = crate::i18n::user_lang(&mut *db.acquire().await?, user_id).await?;
+    let lang = db::users::language(db, user_id).await?;
     let unnamed = crate::i18n::tr_in!(lang, "contacts.unnamed");
     let mut summary = ImportSummary { created: 0, updated: 0, unchanged: 0, skipped: Vec::new() };
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = db.begin_write().await?;
     for card in cards {
         // Cards without a UID (e.g. vCard 2.1 exports from phones) get a UID derived from
         // their content, so importing the same file again doesn't create duplicates.
@@ -120,11 +149,11 @@ pub async fn import_book(db: &SqlitePool, user_id: &str, id: &str, text: &str) -
         match store::find_by_uid(&mut tx, id, &idx.uid).await? {
             Some(existing) if existing.vcard == text => summary.unchanged += 1,
             Some(existing) => {
-                store::update(&mut tx, &existing, &text, &idx).await?;
+                update_contact(&mut tx, &existing, &text, &idx).await?;
                 summary.updated += 1;
             }
             None => {
-                store::insert(&mut tx, id, &rules::href_for(&idx.uid), &text, &idx).await?;
+                insert_contact(&mut tx, id, &rules::href_for(&idx.uid), &text, &idx).await?;
                 summary.created += 1;
             }
         }
@@ -169,22 +198,17 @@ pub fn card_of(row: &ContactRow) -> Card {
 }
 
 /// The user's contacts by name, optionally of one address book and matching a search term.
-pub async fn list(
-    db: &SqlitePool,
-    user_id: &str,
-    book_id: Option<&str>,
-    query: Option<&str>,
-) -> AppResult<Vec<ContactRow>> {
+pub async fn list(db: &Db, user_id: &str, book_id: Option<&str>, query: Option<&str>) -> AppResult<Vec<ContactRow>> {
     let pattern = query.map(str::trim).filter(|s| !s.is_empty()).map(|s| validate::like_pattern(&s.to_lowercase()));
-    store::search(db, user_id, book_id, pattern.as_deref()).await
+    Ok(store::search(db, user_id, book_id, pattern.as_deref()).await?)
 }
 
-pub async fn get(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<ContactRow> {
-    store::owned_contact(db, user_id, id).await
+pub async fn get(db: &Db, user_id: &str, id: &str) -> AppResult<ContactRow> {
+    Ok(store::owned_contact(db, user_id, id).await?)
 }
 
 /// Creates a contact as a new vCard 3.0.
-pub async fn create(db: &SqlitePool, user_id: &str, input: ContactInput) -> AppResult<ContactRow> {
+pub async fn create(db: &Db, user_id: &str, input: ContactInput) -> AppResult<ContactRow> {
     store::owned_book(db, user_id, &input.addressbook_id).await?;
     let book_id = input.addressbook_id.clone();
     let photo = input.photo.clone();
@@ -194,20 +218,20 @@ pub async fn create(db: &SqlitePool, user_id: &str, input: ContactInput) -> AppR
     rules::apply_photo(&mut card, photo.as_deref())?;
     let text = card.serialize();
     // The contact, its book's revision and its birthday event are written together
-    let mut tx = crate::db::begin_write(db).await?;
-    store::owned_book(&mut *tx, user_id, &book_id).await?;
-    let id = store::insert(&mut tx, &book_id, &rules::href_for(&uid), &text, &rules::index(&card, &uid)).await?;
-    let row = store::owned_contact(&mut *tx, user_id, &id).await?;
+    let mut tx = db.begin_write().await?;
+    store::owned_book(&mut tx, user_id, &book_id).await?;
+    let id = insert_contact(&mut tx, &book_id, &rules::href_for(&uid), &text, &rules::index(&card, &uid)).await?;
+    let row = store::owned_contact(&mut tx, user_id, &id).await?;
     tx.commit().await?;
     Ok(row)
 }
 
 /// Applies the changes from the web UI to the stored card (see [`vcard::apply`]), possibly moving it to another
 /// of the user's address books.
-pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInput) -> AppResult<ContactRow> {
+pub async fn update(db: &Db, user_id: &str, id: &str, input: ContactInput) -> AppResult<ContactRow> {
     // Read inside the write transaction, so a concurrent change cannot slip in between reading and writing
-    let mut tx = crate::db::begin_write(db).await?;
-    let row = store::owned_contact(&mut *tx, user_id, id).await?;
+    let mut tx = db.begin_write().await?;
+    let row = store::owned_contact(&mut tx, user_id, id).await?;
     let mut card = card_of(&row);
     let old = vcard::extract(&card);
     rules::apply_photo(&mut card, input.photo.as_deref())?;
@@ -219,9 +243,9 @@ pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInpu
     let idx = rules::index(&card, &row.uid);
 
     if target == row.addressbook_id {
-        store::update(&mut tx, &row, &text, &idx).await?;
+        update_contact(&mut tx, &row, &text, &idx).await?;
     } else {
-        store::owned_book(&mut *tx, user_id, &target).await?;
+        store::owned_book(&mut tx, user_id, &target).await?;
         if store::find_by_uid(&mut tx, &target, &idx.uid).await?.is_some() {
             return Err(AppError::Conflict(tr!("contacts.exists_in_target")));
         }
@@ -232,16 +256,16 @@ pub async fn update(db: &SqlitePool, user_id: &str, id: &str, input: ContactInpu
         };
         store::move_to_book(&mut tx, &row, &target, &href).await?;
         let moved = ContactRow { addressbook_id: target, href, ..row };
-        store::update(&mut tx, &moved, &text, &idx).await?;
+        update_contact(&mut tx, &moved, &text, &idx).await?;
     }
-    let row = store::owned_contact(&mut *tx, user_id, id).await?;
+    let row = store::owned_contact(&mut tx, user_id, id).await?;
     tx.commit().await?;
     Ok(row)
 }
 
-pub async fn delete(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<()> {
-    let mut tx = crate::db::begin_write(db).await?;
-    let row = store::owned_contact(&mut *tx, user_id, id).await?;
+pub async fn delete(db: &Db, user_id: &str, id: &str) -> AppResult<()> {
+    let mut tx = db.begin_write().await?;
+    let row = store::owned_contact(&mut tx, user_id, id).await?;
     store::delete(&mut tx, &row).await?;
     tx.commit().await?;
     Ok(())
@@ -251,7 +275,7 @@ pub async fn delete(db: &SqlitePool, user_id: &str, id: &str) -> AppResult<()> {
 
 /// Renames a category in all of the user's contacts (`new_name = None`: removes it). Returns the number of
 /// changed contacts.
-pub async fn rewrite_category(db: &SqlitePool, user_id: &str, name: &str, new_name: Option<&str>) -> AppResult<usize> {
+pub async fn rewrite_category(db: &Db, user_id: &str, name: &str, new_name: Option<&str>) -> AppResult<usize> {
     let name = name.trim().to_lowercase();
     if name.is_empty() {
         return Err(AppError::BadRequest(tr!("contacts.category_missing")));
@@ -261,7 +285,7 @@ pub async fn rewrite_category(db: &SqlitePool, user_id: &str, name: &str, new_na
     }
     // Read inside the write transaction, so a contact changed concurrently is not overwritten with its old state.
     // The categories are part of the search text – a pre-selection, the actual check is done on the card.
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = db.begin_write().await?;
     let rows = store::matching(&mut tx, user_id, &validate::like_pattern(&name)).await?;
     let mut updated = 0;
     for row in rows {
@@ -271,7 +295,7 @@ pub async fn rewrite_category(db: &SqlitePool, user_id: &str, name: &str, new_na
         let new = ContactData { categories, ..old.clone() };
         vcard::apply(&mut card, &old, &new);
         vcard::touch(&mut card, time::now());
-        store::update(&mut tx, &row, &card.serialize(), &rules::index(&card, &row.uid)).await?;
+        update_contact(&mut tx, &row, &card.serialize(), &rules::index(&card, &row.uid)).await?;
         updated += 1;
     }
     tx.commit().await?;

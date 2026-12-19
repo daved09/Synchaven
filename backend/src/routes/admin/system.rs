@@ -13,6 +13,7 @@ use super::{TAG, require_admin};
 use crate::{
     AppState,
     auth::AuthUser,
+    db,
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
     logs::LogEntry,
@@ -67,19 +68,7 @@ pub struct AdminConfig {
     ))]
 pub async fn overview(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<AdminOverview>> {
     require_admin(&state, &auth).await?;
-    let counts: (i64, i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
-        "SELECT \
-           (SELECT COUNT(*) FROM users), \
-           (SELECT COUNT(*) FROM users WHERE disabled = 1), \
-           (SELECT COUNT(*) FROM calendars WHERE kind = 'default'), \
-           (SELECT COUNT(*) FROM events WHERE contact_id IS NULL AND subscribed = 0), \
-           (SELECT COUNT(*) FROM addressbooks), \
-           (SELECT COUNT(*) FROM contacts), \
-           (SELECT COUNT(*) FROM tasks), \
-           (SELECT COUNT(*) FROM push_subscriptions)",
-    )
-    .fetch_one(&state.db)
-    .await?;
+    let counts = db::users::counts(&state.db).await?;
     let config = &state.config;
     // Database including the write-ahead log
     let db_path = config.db_path();

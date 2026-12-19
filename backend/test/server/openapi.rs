@@ -327,7 +327,11 @@ async fn admin_schemas_match_the_responses() {
     // Password made at run time: the test only needs some valid one
     let password = uuid::Uuid::new_v4().to_string();
     let boss = app.user_with_password("admin@example.org", &password).await;
-    sqlx::query("UPDATE users SET is_admin = 1 WHERE id = ?").bind(&boss.id).execute(&app.state.db).await.unwrap();
+    sqlx::query("UPDATE users SET is_admin = 1 WHERE id = ?")
+        .bind(&boss.id)
+        .execute(app.state.db.pool())
+        .await
+        .unwrap();
 
     let overview = app.api(&boss, "GET", "/admin/overview", Value::Null).await.json();
     matches_schema(&spec, "AdminOverview", &overview);

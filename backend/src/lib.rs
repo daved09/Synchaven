@@ -2,6 +2,9 @@
 //!
 //! The binary in `main.rs` only parses the command line and calls the functions below.
 
+// Tests set up and check data with their own SQL (see `clippy.toml`)
+#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
+
 mod accounts;
 mod auth;
 mod backup;
@@ -42,6 +45,10 @@ pub(crate) use state::AppState;
 
 // Texts per language from locales/*.json, see the i18n module
 rust_i18n::i18n!("locales", fallback = "en");
+
+#[cfg(test)]
+#[path = "../test/architecture.rs"]
+mod architecture;
 
 pub use backup::run_cli;
 pub use server::healthcheck;

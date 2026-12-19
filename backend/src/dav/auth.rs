@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{AppState, auth::verify_password, error::AppResult, i18n::tr, models::UserRow};
+use crate::{AppState, auth::verify_password, db, error::AppResult, i18n::tr};
 use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -98,11 +98,7 @@ pub(super) async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppRe
     };
     let Some((email, password)) = decoded.split_once(':') else { return Ok(DavAuth::Denied) };
     let email = email.trim().to_lowercase();
-    let Some(user) = sqlx::query_as::<_, UserRow>("SELECT * FROM users WHERE email = ?")
-        .bind(&email)
-        .fetch_optional(&state.db)
-        .await?
-    else {
+    let Some(user) = db::users::by_email(&state.db, &email).await? else {
         // Counted like a wrong password, so the answer doesn't reveal whether the account exists
         if let Err(wait) = state.login_throttle.check(&email) {
             return Ok(DavAuth::Throttled(wait));

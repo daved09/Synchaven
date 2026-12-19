@@ -19,7 +19,11 @@
 
 mod cli;
 
-use crate::{crypto::SecretBox, i18n::tr};
+use crate::{
+    crypto::SecretBox,
+    db::{self, Db, DbError, Tx},
+    i18n::tr,
+};
 use std::collections::BTreeMap;
 
 use anyhow::{Context, bail};
@@ -27,7 +31,6 @@ use anyhow::{Context, bail};
 pub use cli::run_cli;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use sqlx::{Column, Connection, Row, SqliteConnection, TypeInfo, ValueRef, sqlite::SqlitePool};
 
 const FORMAT: &str = "synchaven-export";
 
@@ -46,70 +49,21 @@ pub struct Export {
     tables: BTreeMap<String, Vec<Map<String, Value>>>,
 }
 
-/// The application's tables in creation order (without SQLite-internal and sqlx tables).
-async fn tables(conn: &mut SqliteConnection) -> anyhow::Result<Vec<String>> {
-    Ok(sqlx::query_scalar(
-        "SELECT name FROM sqlite_master WHERE type = 'table' \
-         AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_sqlx_%' ORDER BY rowid",
-    )
-    .fetch_all(conn)
-    .await?)
-}
-
-async fn columns(conn: &mut SqliteConnection, table: &str) -> anyhow::Result<Vec<String>> {
-    Ok(sqlx::query_scalar("SELECT name FROM pragma_table_info(?) ORDER BY cid").bind(table).fetch_all(conn).await?)
-}
-
-fn quote(ident: &str) -> String {
-    format!("\"{}\"", ident.replace('"', "\"\""))
-}
-
-async fn last_migration(conn: &mut SqliteConnection) -> Option<i64> {
-    sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations WHERE success = 1")
-        .fetch_one(conn)
-        .await
-        .ok()
-        .flatten()
-}
-
 /// Reads all tables in one read transaction – a consistent state, even while the server is running.
 /// `secrets` decrypts the TOTP secrets; without it, an export of accounts with two-factor authentication fails.
-pub async fn export_db(db: &SqlitePool, secrets: Option<&SecretBox>) -> anyhow::Result<(Export, Vec<String>)> {
-    let mut tx = db.begin().await?;
+pub async fn export_db(db: &Db, secrets: Option<&SecretBox>) -> anyhow::Result<(Export, Vec<String>)> {
+    let mut tx = db.begin_read().await?;
     let mut tables_out = BTreeMap::new();
     let mut summary = Vec::new();
-    for table in tables(&mut tx).await? {
+    for table in db::backup::tables(&mut tx).await? {
         if NOT_EXPORTED.contains(&table.as_str()) {
             continue;
         }
-        let filter = if table == "events" {
-            // Birthday events are regenerated from the contacts on import
-            format!(" WHERE calendar_id NOT IN (SELECT id FROM calendars WHERE kind = '{}')", crate::birthdays::KIND)
-        } else {
-            String::new()
-        };
-        let rows = sqlx::query(&format!("SELECT * FROM {}{filter}", quote(&table))).fetch_all(&mut *tx).await?;
-        let mut out = Vec::with_capacity(rows.len());
-        for row in &rows {
-            let mut obj = Map::new();
-            for (i, col) in row.columns().iter().enumerate() {
-                let raw = row.try_get_raw(i)?;
-                let value = if raw.is_null() {
-                    Value::Null
-                } else {
-                    match raw.type_info().name() {
-                        "INTEGER" => Value::from(row.try_get::<i64, _>(i)?),
-                        "REAL" => Value::from(row.try_get::<f64, _>(i)?),
-                        "TEXT" => Value::from(row.try_get::<String, _>(i)?),
-                        other => bail!("Table {table}, column {}: type {other} is not supported", col.name()),
-                    }
-                };
-                obj.insert(col.name().to_string(), value);
+        let mut out = db::backup::dump_table(&mut tx, &table, crate::birthdays::KIND).await?;
+        if table == "users" {
+            for obj in &mut out {
+                decrypt_secrets(obj, secrets)?;
             }
-            if table == "users" {
-                decrypt_secrets(&mut obj, secrets)?;
-            }
-            out.push(obj);
         }
         summary.push(format!("{table}: {}", out.len()));
         tables_out.insert(table, out);
@@ -119,7 +73,7 @@ pub async fn export_db(db: &SqlitePool, secrets: Option<&SecretBox>) -> anyhow::
         format_version: FORMAT_VERSION,
         app_version: env!("SYNCHAVEN_VERSION").into(),
         exported_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
-        migration: last_migration(&mut tx).await,
+        migration: db::backup::last_migration(&mut tx).await,
         tables: tables_out,
     };
     tx.rollback().await?;
@@ -194,34 +148,32 @@ impl From<ImportError> for crate::error::AppError {
     }
 }
 
-impl From<sqlx::Error> for ImportError {
-    fn from(e: sqlx::Error) -> Self {
+impl From<DbError> for ImportError {
+    fn from(e: DbError) -> Self {
         Self::Other(e.into())
     }
 }
 
 /// Loads an export in a single transaction: all or nothing.
 /// The schema must already be current (migrations have run).
-pub async fn import_db(db: &SqlitePool, export: &Export, replace: bool) -> Result<ImportReport, ImportError> {
-    let mut conn = db.acquire().await?;
+pub async fn import_db(db: &Db, export: &Export, replace: bool) -> Result<ImportReport, ImportError> {
     // IMMEDIATE: take the write lock right away so the running server doesn't write in between.
     // If `import_rows` fails, dropping `tx` rolls the transaction back.
-    let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = db.begin_write().await?;
     let report = import_rows(&mut tx, export, replace).await?;
-    // Deferred foreign keys are checked on COMMIT; a failed COMMIT is rolled back by sqlx.
+    // Deferred foreign keys are checked on COMMIT; a failed COMMIT is rolled back.
     tx.commit().await.map_err(|e| ImportError::Invalid(tr!("backup.inconsistent", error = e)))?;
     Ok(report)
 }
 
-async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool) -> Result<ImportReport, ImportError> {
+async fn import_rows(tx: &mut Tx, export: &Export, replace: bool) -> Result<ImportReport, ImportError> {
     let mut warnings = Vec::new();
-    sqlx::query("PRAGMA defer_foreign_keys = ON").execute(&mut *conn).await?;
-    let target_tables = tables(conn).await?;
+    db::backup::defer_foreign_keys(tx).await?;
+    let target_tables = db::backup::tables(tx).await?;
 
     let mut non_empty = Vec::new();
     for table in &target_tables {
-        let n: i64 =
-            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {}", quote(table))).fetch_one(&mut *conn).await?;
+        let n = db::backup::count_rows(tx, table).await?;
         if n > 0 {
             non_empty.push(format!("{table}: {n}"));
         }
@@ -231,7 +183,7 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
             return Err(ImportError::NotEmpty(tr!("backup.not_empty", tables = non_empty.join(", "))));
         }
         for table in &target_tables {
-            sqlx::query(&format!("DELETE FROM {}", quote(table))).execute(&mut *conn).await?;
+            db::backup::clear_table(tx, table).await?;
         }
     }
 
@@ -245,7 +197,7 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
             warnings.push(tr!("backup.table_missing", table = table));
             continue;
         };
-        let target_cols = columns(conn, table).await?;
+        let target_cols = db::backup::columns(tx, table).await?;
         let mut skipped = std::collections::BTreeSet::new();
         for (n, row) in rows.iter().enumerate() {
             let cols: Vec<&String> = row.keys().filter(|c| target_cols.contains(c)).collect();
@@ -253,27 +205,7 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
             if cols.is_empty() {
                 continue;
             }
-            let sql = format!(
-                "INSERT INTO {} ({}) VALUES ({})",
-                quote(table),
-                cols.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", "),
-                vec!["?"; cols.len()].join(", ")
-            );
-            let mut query = sqlx::query(&sql);
-            for col in &cols {
-                query = match &row[col.as_str()] {
-                    Value::Null => query.bind(None::<String>),
-                    Value::Bool(b) => query.bind(i64::from(*b)),
-                    Value::Number(num) => match num.as_i64() {
-                        Some(i) => query.bind(i),
-                        None => query.bind(num.as_f64()),
-                    },
-                    Value::String(s) => query.bind(s.as_str()),
-                    // Should not happen; store as JSON text instead of aborting
-                    other => query.bind(other.to_string()),
-                };
-            }
-            query.execute(&mut *conn).await.map_err(|e| {
+            db::backup::insert_row(tx, table, &cols, row).await.map_err(|e| {
                 ImportError::Invalid(tr!("backup.insert_failed", table = table, row = n + 1, error = e))
             })?;
         }
@@ -288,28 +220,18 @@ async fn import_rows(conn: &mut SqliteConnection, export: &Export, replace: bool
     }
 
     // Older exports don't know is_admin yet: then, as in the migration, the oldest account becomes administrator.
-    let has_admin: Option<i64> =
-        sqlx::query_scalar("SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1").fetch_optional(&mut *conn).await?;
-    if has_admin.is_none() {
-        let promoted = sqlx::query(
-            "UPDATE users SET is_admin = 1 WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1)",
-        )
-        .execute(&mut *conn)
-        .await?;
-        if promoted.rows_affected() > 0 {
-            warnings.push(tr!("backup.admin_promoted"));
-        }
+    if !db::backup::has_admin(tx).await? && db::backup::promote_oldest_admin(tx).await? {
+        warnings.push(tr!("backup.admin_promoted"));
     }
 
     // Generate birthday events from the contacts (older exports already contain them, in which case they stay)
-    let contacts: Vec<String> = sqlx::query_scalar("SELECT id FROM contacts").fetch_all(&mut *conn).await?;
+    let contacts = db::contacts::all_ids(&mut *tx).await?;
     for id in &contacts {
-        crate::birthdays::sync_contact(conn, id)
+        crate::birthdays::sync_contact(tx, id)
             .await
             .map_err(|e| ImportError::Other(anyhow::Error::new(e).context("Birthday calendar")))?;
     }
-    let birthdays: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE contact_id IS NOT NULL").fetch_one(&mut *conn).await?;
+    let birthdays = db::birthdays::count_events(&mut *tx).await?;
     summary.push(tr!("backup.birthdays_summary", count = birthdays));
 
     Ok(ImportReport { summary, warnings })

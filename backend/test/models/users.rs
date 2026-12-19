@@ -1,11 +1,8 @@
 use super::*;
 use chrono::TimeZone;
-use sqlx::sqlite::SqlitePoolOptions;
 
-async fn db() -> sqlx::SqlitePool {
-    let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    crate::db::MIGRATOR.run(&db).await.unwrap();
-    db
+async fn db() -> crate::db::Db {
+    crate::db::Db::open_in_memory().await
 }
 
 #[test]
@@ -33,12 +30,12 @@ fn view_mode_parses_its_names() {
 async fn view_mode_and_language_are_stored_as_lowercase_text() {
     let db = db().await;
     let stored: (String, String) =
-        sqlx::query_as("SELECT ?, ?").bind(ViewMode::Week).bind(Language::En).fetch_one(&db).await.unwrap();
+        sqlx::query_as("SELECT ?, ?").bind(ViewMode::Week).bind(Language::En).fetch_one(db.pool()).await.unwrap();
     assert_eq!(stored, ("week".to_string(), "en".to_string()));
-    let read: (ViewMode, Language) = sqlx::query_as("SELECT 'day', 'de'").fetch_one(&db).await.unwrap();
+    let read: (ViewMode, Language) = sqlx::query_as("SELECT 'day', 'de'").fetch_one(db.pool()).await.unwrap();
     assert_eq!(read, (ViewMode::Day, Language::De));
-    assert!(sqlx::query_scalar::<_, ViewMode>("SELECT 'year'").fetch_one(&db).await.is_err());
-    assert!(sqlx::query_scalar::<_, Language>("SELECT 'fr'").fetch_one(&db).await.is_err());
+    assert!(sqlx::query_scalar::<_, ViewMode>("SELECT 'year'").fetch_one(db.pool()).await.is_err());
+    assert!(sqlx::query_scalar::<_, Language>("SELECT 'fr'").fetch_one(db.pool()).await.is_err());
 }
 
 #[tokio::test]
@@ -48,16 +45,16 @@ async fn user_row_reads_the_column_defaults() {
         "INSERT INTO users (id, email, name, password_hash, created_at, updated_at)
          VALUES ('u', 'u@example.org', 'U', 'x', '2024-05-01T12:00:00Z', '2024-05-01T12:00:00Z')",
     )
-    .execute(&db)
+    .execute(db.pool())
     .await
     .unwrap();
-    let user = sqlx::query_as::<_, UserRow>("SELECT * FROM users").fetch_one(&db).await.unwrap();
+    let user = sqlx::query_as::<_, UserRow>("SELECT * FROM users").fetch_one(db.pool()).await.unwrap();
     assert_eq!((user.default_view, user.language), (ViewMode::Month, Language::De));
     assert_eq!(user.created_at, Utc.with_ymd_and_hms(2024, 5, 1, 12, 0, 0).unwrap());
 
     // A broken value is an error instead of a silent default
-    sqlx::query("UPDATE users SET default_view = 'year'").execute(&db).await.unwrap();
-    assert!(sqlx::query_as::<_, UserRow>("SELECT * FROM users").fetch_one(&db).await.is_err());
+    sqlx::query("UPDATE users SET default_view = 'year'").execute(db.pool()).await.unwrap();
+    assert!(sqlx::query_as::<_, UserRow>("SELECT * FROM users").fetch_one(db.pool()).await.is_err());
 }
 
 #[test]

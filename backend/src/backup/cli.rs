@@ -2,8 +2,8 @@
 
 use std::{io::Write, path::Path};
 
+use crate::db::Db;
 use anyhow::{Context, bail};
-use sqlx::SqlitePool;
 
 use super::{export_db, import_db, parse};
 use crate::crypto::SecretBox;
@@ -43,7 +43,7 @@ pub async fn run_cli(cmd: &str, args: &[String]) -> Option<anyhow::Result<()>> {
     }
 }
 
-async fn open(create: bool) -> anyhow::Result<SqlitePool> {
+async fn open(create: bool) -> anyhow::Result<Db> {
     let path = crate::config::data_dir_from_env().join("synchaven.db");
     if !create && !path.is_file() {
         bail!("No database found at {} (check DATA_DIR)", path.display());
@@ -146,7 +146,7 @@ async fn import_cli(args: &[String]) -> anyhow::Result<()> {
     );
 
     let db = open(true).await?;
-    crate::db::MIGRATOR.run(&db).await.context(
+    db.migrate().await.context(
         "Migration failed – for the import, move the existing database aside \
          (rename synchaven.db, synchaven.db-wal, synchaven.db-shm), then a new one is created",
     )?;

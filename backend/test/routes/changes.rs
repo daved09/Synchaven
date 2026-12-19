@@ -1,12 +1,7 @@
 //! The change counter (migration 0007) must increase with every change to a user's data, whichever way it is made.
 
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
-use std::str::FromStr;
-
-async fn db() -> SqlitePool {
-    let options = SqliteConnectOptions::from_str("sqlite::memory:").unwrap().foreign_keys(true);
-    let db = SqlitePoolOptions::new().max_connections(1).connect_with(options).await.unwrap();
-    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+async fn db() -> crate::db::Db {
+    let db = crate::db::Db::open_in_memory().await;
     for user in ["u1", "u2"] {
         sqlx::query(
             "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES (?, ?, ?, 'x', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
@@ -14,21 +9,21 @@ async fn db() -> SqlitePool {
         .bind(user)
         .bind(format!("{user}@example.org"))
         .bind(user)
-        .execute(&db)
+        .execute(db.pool())
         .await
         .unwrap();
     }
     db
 }
 
-async fn rev(db: &SqlitePool, user: &str) -> i64 {
-    sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(user).fetch_one(db).await.unwrap()
+async fn rev(db: &crate::db::Db, user: &str) -> i64 {
+    sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(user).fetch_one(db.pool()).await.unwrap()
 }
 
 /// Runs `sql` and checks that it increased the counter of u1 (and only of u1)
-async fn bumps(db: &SqlitePool, sql: &str) {
+async fn bumps(db: &crate::db::Db, sql: &str) {
     let (before, other) = (rev(db, "u1").await, rev(db, "u2").await);
-    sqlx::query(sql).execute(db).await.unwrap();
+    sqlx::query(sql).execute(db.pool()).await.unwrap();
     assert!(rev(db, "u1").await > before, "no change counted for: {sql}");
     assert_eq!(rev(db, "u2").await, other, "change counted for another user: {sql}");
 }
@@ -74,12 +69,12 @@ async fn every_change_increases_the_counter() {
 async fn fetching_a_subscription_without_changes_is_not_counted() {
     let db = db().await;
     sqlx::query("INSERT INTO calendars (id, user_id, name, color, kind, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', 'subscription', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')")
-        .execute(&db)
+        .execute(db.pool())
         .await
         .unwrap();
     let before = rev(&db, "u1").await;
     sqlx::query("UPDATE calendars SET synced_at = 'later', sync_attempted_at = 'later' WHERE id = 'c'")
-        .execute(&db)
+        .execute(db.pool())
         .await
         .unwrap();
     assert_eq!(rev(&db, "u1").await, before);
@@ -90,10 +85,10 @@ async fn fetching_a_subscription_without_changes_is_not_counted() {
 async fn deleting_a_user_still_works() {
     let db = db().await;
     sqlx::query("INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c', 'u1', 'C', '#000', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')")
-        .execute(&db)
+        .execute(db.pool())
         .await
         .unwrap();
-    sqlx::query("DELETE FROM users WHERE id = 'u1'").execute(&db).await.unwrap();
-    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendars").fetch_one(&db).await.unwrap();
+    sqlx::query("DELETE FROM users WHERE id = 'u1'").execute(db.pool()).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendars").fetch_one(db.pool()).await.unwrap();
     assert_eq!(left, 0);
 }

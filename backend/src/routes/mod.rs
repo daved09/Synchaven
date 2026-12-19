@@ -104,8 +104,7 @@ async fn changes(
     axum::extract::State(state): axum::extract::State<AppState>,
     user: crate::auth::AuthUser,
 ) -> AppResult<Json<DataRevision>> {
-    let rev: i64 =
-        sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(&user.id).fetch_one(&state.db).await?;
+    let rev = crate::db::users::data_rev(&state.db, &user.id).await?;
     Ok(Json(DataRevision { rev }))
 }
 

@@ -14,10 +14,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     AppState,
     auth::AuthUser,
-    contacts::{
-        self, ContactInput,
-        store::{AddressBookRow, ContactRow},
-    },
+    contacts::{self, ContactInput},
+    db::contacts::{AddressBookRow, ContactRow},
     error::{AppResult, ErrorBody},
     vcard::{self, ContactData},
 };

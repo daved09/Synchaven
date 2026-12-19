@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
+use crate::{
+    auth, birthdays, config::Config, crypto, dav, db::Db, logs, push, settings, setup, subscriptions, throttle, totp,
+};
 use anyhow::Context;
-use sqlx::SqlitePool;
-
-use crate::{auth, birthdays, config::Config, crypto, dav, logs, push, settings, setup, subscriptions, throttle, totp};
 
 #[derive(Clone)]
 pub struct AppState {
-    pub db: SqlitePool,
+    pub db: Db,
     pub config: Arc<Config>,
     pub jwt: Arc<auth::JwtKeys>,
     pub dav_auth: Arc<dav::AuthCache>,
@@ -36,7 +36,7 @@ impl AppState {
     /// Prepares the services on a migrated database: brings the birthday calendars up to date, loads or creates
     /// the keys in the data directory, encrypts left-over plaintext two-factor secrets and prepares the initial
     /// setup.
-    pub async fn new(db: SqlitePool, config: Config, logs: &'static logs::LogBuffer) -> anyhow::Result<Self> {
+    pub async fn new(db: Db, config: Config, logs: &'static logs::LogBuffer) -> anyhow::Result<Self> {
         birthdays::sync_all(&db).await.context("Could not sync birthday calendars")?;
 
         let push = push::WebPush::load_or_create(&config.data_dir, config.vapid_subject.clone())?;

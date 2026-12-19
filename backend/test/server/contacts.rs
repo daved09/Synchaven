@@ -179,7 +179,7 @@ async fn imported_cards_without_name_are_named_in_the_users_language() {
         list.as_array().unwrap().iter().map(|c| c["full_name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
     };
     let set_lang = |lang: &'static str| {
-        sqlx::query("UPDATE users SET language = ? WHERE id = ?").bind(lang).bind(&user.id).execute(&app.state.db)
+        sqlx::query("UPDATE users SET language = ? WHERE id = ?").bind(lang).bind(&user.id).execute(app.state.db.pool())
     };
     set_lang("en").await.unwrap();
     assert_eq!(app.api_raw(&user, "POST", &format!("/addressbooks/{home}/import"), &card("a")).await.status, 200);
@@ -195,7 +195,7 @@ async fn concurrent_first_access_creates_one_default_book() {
     let user = app.user("anna@example.org").await;
     let db = app.state.db.clone();
     for _ in 0..20 {
-        sqlx::query("DELETE FROM addressbooks WHERE user_id = ?").bind(&user.id).execute(&db).await.unwrap();
+        sqlx::query("DELETE FROM addressbooks WHERE user_id = ?").bind(&user.id).execute(db.pool()).await.unwrap();
         let tasks: Vec<_> = (0..8)
             .map(|_| {
                 let (db, id) = (db.clone(), user.id.clone());
@@ -207,7 +207,7 @@ async fn concurrent_first_access_creates_one_default_book() {
         }
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM addressbooks WHERE user_id = ?")
             .bind(&user.id)
-            .fetch_one(&db)
+            .fetch_one(db.pool())
             .await
             .unwrap();
         assert_eq!(n, 1);

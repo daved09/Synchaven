@@ -2,39 +2,9 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use crate::{reminders, time};
-
-#[derive(Debug, Clone, FromRow)]
-pub struct EventRow {
-    pub id: String,
-    pub calendar_id: String,
-    pub uid: String,
-    pub title: String,
-    pub description: String,
-    pub location: String,
-    pub start_at: DateTime<Utc>,
-    pub end_at: DateTime<Utc>,
-    pub all_day: bool,
-    pub timezone: String,
-    pub rrule: Option<String>,
-    pub exdates: String,
-    /// Set for automatically generated birthday events
-    pub contact_id: Option<String>,
-    pub birth_year: Option<i64>,
-    /// JSON list (minutes before the start) or NULL for the calendar's default reminders
-    pub reminders: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    /// Comes from a subscribed calendar
-    pub subscribed: bool,
-    /// Linked contacts as a JSON list of IDs; only present in queries that select it
-    /// (see `events::LINKED_CONTACTS`), otherwise `None`
-    #[sqlx(default)]
-    pub linked_contacts: Option<String>,
-}
+use crate::{db::events::EventRow, reminders, time};
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Event {

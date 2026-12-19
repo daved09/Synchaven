@@ -60,8 +60,9 @@ static ARGON2_SLOTS: LazyLock<Semaphore> =
     LazyLock::new(|| Semaphore::new(std::thread::available_parallelism().map_or(4, usize::from)));
 
 /// Hash that is checked when an account doesn't exist, so the answer takes as long as for a known one.
+/// Of a random password per process, so no fixed value can ever match it.
 static DUMMY_HASH: LazyLock<String> =
-    LazyLock::new(|| auth::hash_password("synchaven-dummy-password").expect("hashing a constant works"));
+    LazyLock::new(|| auth::hash_password(&uuid::Uuid::new_v4().to_string()).expect("hashing a random string works"));
 
 /// Argon2 hash of a password, computed in the blocking pool: it is deliberately compute-intensive.
 pub async fn hash_password(password: &str) -> AppResult<String> {

@@ -17,8 +17,9 @@ use serde_json::json;
 
 use crate::{
     AppState, birthdays,
+    db::{self, calendars::CalendarRow},
     error::AppError,
-    models::{CalendarRow, Event, EventRow, Task, TaskRow},
+    models::{Event, Task},
     push::{Outcome, Subscription},
     recurrence, time,
 };
@@ -233,14 +234,8 @@ fn checkpoint(value: &str) -> Option<DateTime<Utc>> {
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         let now = time::now();
-        let saved: Option<(String,)> = sqlx::query_as("SELECT value FROM server_state WHERE key = ?")
-            .bind(CHECKPOINT_KEY)
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten();
-        let mut last =
-            saved.and_then(|(v,)| checkpoint(&v)).filter(|t| *t <= now).unwrap_or(now).max(now - MAX_CATCH_UP);
+        let saved = db::settings::server_state(&state.db, CHECKPOINT_KEY).await.ok().flatten();
+        let mut last = saved.and_then(|v| checkpoint(&v)).filter(|t| *t <= now).unwrap_or(now).max(now - MAX_CATCH_UP);
 
         tracing::info!("Reminder service started (checking from {})", time::to_db(last));
         let mut ticker = tokio::time::interval(INTERVAL);
@@ -254,14 +249,7 @@ pub fn spawn(state: AppState) {
             match run(&state, last, now).await {
                 Ok(()) => {
                     last = now;
-                    if let Err(e) = sqlx::query(
-                        "INSERT INTO server_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                    )
-                    .bind(CHECKPOINT_KEY)
-                    .bind(time::to_db(now))
-                    .execute(&state.db)
-                    .await
-                    {
+                    if let Err(e) = db::settings::set_server_state(&state.db, CHECKPOINT_KEY, &time::to_db(now)).await {
                         tracing::warn!("Could not save the reminder checkpoint: {e:#}");
                     }
                 }
@@ -272,25 +260,10 @@ pub fn spawn(state: AppState) {
     });
 }
 
-#[derive(sqlx::FromRow)]
-struct SubRow {
-    id: String,
-    user_id: String,
-    endpoint: String,
-    p256dh: String,
-    auth: String,
-    timezone: String,
-}
-
 async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow::Result<()> {
     // Disabled accounts get no reminders (their subscriptions are removed when disabling; this also covers older data)
-    let subs: Vec<SubRow> = sqlx::query_as(
-        "SELECT s.id, s.user_id, s.endpoint, s.p256dh, s.auth, s.timezone FROM push_subscriptions s \
-         JOIN users u ON u.id = s.user_id WHERE u.disabled = 0",
-    )
-    .fetch_all(&state.db)
-    .await?;
-    let mut by_user: HashMap<&str, Vec<&SubRow>> = HashMap::new();
+    let subs = db::push::of_active_users(&state.db).await?;
+    let mut by_user: HashMap<&str, Vec<&db::push::SubRow>> = HashMap::new();
     for s in &subs {
         by_user.entry(&s.user_id).or_default().push(s);
     }
@@ -298,33 +271,23 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
     let mut sent = 0usize;
     for (user_id, subs) in by_user {
         let calendars: HashMap<String, CalendarRow> =
-            sqlx::query_as::<_, CalendarRow>("SELECT * FROM calendars WHERE user_id = ?")
-                .bind(user_id)
-                .fetch_all(&state.db)
-                .await?
-                .into_iter()
-                .map(|c| (c.id.clone(), c))
-                .collect();
+            db::calendars::all_of_user(&state.db, user_id).await?.into_iter().map(|c| (c.id.clone(), c)).collect();
         // Single events only within the possible time window, series always
-        let rows: Vec<EventRow> = sqlx::query_as(
-            "SELECT e.* FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.user_id = ?
-             AND (e.rrule IS NOT NULL OR (e.start_at >= ? AND e.start_at <= ?))",
+        let rows = db::events::for_reminders(
+            &state.db,
+            user_id,
+            &time::to_db(from - Duration::days(2)),
+            &time::to_db(to + Duration::minutes(MAX_BEFORE.into()) + Duration::days(2)),
         )
-        .bind(user_id)
-        .bind(time::to_db(from - Duration::days(2)))
-        .bind(time::to_db(to + Duration::minutes(MAX_BEFORE.into()) + Duration::days(2)))
-        .fetch_all(&state.db)
         .await?;
 
         // Open tasks whose reminder may fall into the time window (all-day: ± 1 day because of the time zone)
-        let tasks: Vec<Task> = sqlx::query_as::<_, TaskRow>(
-            "SELECT t.* FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE l.user_id = ?
-             AND t.completed_at IS NULL AND t.due_at IS NOT NULL AND t.due_at >= ? AND t.due_at <= ?",
+        let tasks: Vec<Task> = db::tasks::due_between(
+            &state.db,
+            user_id,
+            &time::to_db(from - Duration::days(2)),
+            &time::to_db(to + Duration::days(2)),
         )
-        .bind(user_id)
-        .bind(time::to_db(from - Duration::days(2)))
-        .bind(time::to_db(to + Duration::days(2)))
-        .fetch_all(&state.db)
         .await?
         .into_iter()
         .map(Task::from)
@@ -370,13 +333,13 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
     Ok(())
 }
 
-async fn deliver(state: &AppState, sub: &SubRow, body: &[u8], ttl: StdDuration) {
+async fn deliver(state: &AppState, sub: &db::push::SubRow, body: &[u8], ttl: StdDuration) {
     let target = Subscription { endpoint: &sub.endpoint, p256dh: &sub.p256dh, auth: &sub.auth };
     match state.push.send(&target, body, ttl).await {
         Ok(Outcome::Sent) => {}
         Ok(Outcome::Gone) => {
             tracing::info!("Push subscription {} has expired and is being removed", sub.id);
-            let _ = sqlx::query("DELETE FROM push_subscriptions WHERE id = ?").bind(&sub.id).execute(&state.db).await;
+            let _ = db::push::delete(&state.db, &sub.id).await;
         }
         Err(e) => tracing::warn!("Push to subscription {} failed: {e:#}", sub.id),
     }

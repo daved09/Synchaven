@@ -2,33 +2,9 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use crate::reminders;
-
-#[derive(Debug, Clone, FromRow)]
-pub struct CalendarRow {
-    pub id: String,
-    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
-    pub user_id: String,
-    pub name: String,
-    pub color: String,
-    pub description: String,
-    pub visible: bool,
-    /// `default`, `birthdays` (see `birthdays.rs`) or `subscription` (see `subscriptions.rs`)
-    pub kind: String,
-    pub default_reminders: String,
-    pub default_all_day_reminders: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    /// Subscriptions: address of the .ics file
-    pub source_url: Option<String>,
-    pub synced_at: Option<DateTime<Utc>>,
-    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
-    pub sync_attempted_at: Option<DateTime<Utc>>,
-    pub sync_error: Option<String>,
-}
+use crate::{db::calendars::CalendarRow, reminders};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Calendar {

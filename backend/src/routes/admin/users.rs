@@ -14,26 +14,10 @@ use crate::{
     AppState,
     accounts::{self, admin::AdminUpdate},
     auth::AuthUser,
+    db::{self, users::AdminUserRow},
     error::{AppError, AppResult, ErrorBody},
     i18n::tr,
 };
-
-#[derive(sqlx::FromRow)]
-struct AdminUserRow {
-    id: String,
-    email: String,
-    name: String,
-    is_admin: bool,
-    disabled: bool,
-    created_at: DateTime<Utc>,
-    last_login_at: Option<DateTime<Utc>>,
-    totp_enabled: bool,
-    calendars: i64,
-    events: i64,
-    contacts: i64,
-    tasks: i64,
-    devices: i64,
-}
 
 /// Account in the admin page's user list
 #[derive(Serialize, ToSchema)]
@@ -78,22 +62,8 @@ impl From<AdminUserRow> for AdminUser {
     }
 }
 
-const USER_SELECT: &str = "SELECT u.id, u.email, u.name, u.is_admin, u.disabled, u.created_at, u.last_login_at, \
-    u.totp_secret IS NOT NULL AS totp_enabled, \
-    (SELECT COUNT(*) FROM calendars c WHERE c.user_id = u.id AND c.kind = 'default') AS calendars, \
-    (SELECT COUNT(*) FROM events e JOIN calendars c ON c.id = e.calendar_id \
-       WHERE c.user_id = u.id AND e.contact_id IS NULL AND e.subscribed = 0) AS events, \
-    (SELECT COUNT(*) FROM contacts k JOIN addressbooks a ON a.id = k.addressbook_id WHERE a.user_id = u.id) AS contacts, \
-    (SELECT COUNT(*) FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE l.user_id = u.id) AS tasks, \
-    (SELECT COUNT(*) FROM push_subscriptions p WHERE p.user_id = u.id) AS devices \
-    FROM users u";
-
 async fn load_admin_user(state: &AppState, id: &str) -> AppResult<AdminUser> {
-    Ok(sqlx::query_as::<_, AdminUserRow>(&format!("{USER_SELECT} WHERE u.id = ?"))
-        .bind(id)
-        .fetch_one(&state.db)
-        .await?
-        .into())
+    Ok(db::users::admin_user(&state.db, id).await?.into())
 }
 
 /// All accounts, oldest first.
@@ -106,9 +76,7 @@ async fn load_admin_user(state: &AppState, id: &str) -> AppResult<AdminUser> {
     ))]
 pub async fn list_users(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<AdminUser>>> {
     require_admin(&state, &auth).await?;
-    let rows = sqlx::query_as::<_, AdminUserRow>(&format!("{USER_SELECT} ORDER BY u.created_at, u.rowid"))
-        .fetch_all(&state.db)
-        .await?;
+    let rows = db::users::admin_users(&state.db).await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }
 
@@ -219,8 +187,7 @@ pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Pat
     if id == auth.id {
         return Err(AppError::BadRequest(tr!("admin.cannot_delete_self")));
     }
-    let res = sqlx::query("DELETE FROM users WHERE id = ?").bind(&id).execute(&state.db).await?;
-    if res.rows_affected() == 0 {
+    if !db::users::delete(&state.db, &id).await? {
         return Err(AppError::NotFound);
     }
     tracing::info!("Account {id} deleted by administrator {}", auth.id);

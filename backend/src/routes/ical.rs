@@ -11,10 +11,11 @@ use super::calendars::{ensure_writable, owned_calendar};
 use crate::{
     AppState,
     auth::AuthUser,
+    db,
     error::AppResult,
-    events::{EventData, new_uid, upsert},
+    events::{EventData, new_uid},
     ical,
-    models::{Event, EventInput, EventRow},
+    models::{Event, EventInput},
     reminders, time,
 };
 use utoipa::{IntoParams, ToSchema};
@@ -47,10 +48,7 @@ pub async fn export(
     Path(id): Path<String>,
 ) -> AppResult<impl IntoResponse> {
     let cal = owned_calendar(&state, &auth.id, &id).await?;
-    let rows = sqlx::query_as::<_, EventRow>("SELECT * FROM events WHERE calendar_id = ? ORDER BY start_at")
-        .bind(&id)
-        .fetch_all(&state.db)
-        .await?;
+    let rows = db::events::of_calendar_for_export(&state.db, &id).await?;
     let events: Vec<Event> = rows.into_iter().map(Into::into).collect();
     let body = ical::export(&cal.name, &events, |ev| reminders::effective(ev, &cal));
     let filename: String =
@@ -138,7 +136,7 @@ pub async fn import(
                 }
             },
         };
-        upsert(&state.db, &uid, &data).await?;
+        db::events::upsert(&state.db, &uid, &data).await?;
         imported += 1;
     }
 
@@ -147,26 +145,18 @@ pub async fn import(
         // `overrides` only holds events with a RECURRENCE-ID
         let Some(rid) = e.recurrence_id else { continue };
         let master_uid = e.uid.clone().unwrap_or_default();
-        let master = sqlx::query_as::<_, EventRow>("SELECT * FROM events WHERE calendar_id = ? AND uid = ?")
-            .bind(&id)
-            .bind(&master_uid)
-            .fetch_optional(&state.db)
-            .await?;
+        let master = db::events::find_by_uid(&state.db, &id, &master_uid).await?;
         if let Some(m) = master {
             let mut ev: Event = m.into();
             if ev.rrule.is_some() && !ev.exdates.contains(&rid) {
                 ev.exdates.push(rid);
                 ev.exdates.sort();
-                sqlx::query("UPDATE events SET exdates = ? WHERE id = ?")
-                    .bind(crate::events::exdates_json(&ev.exdates))
-                    .bind(&ev.id)
-                    .execute(&state.db)
-                    .await?;
+                db::events::set_exdates_untouched(&state.db, &ev.id, &crate::events::exdates_json(&ev.exdates)).await?;
             }
         }
         match EventData::validate(to_input(e, None)) {
             Ok(data) => {
-                upsert(&state.db, &format!("{master_uid}#{}", rid.timestamp()), &data).await?;
+                db::events::upsert(&state.db, &format!("{master_uid}#{}", rid.timestamp()), &data).await?;
                 imported += 1;
             }
             Err(err) => skipped.push(format!("{}: {err}", e.title)),

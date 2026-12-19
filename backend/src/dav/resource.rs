@@ -5,7 +5,6 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use sqlx::SqlitePool;
 
 use super::{
     MAX_VCARD,
@@ -15,9 +14,10 @@ use super::{
     xml::{El, Multistatus, NS_CARD, NS_DAV, QName, esc, parse_xml, precondition, render_prop},
 };
 use crate::{
-    contacts::{
-        self,
-        store::{self, ContactRow},
+    contacts,
+    db::{
+        Db,
+        contacts::{self as store, ContactRow},
     },
     error::AppResult,
     i18n::tr,
@@ -64,7 +64,7 @@ fn book_name(name: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.chars().take(MAX_NAME_CHARS).collect())
 }
 
-pub(super) async fn proppatch(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, body: &[u8]) -> AppResult<Response> {
+pub(super) async fn proppatch(db: &Db, ctx: &Ctx<'_>, book_id: &str, body: &[u8]) -> AppResult<Response> {
     let book = store::owned_book(db, &ctx.user.id, book_id).await?;
     let Some(root) = parse_xml(body).filter(|r| r.is(NS_DAV, "propertyupdate")) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
@@ -84,7 +84,7 @@ pub(super) async fn proppatch(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, bod
     Ok(ms.finish())
 }
 
-pub(super) async fn mkcol(db: &SqlitePool, ctx: &Ctx<'_>, id: &str, body: &[u8]) -> AppResult<Response> {
+pub(super) async fn mkcol(db: &Db, ctx: &Ctx<'_>, id: &str, body: &[u8]) -> AppResult<Response> {
     let valid = !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
     if !valid {
         return Ok(StatusCode::FORBIDDEN.into_response());
@@ -114,22 +114,15 @@ pub(super) async fn mkcol(db: &SqlitePool, ctx: &Ctx<'_>, id: &str, body: &[u8])
     Ok(StatusCode::CREATED.into_response())
 }
 
-async fn find_row(db: &SqlitePool, book_id: &str, name: &str) -> AppResult<Option<ContactRow>> {
-    Ok(sqlx::query_as::<_, ContactRow>(
-        "SELECT * FROM contacts WHERE addressbook_id = ? AND (href = ? OR href = ?) LIMIT 1",
-    )
-    .bind(book_id)
-    .bind(name)
-    .bind(percent_decode(name))
-    .fetch_optional(db)
-    .await?)
+async fn find_row(db: &Db, book_id: &str, name: &str) -> AppResult<Option<ContactRow>> {
+    Ok(store::find_by_href(db, book_id, name, &percent_decode(name)).await?)
 }
 
 fn etag_header(etag: &str) -> (header::HeaderName, String) {
     (header::ETAG, format!("\"{etag}\""))
 }
 
-pub(super) async fn get_object(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, name: &str) -> AppResult<Response> {
+pub(super) async fn get_object(db: &Db, ctx: &Ctx<'_>, book_id: &str, name: &str) -> AppResult<Response> {
     let book = store::owned_book(db, &ctx.user.id, book_id).await?;
     let Some(row) = find_row(db, &book.id, name).await? else {
         return Ok(StatusCode::NOT_FOUND.into_response());
@@ -145,7 +138,7 @@ pub(super) async fn get_object(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, na
         .into_response())
 }
 
-pub(super) async fn get_book(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str) -> AppResult<Response> {
+pub(super) async fn get_book(db: &Db, ctx: &Ctx<'_>, book_id: &str) -> AppResult<Response> {
     let book = store::owned_book(db, &ctx.user.id, book_id).await?;
     let mut body = String::new();
     for o in list_objects(db, &book.id, true).await? {
@@ -156,7 +149,7 @@ pub(super) async fn get_book(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str) -> A
 }
 
 pub(super) async fn put_object(
-    db: &SqlitePool,
+    db: &Db,
     ctx: &Ctx<'_>,
     book_id: &str,
     name: &str,
@@ -183,7 +176,7 @@ pub(super) async fn put_object(
     let stem = stem.strip_suffix(".vcf").unwrap_or(&stem);
     let idx = contacts::index(&card, stem);
 
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = db.begin_write().await?;
     if let Some(other) = store::find_by_uid(&mut tx, &book.id, &idx.uid).await?
         && existing.as_ref().is_none_or(|e| e.id != other.id)
     {
@@ -198,9 +191,9 @@ pub(super) async fn put_object(
     }
     let created = existing.is_none();
     match &existing {
-        Some(row) => store::update(&mut tx, row, text, &idx).await?,
+        Some(row) => contacts::update_contact(&mut tx, row, text, &idx).await?,
         None => {
-            store::insert(&mut tx, &book.id, name, text, &idx).await?;
+            contacts::insert_contact(&mut tx, &book.id, name, text, &idx).await?;
         }
     }
     tx.commit().await?;
@@ -209,7 +202,7 @@ pub(super) async fn put_object(
 }
 
 pub(super) async fn delete_object(
-    db: &SqlitePool,
+    db: &Db,
     ctx: &Ctx<'_>,
     book_id: &str,
     name: &str,
@@ -223,13 +216,13 @@ pub(super) async fn delete_object(
         return Ok(StatusCode::PRECONDITION_FAILED.into_response());
     }
     // Contact and its book's revision change together
-    let mut tx = crate::db::begin_write(db).await?;
+    let mut tx = db.begin_write().await?;
     store::delete(&mut tx, &row).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-pub(super) async fn delete_book(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str) -> AppResult<Response> {
+pub(super) async fn delete_book(db: &Db, ctx: &Ctx<'_>, book_id: &str) -> AppResult<Response> {
     store::owned_book(db, &ctx.user.id, book_id).await?;
     store::delete_book(db, book_id).await?;
     tracing::info!("CardDAV: address book {book_id} deleted by account {}", ctx.user.id);

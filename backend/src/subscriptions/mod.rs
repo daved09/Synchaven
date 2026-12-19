@@ -11,21 +11,19 @@
 //!
 //! - [`fetch`]: fetching the file safely
 //! - [`feed`]: reading its events
-//! - [`store`]: replacing the calendar's events and recording the sync status
+//! - [`crate::db::subscriptions`]: replacing the calendar's events and recording the sync status
 
 mod feed;
 mod fetch;
-mod store;
 
 use std::time::Duration as StdDuration;
 
 use chrono::Duration;
 
-use crate::{AppState, error::AppResult, i18n::Language, time};
+use crate::{AppState, db, error::AppResult, i18n::Language, time};
 
 pub use feed::{events_of, feed_name};
 pub use fetch::{Feed, FetchError, Fetcher, normalize_url};
-pub use store::apply;
 
 pub const KIND: &str = "subscription";
 /// Refresh interval after a successful refresh
@@ -38,7 +36,7 @@ const CHECK_EVERY: StdDuration = StdDuration::from_secs(10 * 60);
 /// Fetches a subscription and stores the result (events or error). `Err` only for database errors;
 /// a failed fetch is returned as `Ok(Some(error))` and stored in `sync_error`.
 pub async fn refresh(state: &AppState, calendar_id: &str, lang: Language) -> AppResult<Option<FetchError>> {
-    let Some(source_url) = store::source_url(&state.db, calendar_id).await? else { return Ok(None) };
+    let Some(source_url) = db::subscriptions::source_url(&state.db, calendar_id, KIND).await? else { return Ok(None) };
 
     let result = match normalize_url(&source_url) {
         Ok(url) => match state.subscriptions.fetch(&url).await {
@@ -49,11 +47,11 @@ pub async fn refresh(state: &AppState, calendar_id: &str, lang: Language) -> App
     };
     let now = time::to_db(time::now());
     let _guard = state.subscriptions.apply_lock.lock().await;
-    let mut tx = crate::db::begin_write(&state.db).await?;
+    let mut tx = state.db.begin_write().await?;
     let error = match result {
         Ok(events) => {
-            let (changed, removed) = apply(&mut tx, calendar_id, &events).await?;
-            store::mark_synced(&mut tx, calendar_id, &now).await?;
+            let (changed, removed) = db::subscriptions::apply(&mut tx, calendar_id, &events).await?;
+            db::subscriptions::mark_synced(&mut tx, calendar_id, &now).await?;
             tracing::info!(
                 "Subscribed calendar {calendar_id} refreshed: {} event(s), {changed} added or changed, {removed} removed",
                 events.len()
@@ -61,7 +59,7 @@ pub async fn refresh(state: &AppState, calendar_id: &str, lang: Language) -> App
             None
         }
         Err(e) => {
-            store::mark_failed(&mut tx, calendar_id, &now, &e.message(lang)).await?;
+            db::subscriptions::mark_failed(&mut tx, calendar_id, &now, &e.message(lang)).await?;
             tracing::info!("Subscribed calendar {calendar_id} could not be refreshed: {e:?}");
             Some(e)
         }
@@ -85,7 +83,11 @@ pub fn spawn(state: AppState) {
 }
 
 async fn refresh_due(state: &AppState) -> AppResult<()> {
-    for (id, lang) in store::due(&state.db).await? {
+    let now = time::now();
+    let due =
+        db::subscriptions::due(&state.db, KIND, &time::to_db(now - REFRESH_EVERY), &time::to_db(now - RETRY_AFTER))
+            .await?;
+    for (id, lang) in due {
         refresh(state, &id, lang).await?;
     }
     Ok(())

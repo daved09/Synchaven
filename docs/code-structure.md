@@ -35,10 +35,10 @@ The backend serves everything from one port: REST API under `/api`, CardDAV unde
 ### Start-up and wiring
 
 - `src/main.rs` – declares all modules, CLI subcommands (`healthcheck`, `openapi`, backup commands from
-  `backup/cli.rs`), logging, then `Config::from_env` → `db::open_for_server` → `AppState::new` → `server::serve`.
+  `backup/cli.rs`), logging, then `Config::from_env` → `db::open_for_server` (a `Db`) → `AppState::new` → `server::serve`.
 - `src/config.rs` – environment variables: `DATA_DIR`, `BIND_ADDR`, `STATIC_DIR`, `TOKEN_TTL_DAYS`,
   `ALLOW_REGISTRATION`, `CORS_ORIGINS`, `ADMIN_EMAILS`, `SUBSCRIPTIONS_ALLOW_PRIVATE`, `VAPID_SUBJECT`, `JWT_SECRET`.
-- `src/state.rs` – `AppState` (cloned into every handler): `db` pool, config, JWT keys, CardDAV auth cache, login
+- `src/state.rs` – `AppState` (cloned into every handler): `db` (a `Db`, see below), config, JWT keys, CardDAV auth cache, login
   throttle, Web Push, admin settings, log buffer, secret box (TOTP encryption), setup token, subscription fetcher.
 - `src/server.rs` – the axum router (`/api`, `/dav`, SPA fallback), middleware (cache headers, security headers,
   language detection, 10 MiB body limit, tracing), starts the background tasks (`reminders::spawn`,
@@ -46,33 +46,46 @@ The backend serves everything from one port: REST API under `/api`, CardDAV unde
 
 ### Layers
 
-A REST request goes **route handler → domain module → database**:
+A REST request goes **route handler → domain module → `db` module**:
 
 1. `src/routes/*.rs` – thin axum handlers. Each one carries `#[utoipa::path(...)]`; `router()` in each file registers
    them via `utoipa_axum::routes!`, so the OpenAPI spec cannot drift from the real routes. `routes/mod.rs` merges
    all routers (`documented()`), serves `/api/openapi.json`, and contains `/info` and `/changes`.
-2. Domain modules with the rules and SQL:
+2. Domain modules with the rules (no SQL):
    - `accounts/` – `sign_in.rs` (register/login), `profile.rs`, `two_factor.rs`, `app_passwords.rs`, `admin.rs`
      (user management); `mod.rs` holds email/password rules.
-   - `tasks/` – `mod.rs` (operations used by the routes), `rules.rs` (DB-free rules: validation, recurrence, completion, order),
-     `store.rs` (SQL).
-   - `contacts/` – same split: `mod.rs`, `rules.rs` (validation, derived columns, ETags), `store.rs` (CardDAV uses `store` directly).
+   - `tasks/` – `mod.rs` (operations used by the routes, owns the transactions), `rules.rs` (validation, recurrence,
+     completion, order).
+   - `contacts/` – same split: `mod.rs` (also `insert_contact`/`update_contact`, shared with CardDAV), `rules.rs`
+     (validation, derived columns, ETags).
    - `events.rs` – validation of events (shared by REST, iCal import and subscriptions).
-   - `subscriptions/` – subscribed calendars: `fetch.rs` (HTTP; refuses private/loopback addresses), `feed.rs` (parse), `store.rs`,
+   - `subscriptions/` – subscribed calendars: `fetch.rs` (HTTP; refuses private/loopback addresses), `feed.rs` (parse),
      periodic background refresh.
    - `birthdays.rs` – derived birthday calendar from contacts.
    - `reminders.rs` – reminder validation, computing due reminders, background sender (uses `push.rs`).
-3. `src/models/` – `…Row` (DB rows), API responses and `…Input` types for calendars, events, tasks, users.
-   Contact types live in `vcard/contact.rs`.
-4. `src/db.rs` – opening the DB, embedded migrations, `begin_write()` (`BEGIN IMMEDIATE` – use it for every
-   write transaction).
+3. `src/models/` – API responses and `…Input` types for calendars, events, tasks, users, with their conversion from
+   the row types in `db`. Contact types live in `vcard/contact.rs`.
+4. `src/db/` – **the only module that talks to the database** (the only one that may name `sqlx`): opening the DB,
+   embedded migrations, all SQL and the `…Row` types. One file per area (`users`, `app_passwords`, `calendars`,
+   `events`, `birthdays`, `contacts`, `tasks`, `subscriptions`, `push`, `settings`, `backup`); `types.rs` stores
+   `Language`/`ViewMode` as text, `error.rs` has `DbError`.
+   - `Db` is the connection pool. `Db::begin_write()` starts a write transaction (`BEGIN IMMEDIATE` – use it for
+     every write transaction; `Db::begin_read()` for a consistent read). A `Tx` rolls back when dropped without
+     `commit()`.
+   - A db function takes `&Db` (single statement), `&mut Tx` (inside the caller's transaction) or
+     `impl Into<Access>` (either; `by_ref()` to use it more than once).
+   - Domain modules own the transaction boundaries and the rules; `db` does not call back into them. Where a
+     store step needs domain logic (e.g. syncing a birthday event after saving a contact), the domain does it
+     between two db calls.
+   - Enforcement: `test/architecture.rs` fails if any file outside `src/db/` contains `sqlx`; `clippy.toml`
+     (`disallowed-types`/`disallowed-methods`) flags sqlx types and `sqlx::query*` outside it (`make lint`).
 
 ### Cross-cutting modules
 
 | File | Purpose |
 |---|---|
 | `auth.rs` | Argon2 hashing, JWT, the `AuthUser` extractor (add it as handler argument to require sign-in) |
-| `error.rs` | `AppError` (`BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `TotpRequired`, `TotpInvalid`, `TooManyRequests`, `Internal`), `AppResult`, `ErrorBody` |
+| `error.rs` | `AppError` (`BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `TotpRequired`, `TotpInvalid`, `TooManyRequests`, `Internal`), `AppResult`, `ErrorBody`; `db::DbError` converts with `?` (no row → `NotFound`, else `Internal`) |
 | `i18n.rs` + `locales/{en,de}.json` | Server texts (errors, import reports, default names) via `rust-i18n`; language from the request |
 | `validate.rs` | Shared input checks (names, colours, …) |
 | `recurrence.rs` | RRULE validation/expansion (crate `rrule`) |
@@ -83,29 +96,33 @@ A REST request goes **route handler → domain module → database**:
 | `dav/` | CardDAV server: `mod.rs` (`handle` dispatches methods), `paths.rs`, `props.rs`, `query.rs`, `filter.rs`, `resource.rs`, `xml.rs`, `auth.rs` (Basic auth with app passwords, cached) |
 | `push.rs` | Web Push with VAPID and aes128gcm |
 | `totp.rs`, `crypto.rs` | TOTP codes; AES-GCM encryption of TOTP secrets |
-| `backup/`, `export_crypto.rs` | JSON export/import of the whole DB (admin page and CLI), passphrase encryption |
+| `backup/`, `export_crypto.rs` | JSON export/import of the whole DB (admin page and CLI; its SQL is in `db/backup.rs`), passphrase encryption |
 | `settings.rs`, `setup.rs` | Admin-editable settings; first-account setup token |
 | `throttle.rs`, `security_headers.rs`, `logs.rs` | Login throttling, CSP etc., in-memory log for the admin page |
 
 ### Database
 
-SQLite, migrations in `backend/migrations/NNNN_*.sql` (embedded at compile time, applied on start). Add a new
-numbered file; never edit an existing one. Tables: `users`, `calendars`, `events`, `event_contacts`, `addressbooks`, `contacts`,
+SQLite, accessed only through `src/db/`. Migrations in `backend/migrations/NNNN_*.sql` (embedded at compile time,
+applied on start). Add a new numbered file; never edit an existing one. Tables: `users`, `calendars`, `events`, `event_contacts`, `addressbooks`, `contacts`,
 `task_lists`, `tasks`, `push_subscriptions`, `app_passwords`, `server_state`, `settings`.
 
 `users.data_rev` (migration 0007) is a change counter maintained by **SQL triggers** on the data tables. New tables
-or columns that clients display need matching triggers there, otherwise live sync will not notice the change.
+or columns that clients display need matching triggers there, otherwise live sync will not notice the change. Keep
+the SQL in `db/` such that the triggers still fire (no `INSERT OR REPLACE`, which deletes and re-inserts the row).
 
 ### Tests
 
 Tests are in `backend/test/`, not next to the code: each source module includes them with
 `#[cfg(test)] #[path = "../test/<name>.rs"] mod tests;`. Integration tests over HTTP are in
 `test/server.rs` + `test/server/*.rs` (helpers in `test/server/support.rs`; `openapi.rs` checks the spec).
+`test/architecture.rs` checks that only `src/db/` uses `sqlx`. Tests may use their own SQL to set up or check data
+(`Db::open_in_memory()`, `db.pool()`, both test-only).
 
 ### Adding a REST endpoint (checklist)
 
 1. Handler with `#[utoipa::path]` in `routes/<area>.rs`, register it in that file's `router()`.
-2. Logic in the domain module, types in `models/` (derive `ToSchema`).
+2. Logic in the domain module, SQL in `db/<area>.rs` (never in routes or domain modules), API types in `models/`
+   (derive `ToSchema`).
 3. New user-facing texts in `locales/en.json` and `locales/de.json`.
 4. Test in `test/server/<area>.rs`.
 5. `make gen-api`, then use the type in `frontend/src/api/types.ts` / `client.ts`; describe it in `docs/API.md` if
@@ -172,3 +189,4 @@ session/settings.
 - Translations: backend `locales/`, frontend `src/locales/`, Android `res/values*/strings.xml` – always English and
   German.
 - Data-changing schema additions ↔ `data_rev` triggers.
+- Everything that touches the database ↔ `backend/src/db/` (no `sqlx` anywhere else; `test/architecture.rs`).

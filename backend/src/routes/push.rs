@@ -12,6 +12,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     AppState,
     auth::AuthUser,
+    db,
     error::{AppError, AppResult, ErrorBody},
     push::{Outcome, Subscription},
     time,
@@ -101,24 +102,16 @@ pub async fn subscribe(
     let ua: String = input.user_agent.chars().take(300).collect();
     let now = time::to_db(time::now());
     // A browser can switch users: the endpoint always belongs to the one who subscribed last.
-    sqlx::query(
-        "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, timezone, user_agent, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh,
-            auth = excluded.auth, timezone = excluded.timezone, user_agent = excluded.user_agent,
-            updated_at = excluded.updated_at",
-    )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(&auth.id)
-    .bind(&input.endpoint)
-    .bind(input.keys.p256dh.trim())
-    .bind(input.keys.auth.trim())
-    .bind(tz)
-    .bind(ua)
-    .bind(&now)
-    .bind(&now)
-    .execute(&state.db)
-    .await?;
+    let subscription = db::push::NewSubscription {
+        id: &uuid::Uuid::new_v4().to_string(),
+        user_id: &auth.id,
+        endpoint: &input.endpoint,
+        p256dh: input.keys.p256dh.trim(),
+        auth: input.keys.auth.trim(),
+        timezone: &tz,
+        user_agent: &ua,
+    };
+    db::push::upsert(&state.db, &subscription, &now).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -141,11 +134,7 @@ pub async fn unsubscribe(
     auth: AuthUser,
     Json(input): Json<EndpointInput>,
 ) -> AppResult<StatusCode> {
-    sqlx::query("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?")
-        .bind(&input.endpoint)
-        .bind(&auth.id)
-        .execute(&state.db)
-        .await?;
+    db::push::delete_by_endpoint(&state.db, &auth.id, &input.endpoint).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -176,11 +165,7 @@ pub async fn test(
     auth: AuthUser,
     Json(input): Json<TestInput>,
 ) -> AppResult<Json<PushTestResult>> {
-    let subs: Vec<(String, String, String, String)> =
-        sqlx::query_as("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?")
-            .bind(&auth.id)
-            .fetch_all(&state.db)
-            .await?;
+    let subs = db::push::of_user(&state.db, &auth.id).await?;
     let body = json!({
         "type": "test",
         "title": "Synchaven",
@@ -196,7 +181,7 @@ pub async fn test(
         match state.push.send(&target, body.as_bytes(), Duration::from_secs(300)).await {
             Ok(Outcome::Sent) => sent += 1,
             Ok(Outcome::Gone) => {
-                sqlx::query("DELETE FROM push_subscriptions WHERE id = ?").bind(id).execute(&state.db).await?;
+                db::push::delete(&state.db, id).await?;
             }
             Err(e) => {
                 tracing::warn!("Test push failed: {e:#}");

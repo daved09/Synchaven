@@ -13,7 +13,7 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    AppState,
+    AppState, db,
     error::{AppError, AppResult},
     i18n::tr,
 };
@@ -223,23 +223,10 @@ pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret
             tracing::error!("Account {user_id}: {e:#}");
             AppError::Internal(e)
         })?;
-        let last: Option<(Option<i64>,)> = sqlx::query_as("SELECT totp_last_step FROM users WHERE id = ?")
-            .bind(user_id)
-            .fetch_optional(&state.db)
-            .await?;
-        let last = last.and_then(|(l,)| l);
+        let last = db::users::totp_last_step(&state.db, user_id).await?;
         match matching_step(secret, code, current_step(), last) {
             // The condition in the UPDATE makes sure two simultaneous requests can't use the same code
-            Some(step) => sqlx::query(
-                "UPDATE users SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)",
-            )
-            .bind(step)
-            .bind(user_id)
-            .bind(step)
-            .execute(&state.db)
-            .await?
-            .rows_affected()
-                == 1,
+            Some(step) => db::users::use_totp_step(&state.db, user_id, step).await?,
             None => false,
         }
     } else {
@@ -256,20 +243,18 @@ pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret
 
 async fn use_recovery_code(state: &AppState, user_id: &str, code: &str) -> AppResult<bool> {
     let hash = hash_code(code);
-    let (stored,): (String,) =
-        sqlx::query_as("SELECT totp_recovery_codes FROM users WHERE id = ?").bind(user_id).fetch_one(&state.db).await?;
+    let stored = db::users::recovery_codes(&state.db, user_id).await?;
     let mut hashes: Vec<String> = serde_json::from_str(&stored).unwrap_or_default();
     let Some(pos) = hashes.iter().position(|h| *h == hash) else { return Ok(false) };
     hashes.remove(pos);
     // Only if nobody else used a code in the meantime
-    let used = sqlx::query("UPDATE users SET totp_recovery_codes = ? WHERE id = ? AND totp_recovery_codes = ?")
-        .bind(serde_json::to_string(&hashes).expect("a list of strings always serializes"))
-        .bind(user_id)
-        .bind(&stored)
-        .execute(&state.db)
-        .await?
-        .rows_affected()
-        == 1;
+    let used = db::users::replace_recovery_codes(
+        &state.db,
+        user_id,
+        &stored,
+        &serde_json::to_string(&hashes).expect("a list of strings always serializes"),
+    )
+    .await?;
     if used {
         tracing::info!("Account {user_id}: recovery code used, {} left", hashes.len());
     }

@@ -7,22 +7,20 @@
 //! command line stay English.
 //!
 //! Texts that are stored in the database (default calendars, lists and address books, birthday
-//! events) use the language saved for the user ([`user_lang`]), since they are also generated without
+//! events) use the language saved for the user ([`crate::db::users::language`]), since they are also generated without
 //! a request. It is chosen on registration (or by the administrator who creates the account) and can be
 //! changed in the profile; without a choice, the request's language is used.
 
 use axum::{extract::Request, http::header, middleware::Next, response::Response};
 use serde::{Deserialize, Serialize};
-use sqlx::SqliteConnection;
 use utoipa::ToSchema;
 
 use crate::error::AppResult;
 
 /// Languages of the texts the server stores for an account
 // Also the language of API responses (see `detect`). Stored in `users.language` as its code (`de`, `en`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
-#[sqlx(type_name = "TEXT", rename_all = "lowercase")]
 pub enum Language {
     De,
     #[default]
@@ -101,13 +99,6 @@ pub fn parse_choice(code: Option<&str>) -> AppResult<Option<Language>> {
 /// Language for texts of the current request (English outside of requests).
 pub fn current() -> Language {
     requested().unwrap_or_default()
-}
-
-/// Language saved for a user (for texts that are stored in the database).
-pub async fn user_lang(conn: &mut SqliteConnection, user_id: &str) -> AppResult<Language> {
-    let lang: Option<Language> =
-        sqlx::query_scalar("SELECT language FROM users WHERE id = ?").bind(user_id).fetch_optional(conn).await?;
-    Ok(lang.unwrap_or_default())
 }
 
 /// `tr!("event.unknown_time_zone", tz = name)` – text in the language of the current request.

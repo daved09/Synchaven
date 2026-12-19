@@ -1,9 +1,9 @@
 //! Events: validation of the stored data, shared by the REST API, the iCalendar import and calendar subscriptions.
 
 use chrono::{DateTime, Duration, Utc};
-use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use crate::{
+    db::{self, Access, Db},
     error::{AppError, AppResult},
     i18n::tr,
     models::EventInput,
@@ -30,9 +30,6 @@ pub struct EventData {
 
 /// More contacts per event are rejected (protects the query in `check_contacts`).
 pub const MAX_CONTACTS: usize = 100;
-
-/// Column with the IDs of the linked contacts as a JSON list, for queries over `events e` into `EventRow`
-pub const LINKED_CONTACTS: &str = "(SELECT json_group_array(contact_id ORDER BY position) FROM event_contacts WHERE event_id = e.id) AS linked_contacts";
 
 /// Trims the IDs and drops empty ones and duplicates, keeping the order.
 pub fn clean_contact_ids(ids: Vec<String>) -> AppResult<Vec<String>> {
@@ -112,57 +109,12 @@ impl EventData {
     }
 }
 
-/// Inserts an event or updates it by (`calendar_id`, uid).
-pub async fn upsert(db: &SqlitePool, uid: &str, data: &EventData) -> AppResult<String> {
-    let now = time::to_db(time::now());
-    let (set_reminders, reminders) = data.reminders_db();
-    let (id,): (String,) = sqlx::query_as(
-        "INSERT INTO events (id, calendar_id, uid, title, description, location, start_at, end_at, all_day, timezone, rrule, exdates, reminders, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(calendar_id, uid) DO UPDATE SET
-            title = excluded.title, description = excluded.description, location = excluded.location,
-            start_at = excluded.start_at, end_at = excluded.end_at, all_day = excluded.all_day,
-            timezone = excluded.timezone, rrule = excluded.rrule, exdates = excluded.exdates,
-            reminders = CASE WHEN ? THEN excluded.reminders ELSE events.reminders END,
-            updated_at = excluded.updated_at
-         RETURNING id",
-    )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(&data.calendar_id)
-    .bind(uid)
-    .bind(&data.title)
-    .bind(&data.description)
-    .bind(&data.location)
-    .bind(time::to_db(data.start))
-    .bind(time::to_db(data.end))
-    .bind(data.all_day)
-    .bind(&data.timezone)
-    .bind(&data.rrule)
-    .bind(data.exdates_json())
-    .bind(reminders)
-    .bind(&now)
-    .bind(&now)
-    .bind(set_reminders)
-    .fetch_one(db)
-    .await?;
-    Ok(id)
-}
-
 /// Fails unless every contact belongs to one of the user's address books.
-pub async fn check_contacts(db: &SqlitePool, user_id: &str, ids: &[String]) -> AppResult<()> {
+pub async fn check_contacts(on: impl Into<Access<'_>>, user_id: &str, ids: &[String]) -> AppResult<()> {
     if ids.is_empty() {
         return Ok(());
     }
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
-        "SELECT COUNT(*) FROM contacts c JOIN addressbooks a ON a.id = c.addressbook_id WHERE a.user_id = ",
-    );
-    qb.push_bind(user_id).push(" AND c.id IN (");
-    let mut sep = qb.separated(", ");
-    for id in ids {
-        sep.push_bind(id);
-    }
-    qb.push(")");
-    let (found,): (i64,) = qb.build_query_as().fetch_one(db).await?;
+    let found = db::events::count_own_contacts(on, user_id, ids).await?;
     if usize::try_from(found) != Ok(ids.len()) {
         return Err(AppError::BadRequest(tr!("event.unknown_contact")));
     }
@@ -170,19 +122,8 @@ pub async fn check_contacts(db: &SqlitePool, user_id: &str, ids: &[String]) -> A
 }
 
 /// Replaces the contacts linked to an event (checked with `check_contacts` beforehand).
-pub async fn set_contacts(db: &SqlitePool, event_id: &str, ids: &[String]) -> AppResult<()> {
-    let mut tx = crate::db::begin_write(db).await?;
-    sqlx::query("DELETE FROM event_contacts WHERE event_id = ?").bind(event_id).execute(&mut *tx).await?;
-    for (position, contact_id) in (0_i64..).zip(ids) {
-        sqlx::query("INSERT INTO event_contacts (event_id, contact_id, position) VALUES (?, ?, ?)")
-            .bind(event_id)
-            .bind(contact_id)
-            .bind(position)
-            .execute(&mut *tx)
-            .await?;
-    }
-    tx.commit().await?;
-    Ok(())
+pub async fn set_contacts(db: &Db, event_id: &str, ids: &[String]) -> AppResult<()> {
+    Ok(db::events::set_contacts(db, event_id, ids).await?)
 }
 
 pub fn new_uid() -> String {

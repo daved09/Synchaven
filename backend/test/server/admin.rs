@@ -6,7 +6,11 @@ use super::support::{TestApp, TestUser};
 
 async fn admin(app: &TestApp) -> TestUser {
     let user = app.user("admin@example.org").await;
-    sqlx::query("UPDATE users SET is_admin = 1 WHERE id = ?").bind(&user.id).execute(&app.state.db).await.unwrap();
+    sqlx::query("UPDATE users SET is_admin = 1 WHERE id = ?")
+        .bind(&user.id)
+        .execute(app.state.db.pool())
+        .await
+        .unwrap();
     user
 }
 
@@ -123,13 +127,13 @@ async fn backup_round_trip() {
         "SELECT COUNT(*) FROM events WHERE contact_id IS NOT NULL",
         "SELECT COUNT(*) FROM app_passwords",
     ] {
-        let before: i64 = sqlx::query_scalar(sql).fetch_one(&app.state.db).await.unwrap();
-        let after: i64 = sqlx::query_scalar(sql).fetch_one(&fresh.state.db).await.unwrap();
+        let before: i64 = sqlx::query_scalar(sql).fetch_one(app.state.db.pool()).await.unwrap();
+        let after: i64 = sqlx::query_scalar(sql).fetch_one(fresh.state.db.pool()).await.unwrap();
         assert_eq!(before, after, "{sql}");
     }
     let gone: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE id = ?")
         .bind(&other.id)
-        .fetch_one(&fresh.state.db)
+        .fetch_one(fresh.state.db.pool())
         .await
         .unwrap();
     assert_eq!(gone, 0, "--replace removes the existing data");

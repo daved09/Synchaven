@@ -1,7 +1,6 @@
 //! Changes to the own account.
 
 use serde::Deserialize;
-use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 use super::{
@@ -10,6 +9,7 @@ use super::{
 };
 use crate::{
     auth,
+    db::{self, Db, users::ProfileChange},
     error::{AppError, AppResult},
     i18n::{self, tr},
     models::ViewMode,
@@ -37,7 +37,7 @@ pub struct ProfileUpdate {
 /// password. A new password ends all sessions, push subscriptions and app passwords of the account; a new language
 /// rewrites the texts of the birthday events. Returns whether the password changed (the caller then issues a new
 /// token for the current session).
-pub async fn update_profile(db: &SqlitePool, user_id: &str, input: ProfileUpdate) -> AppResult<bool> {
+pub async fn update_profile(db: &Db, user_id: &str, input: ProfileUpdate) -> AppResult<bool> {
     let user = load(db, user_id).await?;
     let mut name = user.name.clone();
     let mut email = user.email.clone();
@@ -73,37 +73,27 @@ pub async fn update_profile(db: &SqlitePool, user_id: &str, input: ProfileUpdate
     }
 
     let changed_language = language.filter(|l| *l != user.language);
-    let mut tx = crate::db::begin_write(db).await?;
-    sqlx::query(
-        "UPDATE users SET name = ?, email = ?, password_hash = ?, default_view = ?, language = ?, updated_at = ?, \
-         tokens_valid_after = CASE WHEN ? THEN ? ELSE tokens_valid_after END WHERE id = ?",
-    )
-    .bind(&name)
-    .bind(&email)
-    .bind(&hash)
-    .bind(default_view)
-    .bind(language.unwrap_or(user.language))
-    .bind(time::to_db(time::now()))
-    // A new password ends all sessions – e.g. on a device that someone else got hold of
-    .bind(new_password.is_some())
-    .bind(auth::revoke_tokens_now())
-    .bind(&user.id)
-    .execute(&mut *tx)
-    .await?;
+    let mut tx = db.begin_write().await?;
+    let change = ProfileChange {
+        name: &name,
+        email: &email,
+        password_hash: &hash,
+        default_view,
+        language: language.unwrap_or(user.language),
+        // A new password ends all sessions – e.g. on a device that someone else got hold of
+        revoke: new_password.is_some(),
+        now_ms: auth::revoke_tokens_now(),
+    };
+    db::users::update_profile(&mut tx, &user.id, &change, &time::to_db(time::now())).await?;
     if new_password.is_some() {
         // The browsers of the ended sessions must not keep receiving reminders; this one re-subscribes itself
-        remove_push_subscriptions(&mut *tx, &user.id).await?;
+        remove_push_subscriptions(&mut tx, &user.id).await?;
         // Sync clients with an app password lose access as well (e.g. on a lost device)
-        app_passwords::revoke_all(&mut *tx, &user.id).await?;
+        app_passwords::revoke_all(&mut tx, &user.id).await?;
     }
     if let Some(lang) = changed_language {
         // Birthday events carry texts in the user's language ("Born on …")
-        let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT c.id FROM contacts c JOIN addressbooks b ON b.id = c.addressbook_id WHERE b.user_id = ?",
-        )
-        .bind(&user.id)
-        .fetch_all(&mut *tx)
-        .await?;
+        let ids = db::contacts::ids_of_user(&mut tx, &user.id).await?;
         for id in &ids {
             crate::birthdays::sync_contact(&mut tx, id).await?;
         }

@@ -8,12 +8,14 @@
 //! read-only. Deleted contacts take their event with them via `ON DELETE CASCADE`.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::{
+    db::{
+        self, Access, Db, Tx,
+        birthdays::{self as store, Birthday},
+    },
     error::AppResult,
     i18n::{Language, tr_in},
-    models::EventRow,
     time,
     vcard::{self},
 };
@@ -24,29 +26,16 @@ const COLOR: &str = "#D81B60";
 const NO_YEAR: i32 = 2000;
 
 /// Returns the ID of the birthday calendar and creates it if needed.
-pub async fn ensure_calendar(conn: &mut SqliteConnection, user_id: &str, lang: Language) -> AppResult<String> {
-    let now = time::to_db(time::now());
-    sqlx::query(
-        "INSERT INTO calendars (id, user_id, name, color, description, visible, kind, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
-         ON CONFLICT DO NOTHING",
+pub async fn ensure_calendar(on: impl Into<Access<'_>>, user_id: &str, lang: Language) -> AppResult<String> {
+    Ok(db::calendars::ensure_automatic(
+        on,
+        user_id,
+        KIND,
+        &tr_in!(lang, "birthdays.calendar_name"),
+        COLOR,
+        &tr_in!(lang, "birthdays.calendar_description"),
     )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(user_id)
-    .bind(tr_in!(lang, "birthdays.calendar_name"))
-    .bind(COLOR)
-    .bind(tr_in!(lang, "birthdays.calendar_description"))
-    .bind(KIND)
-    .bind(&now)
-    .bind(&now)
-    .execute(&mut *conn)
-    .await?;
-    let (id,): (String,) = sqlx::query_as("SELECT id FROM calendars WHERE user_id = ? AND kind = ?")
-        .bind(user_id)
-        .bind(KIND)
-        .fetch_one(&mut *conn)
-        .await?;
-    Ok(id)
+    .await?)
 }
 
 /// Birthday from `YYYY-MM-DD` or `--MM-DD`: (date of the first event, birth year if known)
@@ -93,15 +82,8 @@ fn uid_for(contact_id: &str) -> String {
 }
 
 /// Create, update or remove a contact's birthday event.
-pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppResult<()> {
-    let row: Option<(String, String, String, Language)> = sqlx::query_as(
-        "SELECT c.vcard, c.kind, b.user_id, u.language FROM contacts c
-         JOIN addressbooks b ON b.id = c.addressbook_id JOIN users u ON u.id = b.user_id WHERE c.id = ?",
-    )
-    .bind(contact_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some((text, kind, user_id, lang)) = row else {
+pub async fn sync_contact(tx: &mut Tx, contact_id: &str) -> AppResult<()> {
+    let Some((text, kind, user_id, lang)) = store::contact(&mut *tx, contact_id).await? else {
         return Ok(());
     };
     let wanted = if kind == "group" {
@@ -111,19 +93,16 @@ pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppR
         let data = vcard::extract(&card);
         parse(&data.birthday).map(|b| (b, data.full_name))
     };
-    let existing = sqlx::query_as::<_, EventRow>("SELECT * FROM events WHERE contact_id = ?")
-        .bind(contact_id)
-        .fetch_optional(&mut *conn)
-        .await?;
+    let existing = store::event_of(&mut *tx, contact_id).await?;
 
     let Some(((date, year), name)) = wanted else {
         if existing.is_some() {
-            sqlx::query("DELETE FROM events WHERE contact_id = ?").bind(contact_id).execute(&mut *conn).await?;
+            store::delete_event(&mut *tx, contact_id).await?;
         }
         return Ok(());
     };
 
-    let calendar_id = ensure_calendar(conn, &user_id, lang).await?;
+    let calendar_id = ensure_calendar(&mut *tx, &user_id, lang).await?;
     let title = title_for(&name);
     let description = description_for(date, year, lang);
     let start = time::to_db(time::midnight_utc(date));
@@ -131,6 +110,15 @@ pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppR
     let rrule = rrule_for(date);
     let birth_year = year.map(i64::from);
     let now = time::to_db(time::now());
+    let values = Birthday {
+        calendar_id: &calendar_id,
+        title: &title,
+        description: &description,
+        start: &start,
+        end: &end,
+        rrule,
+        birth_year,
+    };
 
     match existing {
         Some(ev)
@@ -140,53 +128,17 @@ pub async fn sync_contact(conn: &mut SqliteConnection, contact_id: &str) -> AppR
                 && time::to_db(ev.start_at) == start
                 && ev.rrule.as_deref() == Some(rrule)
                 && ev.birth_year == birth_year => {}
-        Some(ev) => {
-            sqlx::query(
-                "UPDATE events SET calendar_id = ?, title = ?, description = ?, start_at = ?, end_at = ?,
-                 all_day = 1, timezone = 'UTC', rrule = ?, exdates = '[]', birth_year = ?, updated_at = ? WHERE id = ?",
-            )
-            .bind(&calendar_id)
-            .bind(&title)
-            .bind(&description)
-            .bind(&start)
-            .bind(&end)
-            .bind(rrule)
-            .bind(birth_year)
-            .bind(&now)
-            .bind(&ev.id)
-            .execute(&mut *conn)
-            .await?;
-        }
-        None => {
-            sqlx::query(
-                "INSERT INTO events (id, calendar_id, uid, title, description, location, start_at, end_at, all_day,
-                 timezone, rrule, exdates, contact_id, birth_year, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, '', ?, ?, 1, 'UTC', ?, '[]', ?, ?, ?, ?)",
-            )
-            .bind(uuid::Uuid::new_v4().to_string())
-            .bind(&calendar_id)
-            .bind(uid_for(contact_id))
-            .bind(&title)
-            .bind(&description)
-            .bind(&start)
-            .bind(&end)
-            .bind(rrule)
-            .bind(contact_id)
-            .bind(birth_year)
-            .bind(&now)
-            .bind(&now)
-            .execute(&mut *conn)
-            .await?;
-        }
+        Some(ev) => store::update_event(tx, &ev.id, &values, &now).await?,
+        None => store::insert_event(tx, contact_id, &uid_for(contact_id), &values, &now).await?,
     }
     Ok(())
 }
 
 /// Syncs all contacts on startup (e.g. for contacts from before the birthday calendar existed).
-pub async fn sync_all(db: &SqlitePool) -> AppResult<()> {
-    let ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM contacts").fetch_all(db).await?;
-    let mut tx = crate::db::begin_write(db).await?;
-    for (id,) in &ids {
+pub async fn sync_all(db: &Db) -> AppResult<()> {
+    let ids = db::contacts::all_ids(db).await?;
+    let mut tx = db.begin_write().await?;
+    for id in &ids {
         sync_contact(&mut tx, id).await?;
     }
     tx.commit().await?;

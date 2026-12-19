@@ -1,23 +1,19 @@
 //! Contacts linked to events (migration 0009).
 
 use super::*;
-use crate::models::{Event, EventInput, EventRow};
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
-use std::str::FromStr;
+use crate::models::{Event, EventInput};
 
 /// Users u1 and u2, each with a calendar (c1/c2), an address book (b1/b2) and contacts:
 /// anna and ben belong to u1, carl to u2. Event e1 is in u1's calendar.
-async fn db() -> SqlitePool {
-    let options = SqliteConnectOptions::from_str("sqlite::memory:").unwrap().foreign_keys(true);
-    let db = SqlitePoolOptions::new().max_connections(1).connect_with(options).await.unwrap();
-    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+async fn db() -> crate::db::Db {
+    let db = crate::db::Db::open_in_memory().await;
     for n in ["1", "2"] {
         for sql in [
             "INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES ('u' || ?1, 'u' || ?1 || '@example.org', 'U', 'x', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
             "INSERT INTO calendars (id, user_id, name, color, created_at, updated_at) VALUES ('c' || ?1, 'u' || ?1, 'C', '#000', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
             "INSERT INTO addressbooks (id, user_id, name, created_at, updated_at) VALUES ('b' || ?1, 'u' || ?1, 'B', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
         ] {
-            sqlx::query(sql).bind(n).execute(&db).await.unwrap();
+            sqlx::query(sql).bind(n).execute(db.pool()).await.unwrap();
         }
     }
     for (id, book) in [("anna", "b1"), ("ben", "b1"), ("carl", "b2")] {
@@ -27,7 +23,7 @@ async fn db() -> SqlitePool {
         )
         .bind(id)
         .bind(book)
-        .execute(&db)
+        .execute(db.pool())
         .await
         .unwrap();
     }
@@ -35,28 +31,23 @@ async fn db() -> SqlitePool {
         "INSERT INTO events (id, calendar_id, uid, title, start_at, end_at, created_at, updated_at)
          VALUES ('e1', 'c1', 'e1@x', 'Lunch', '2026-12-01T12:00:00Z', '2026-12-01T13:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
     )
-    .execute(&db)
+    .execute(db.pool())
     .await
     .unwrap();
     db
 }
 
 /// The event as the API returns it (with the linked contacts)
-async fn event(db: &SqlitePool, id: &str) -> Event {
-    sqlx::query_as::<_, EventRow>(&format!("SELECT e.*, {LINKED_CONTACTS} FROM events e WHERE e.id = ?"))
-        .bind(id)
-        .fetch_one(db)
-        .await
-        .unwrap()
-        .into()
+async fn event(db: &crate::db::Db, id: &str) -> Event {
+    crate::db::events::owned(db, "u1", id).await.unwrap().into()
 }
 
 fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(ToString::to_string).collect()
 }
 
-async fn rev(db: &SqlitePool, user: &str) -> i64 {
-    sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(user).fetch_one(db).await.unwrap()
+async fn rev(db: &crate::db::Db, user: &str) -> i64 {
+    sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(user).fetch_one(db.pool()).await.unwrap()
 }
 
 #[test]
@@ -121,11 +112,11 @@ async fn deleting_the_contact_or_the_event_removes_the_link() {
     let db = db().await;
     set_contacts(&db, "e1", &ids(&["anna", "ben"])).await.unwrap();
 
-    sqlx::query("DELETE FROM contacts WHERE id = 'anna'").execute(&db).await.unwrap();
+    sqlx::query("DELETE FROM contacts WHERE id = 'anna'").execute(db.pool()).await.unwrap();
     assert_eq!(event(&db, "e1").await.contact_ids, ["ben"]);
 
-    sqlx::query("DELETE FROM events WHERE id = 'e1'").execute(&db).await.unwrap();
-    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_contacts").fetch_one(&db).await.unwrap();
+    sqlx::query("DELETE FROM events WHERE id = 'e1'").execute(db.pool()).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_contacts").fetch_one(db.pool()).await.unwrap();
     assert_eq!(left, 0);
 }
 
@@ -146,7 +137,10 @@ async fn queries_without_the_column_have_no_links() {
     let db = db().await;
     set_contacts(&db, "e1", &ids(&["anna"])).await.unwrap();
     // e.g. iCalendar export, reminders: they don't select the linked contacts
-    let ev: Event =
-        sqlx::query_as::<_, EventRow>("SELECT * FROM events WHERE id = 'e1'").fetch_one(&db).await.unwrap().into();
+    let ev: Event = sqlx::query_as::<_, crate::db::events::EventRow>("SELECT * FROM events WHERE id = 'e1'")
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+        .into();
     assert_eq!(ev.contact_ids, Vec::<String>::new());
 }

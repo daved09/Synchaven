@@ -2,20 +2,14 @@
 
 use std::collections::HashMap;
 
-use sqlx::{SqliteConnection, SqlitePool};
-
-use super::{KIND, REFRESH_EVERY, RETRY_AFTER};
-use crate::{error::AppResult, events::EventData, i18n::Language, models::EventRow, time};
+use super::{Access, DbResult, Tx, events::EventRow};
+use crate::{events::EventData, i18n::Language, time};
 
 /// Replaces the calendar's events with those of the file; unchanged events are not touched.
 /// Returns (added or changed, removed).
-pub async fn apply(
-    conn: &mut SqliteConnection,
-    calendar_id: &str,
-    events: &[(String, EventData)],
-) -> AppResult<(usize, usize)> {
+pub async fn apply(tx: &mut Tx, calendar_id: &str, events: &[(String, EventData)]) -> DbResult<(usize, usize)> {
     let existing: Vec<EventRow> =
-        sqlx::query_as("SELECT * FROM events WHERE calendar_id = ?").bind(calendar_id).fetch_all(&mut *conn).await?;
+        sqlx::query_as("SELECT * FROM events WHERE calendar_id = ?").bind(calendar_id).fetch_all(tx.conn()).await?;
     let mut by_uid: HashMap<&str, &EventRow> = existing.iter().map(|e| (e.uid.as_str(), e)).collect();
     let now = time::to_db(time::now());
     let mut changed = 0;
@@ -50,7 +44,7 @@ pub async fn apply(
                 .bind(&exdates)
                 .bind(&now)
                 .bind(&ev.id)
-                .execute(&mut *conn)
+                .execute(tx.conn())
                 .await?;
                 changed += 1;
             }
@@ -74,7 +68,7 @@ pub async fn apply(
                 .bind(&exdates)
                 .bind(&now)
                 .bind(&now)
-                .execute(&mut *conn)
+                .execute(tx.conn())
                 .await?;
                 changed += 1;
             }
@@ -82,50 +76,51 @@ pub async fn apply(
     }
     let removed = by_uid.len();
     for ev in by_uid.into_values() {
-        sqlx::query("DELETE FROM events WHERE id = ?").bind(&ev.id).execute(&mut *conn).await?;
+        sqlx::query("DELETE FROM events WHERE id = ?").bind(&ev.id).execute(tx.conn()).await?;
     }
     Ok((changed, removed))
 }
 
 /// The address of a subscribed calendar; `None` if the calendar is gone or not a subscription.
-pub(super) async fn source_url(db: &SqlitePool, calendar_id: &str) -> AppResult<Option<String>> {
+pub async fn source_url(on: impl Into<Access<'_>>, calendar_id: &str, kind: &str) -> DbResult<Option<String>> {
+    let mut c = on.into().acquire().await?;
     let row: Option<Option<String>> = sqlx::query_scalar("SELECT source_url FROM calendars WHERE id = ? AND kind = ?")
         .bind(calendar_id)
-        .bind(KIND)
-        .fetch_optional(db)
+        .bind(kind)
+        .fetch_optional(&mut *c)
         .await?;
     Ok(row.flatten())
 }
 
-pub(super) async fn mark_synced(conn: &mut SqliteConnection, calendar_id: &str, now: &str) -> AppResult<()> {
+pub async fn mark_synced(tx: &mut Tx, calendar_id: &str, now: &str) -> DbResult<()> {
     sqlx::query("UPDATE calendars SET synced_at = ?, sync_attempted_at = ?, sync_error = NULL WHERE id = ?")
         .bind(now)
         .bind(now)
         .bind(calendar_id)
-        .execute(conn)
+        .execute(tx.conn())
         .await?;
     Ok(())
 }
 
 /// Records a failed attempt; the calendar keeps its previous events.
-pub(super) async fn mark_failed(
-    conn: &mut SqliteConnection,
-    calendar_id: &str,
-    now: &str,
-    error: &str,
-) -> AppResult<()> {
+pub async fn mark_failed(tx: &mut Tx, calendar_id: &str, now: &str, error: &str) -> DbResult<()> {
     sqlx::query("UPDATE calendars SET sync_attempted_at = ?, sync_error = ? WHERE id = ?")
         .bind(now)
         .bind(error)
         .bind(calendar_id)
-        .execute(conn)
+        .execute(tx.conn())
         .await?;
     Ok(())
 }
 
 /// Subscriptions of active accounts that are due for a refresh, longest waiting first, with their owner's language.
-pub(super) async fn due(db: &SqlitePool) -> AppResult<Vec<(String, Language)>> {
-    let now = time::now();
+pub async fn due(
+    on: impl Into<Access<'_>>,
+    kind: &str,
+    refreshed_before: &str,
+    retry_before: &str,
+) -> DbResult<Vec<(String, Language)>> {
+    let mut c = on.into().acquire().await?;
     Ok(sqlx::query_as(
         "SELECT c.id, u.language FROM calendars c JOIN users u ON u.id = c.user_id
          WHERE c.kind = ? AND u.disabled = 0 AND (c.sync_attempted_at IS NULL
@@ -133,9 +128,9 @@ pub(super) async fn due(db: &SqlitePool) -> AppResult<Vec<(String, Language)>> {
             OR (c.sync_error IS NOT NULL AND c.sync_attempted_at <= ?))
          ORDER BY c.sync_attempted_at",
     )
-    .bind(KIND)
-    .bind(time::to_db(now - REFRESH_EVERY))
-    .bind(time::to_db(now - RETRY_AFTER))
-    .fetch_all(db)
+    .bind(kind)
+    .bind(refreshed_before)
+    .bind(retry_before)
+    .fetch_all(&mut *c)
     .await?)
 }

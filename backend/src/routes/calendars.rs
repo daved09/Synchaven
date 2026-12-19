@@ -9,9 +9,13 @@ use crate::{
     AppState,
     auth::AuthUser,
     birthdays,
+    db::{
+        self,
+        calendars::{CalendarRow, NewCalendar, NewSubscription},
+    },
     error::{AppError, AppResult},
     i18n,
-    models::{Calendar, CalendarInput, CalendarRow},
+    models::{Calendar, CalendarInput},
     reminders, subscriptions, time, validate,
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -44,12 +48,7 @@ pub fn ensure_writable(cal: &CalendarRow) -> AppResult<()> {
 
 /// Loads a calendar if it belongs to the user.
 pub async fn owned_calendar(state: &AppState, user_id: &str, id: &str) -> AppResult<CalendarRow> {
-    sqlx::query_as::<_, CalendarRow>("SELECT * FROM calendars WHERE id = ? AND user_id = ?")
-        .bind(id)
-        .bind(user_id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(AppError::NotFound)
+    Ok(db::calendars::owned(&state.db, user_id, id).await?)
 }
 
 /// Validate default reminders; `None` (field missing) leaves the existing ones unchanged.
@@ -97,30 +96,25 @@ async fn create_subscription(
     let id = uuid::Uuid::new_v4().to_string();
     let events = subscriptions::events_of(&feed, &id).map_err(|e| AppError::BadRequest(e.message(i18n::current())))?;
     let now = time::to_db(time::now());
-    let mut tx = crate::db::begin_write(&state.db).await?;
-    sqlx::query(
-        "INSERT INTO calendars (id, user_id, name, color, description, visible, kind, default_reminders,
-         default_all_day_reminders, source_url, synced_at, sync_attempted_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(user_id)
-    .bind(&name)
-    .bind(color.unwrap_or_else(|| "#6750A4".into()))
-    .bind(input.description.trim())
-    .bind(input.visible.unwrap_or(true))
-    .bind(subscriptions::KIND)
+    let mut tx = state.db.begin_write().await?;
+    let color = color.unwrap_or_else(|| "#6750A4".into());
     // Without a choice no reminders: nobody wants to be woken for every public holiday
-    .bind(defaults.unwrap_or_else(|| reminders::to_json(&[])))
-    .bind(all_day_defaults.unwrap_or_else(|| reminders::to_json(&[])))
-    .bind(url.as_str())
-    .bind(&now)
-    .bind(&now)
-    .bind(&now)
-    .bind(&now)
-    .execute(&mut *tx)
-    .await?;
-    subscriptions::apply(&mut tx, &id, &events).await?;
+    let defaults = defaults.unwrap_or_else(|| reminders::to_json(&[]));
+    let all_day_defaults = all_day_defaults.unwrap_or_else(|| reminders::to_json(&[]));
+    let calendar = NewSubscription {
+        id: &id,
+        user_id,
+        name: &name,
+        color: &color,
+        description: input.description.trim(),
+        visible: input.visible.unwrap_or(true),
+        kind: subscriptions::KIND,
+        default_reminders: &defaults,
+        default_all_day_reminders: &all_day_defaults,
+        source_url: url.as_str(),
+    };
+    db::calendars::insert_subscription(&mut tx, &calendar, &now).await?;
+    db::subscriptions::apply(&mut tx, &id, &events).await?;
     tx.commit().await?;
     tracing::info!("Account {user_id} subscribed to a calendar ({id}) with {} event(s)", events.len());
     Ok(id)
@@ -134,14 +128,9 @@ async fn create_subscription(
         (status = 401, body = ErrorBody),
     ))]
 pub async fn list(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<Vec<Calendar>>> {
-    let mut conn = state.db.acquire().await?;
-    let lang = crate::i18n::user_lang(&mut conn, &auth.id).await?;
-    birthdays::ensure_calendar(&mut conn, &auth.id, lang).await?;
-    drop(conn);
-    let rows = sqlx::query_as::<_, CalendarRow>("SELECT * FROM calendars WHERE user_id = ? ORDER BY created_at, name")
-        .bind(&auth.id)
-        .fetch_all(&state.db)
-        .await?;
+    let lang = db::users::language(&state.db, &auth.id).await?;
+    birthdays::ensure_calendar(&state.db, &auth.id, lang).await?;
+    let rows = db::calendars::of_user(&state.db, &auth.id).await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }
 
@@ -180,19 +169,20 @@ pub async fn create(
     let (defaults, all_day_defaults) = validate_defaults(&input)?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = time::to_db(time::now());
-    sqlx::query("INSERT INTO calendars (id, user_id, name, color, description, visible, default_reminders, default_all_day_reminders, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(&auth.id)
-        .bind(&name)
-        .bind(color.unwrap_or_else(|| "#6750A4".into()))
-        .bind(input.description.trim())
-        .bind(input.visible.unwrap_or(true))
-        .bind(defaults.unwrap_or_else(|| reminders::to_json(reminders::DEFAULT_TIMED)))
-        .bind(all_day_defaults.unwrap_or_else(|| reminders::to_json(reminders::DEFAULT_ALL_DAY)))
-        .bind(&now)
-        .bind(&now)
-        .execute(&state.db)
-        .await?;
+    let color = color.unwrap_or_else(|| "#6750A4".into());
+    let defaults = defaults.unwrap_or_else(|| reminders::to_json(reminders::DEFAULT_TIMED));
+    let all_day_defaults = all_day_defaults.unwrap_or_else(|| reminders::to_json(reminders::DEFAULT_ALL_DAY));
+    let calendar = NewCalendar {
+        id: &id,
+        user_id: &auth.id,
+        name: &name,
+        color: &color,
+        description: input.description.trim(),
+        visible: input.visible.unwrap_or(true),
+        default_reminders: &defaults,
+        default_all_day_reminders: &all_day_defaults,
+    };
+    db::calendars::insert(&state.db, &calendar, &now).await?;
     Ok((StatusCode::CREATED, Json(owned_calendar(&state, &auth.id, &id).await?.into())))
 }
 
@@ -234,33 +224,21 @@ pub async fn update(
         }
         None => None,
     };
-    sqlx::query(
-        "UPDATE calendars SET name = ?, color = ?, description = ?, visible = ?, default_reminders = ?,
-         default_all_day_reminders = ?, updated_at = ? WHERE id = ?",
-    )
-    .bind(&name)
-    .bind(color.unwrap_or(existing.color))
-    .bind(input.description.trim())
-    .bind(input.visible.unwrap_or(existing.visible))
-    .bind(defaults.unwrap_or(existing.default_reminders))
-    .bind(all_day_defaults.unwrap_or(existing.default_all_day_reminders))
-    .bind(time::to_db(time::now()))
-    .bind(&id)
-    .execute(&state.db)
-    .await?;
+    let updated = CalendarRow {
+        name,
+        color: color.unwrap_or(existing.color),
+        description: input.description.trim().to_string(),
+        visible: input.visible.unwrap_or(existing.visible),
+        default_reminders: defaults.unwrap_or(existing.default_reminders),
+        default_all_day_reminders: all_day_defaults.unwrap_or(existing.default_all_day_reminders),
+        ..existing
+    };
+    db::calendars::update(&state.db, &updated, &time::to_db(time::now())).await?;
     if let Some((url, events)) = new_source {
         let now = time::to_db(time::now());
-        let mut tx = crate::db::begin_write(&state.db).await?;
-        subscriptions::apply(&mut tx, &id, &events).await?;
-        sqlx::query(
-            "UPDATE calendars SET source_url = ?, synced_at = ?, sync_attempted_at = ?, sync_error = NULL WHERE id = ?",
-        )
-        .bind(url.as_str())
-        .bind(&now)
-        .bind(&now)
-        .bind(&id)
-        .execute(&mut *tx)
-        .await?;
+        let mut tx = state.db.begin_write().await?;
+        db::subscriptions::apply(&mut tx, &id, &events).await?;
+        db::calendars::set_source(&mut tx, &id, url.as_str(), &now).await?;
         tx.commit().await?;
     }
     Ok(Json(owned_calendar(&state, &auth.id, &id).await?.into()))
@@ -306,7 +284,7 @@ pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Pat
         return Err(AppError::BadRequest(tr!("calendar.birthdays_not_deletable")));
     }
     // Events are deleted along with it via ON DELETE CASCADE.
-    sqlx::query("DELETE FROM calendars WHERE id = ?").bind(&id).execute(&state.db).await?;
+    db::calendars::delete(&state.db, &id).await?;
     tracing::info!("Calendar \"{}\" ({id}) deleted by account {}", cal.name, auth.id);
     Ok(StatusCode::NO_CONTENT)
 }

@@ -117,8 +117,8 @@ impl std::fmt::Display for BlockedAddress {
 impl StdError for BlockedAddress {}
 
 /// DNS resolver that drops non-public addresses (unless allowed), so redirects and DNS tricks cannot reach them either.
-struct Resolver {
-    allow_private: bool,
+pub(crate) struct Resolver {
+    pub(crate) allow_private: bool,
 }
 
 impl reqwest::dns::Resolve for Resolver {

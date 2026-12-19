@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{AppState, auth::verify_password, db, error::AppResult, i18n::tr};
+use crate::{AppState, db, error::AppResult, i18n::tr};
 use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -100,10 +100,10 @@ pub(super) async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppRe
     let email = email.trim().to_lowercase();
     let Some(user) = db::users::by_email(&state.db, &email).await? else {
         // Counted like a wrong password, so the answer doesn't reveal whether the account exists
-        if let Err(wait) = state.login_throttle.check(&email) {
+        if let Err(wait) = state.login_throttle.try_attempt(&email) {
             return Ok(DavAuth::Throttled(wait));
         }
-        state.login_throttle.failure(&email);
+        crate::accounts::verify_unknown_account(password).await;
         tracing::warn!("CardDAV: rejected sign-in with unknown email address");
         return Ok(DavAuth::Denied);
     };
@@ -131,14 +131,11 @@ pub(super) async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppRe
     let cached = state.dav_auth.is_cached(&key);
     // A cached sign-in was confirmed with the correct password recently: it is not throttled either
     if !cached {
-        if let Err(wait) = state.login_throttle.check(&email) {
+        if let Err(wait) = state.login_throttle.try_attempt(&email) {
             tracing::warn!("CardDAV: sign-in for account {} refused: too many failed attempts", user.id);
             return Ok(DavAuth::Throttled(wait));
         }
-        let (password, hash) = (password.to_string(), user.password_hash.clone());
-        let ok = tokio::task::spawn_blocking(move || verify_password(&password, &hash)).await.unwrap_or(false);
-        if !ok {
-            state.login_throttle.failure(&email);
+        if !crate::accounts::verify_password(password, &user.password_hash).await {
             tracing::warn!("CardDAV: failed sign-in for account {}: wrong password", user.id);
             return Ok(DavAuth::Denied);
         }

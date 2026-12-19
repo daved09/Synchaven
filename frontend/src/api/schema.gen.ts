@@ -1225,6 +1225,12 @@ export interface components {
             addressbook_id: string;
             /** @description If the field is missing (older clients), the categories stay unchanged. */
             categories?: string[] | null;
+            /**
+             * @description Only for creating: makes the create idempotent. Must be a UUID; if an own contact with this ID exists, it
+             *     is returned unchanged (a retry after a lost response); an ID of someone else's data gives `409`.
+             *     Ignored when changing a contact.
+             */
+            id?: string | null;
             /** @description New photo as a data: URL, `""` removes it; if the field is missing, the photo stays unchanged. */
             photo?: string | null;
         };
@@ -1282,6 +1288,14 @@ export interface components {
             uid: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description An event to create: like [`EventInput`], plus an optional client-chosen ID. */
+        EventCreateInput: components["schemas"]["EventInput"] & {
+            /**
+             * @description Makes the create idempotent: must be a UUID; if an own event with this ID exists, it is returned
+             *     unchanged (a retry after a lost response); an ID of someone else's data gives `409`.
+             */
+            id?: string | null;
         };
         EventInput: {
             all_day?: boolean;
@@ -1499,6 +1513,12 @@ export interface components {
             completed?: boolean | null;
             /** Format: date-time */
             due?: string | null;
+            /**
+             * @description Only for creating: makes the create idempotent. Must be a UUID; if an own task with this ID exists, it
+             *     is returned unchanged (a retry after a lost response); an ID of someone else's data gives `409`.
+             *     Ignored when changing a task.
+             */
+            id?: string | null;
             list_id: string;
             notes?: string;
             /**
@@ -3715,7 +3735,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EventInput"];
+                "application/json": components["schemas"]["EventCreateInput"];
             };
         };
         responses: {
@@ -3744,6 +3764,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

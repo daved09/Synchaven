@@ -18,7 +18,7 @@ use crate::{
     error::{AppError, AppResult},
     i18n::tr,
     models::{TaskInput, TaskList, TaskListInput},
-    recurrence, time,
+    recurrence, time, validate,
 };
 use rules::TaskData;
 
@@ -129,13 +129,22 @@ pub async fn task(db: &Db, user_id: &str, id: &str) -> AppResult<TaskRow> {
 }
 
 pub async fn create(db: &Db, user_id: &str, input: TaskInput) -> AppResult<TaskRow> {
+    let client_id = validate::client_id(input.id.as_deref())?;
     let data = rules::validate_task(input)?;
     let mut tx = db.begin_write().await?;
+    if let Some(id) = &client_id {
+        if let Ok(row) = store::owned_task(&mut tx, user_id, id).await {
+            return Ok(row);
+        }
+        if store::exists(&mut tx, id).await? {
+            return Err(AppError::Conflict(tr!("validation.id_taken")));
+        }
+    }
     store::owned_list(&mut tx, user_id, &data.list_id).await?;
     let parent_id = resolve_parent(&mut tx, user_id, None, &data).await?;
     let (rrule, timezone) = rules::resolve_recurrence(None, &data, parent_id.as_deref())?;
     let position = store::new_position(&mut tx, &data.list_id, parent_id.as_deref()).await?;
-    let id = uuid::Uuid::new_v4().to_string();
+    let id = client_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let now = time::now();
     let completed_at = data.completed.unwrap_or(false).then_some(now);
     let now = time::to_db(now);

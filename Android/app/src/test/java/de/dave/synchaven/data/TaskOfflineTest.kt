@@ -8,7 +8,9 @@ import de.dave.synchaven.data.model.TaskList
 import de.dave.synchaven.data.model.TaskListInput
 import de.dave.synchaven.data.offline.OfflineData
 import de.dave.synchaven.data.offline.PendingOp
+import de.dave.synchaven.data.offline.clientId
 import de.dave.synchaven.data.offline.enqueue
+import de.dave.synchaven.data.offline.newLocalId
 import de.dave.synchaven.data.offline.remap
 import de.dave.synchaven.data.offline.toLocalTask
 import org.junit.Assert.assertEquals
@@ -52,6 +54,19 @@ class TaskOfflineTest {
         assertTrue(json, json.contains("\"completed\":null"))
         // Editing from an existing task also leaves the status unchanged
         assertNull(Task("t1", "l1", "A", completed = true).toInput().completed)
+    }
+
+    @Test
+    fun createSendsTheSameClientIdOnEveryAttempt() {
+        // The immediate call and the queued retry derive the ID from the op's local ID: same request, no duplicate
+        val localId = newLocalId()
+        val first = input("A").copy(id = clientId(localId))
+        val retry = PendingOp.CreateTask(localId, input("A")).input.copy(id = clientId(localId))
+        assertEquals(first, retry)
+        assertFalse(first.id!!.startsWith("local-"))
+        assertTrue(AppJson.encodeToString(TaskInput.serializer(), first).contains("\"id\":\"${first.id}\""))
+        // Updates do not send an ID
+        assertFalse(AppJson.encodeToString(TaskInput.serializer(), input("A")).contains("\"id\""))
     }
 
     @Test

@@ -10,7 +10,7 @@ mod users;
 use serde::Deserialize;
 
 pub use calendars::{Calendar, CalendarInput};
-pub use events::{Event, EventInput, Occurrence};
+pub use events::{Event, EventCreateInput, EventInput, Occurrence};
 pub use tasks::{Task, TaskInput, TaskList, TaskListInput};
 pub use users::{Language, User, ViewMode};
 

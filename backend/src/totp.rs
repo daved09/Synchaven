@@ -177,31 +177,18 @@ const FAILURE_WINDOW: Duration = Duration::from_secs(5 * 60);
 const PRUNE_ABOVE: usize = 10_000;
 
 /// Failed code entries per account: six digits could otherwise be guessed quickly. After [`MAX_FAILURES`] failures
-/// within [`FAILURE_WINDOW`] further attempts are refused until the window has passed; a correct code resets the count.
+/// within [`FAILURE_WINDOW`] further attempts are refused until the window has passed; each attempt is counted before it is checked;
+/// a correct code resets the count.
 #[derive(Default)]
 pub struct AttemptLimiter {
     failures: Mutex<HashMap<String, (u32, Instant)>>,
 }
 
 impl AttemptLimiter {
-    /// `Err(TooManyRequests)` if `user_id` has used up its attempts.
-    fn check(&self, user_id: &str) -> AppResult<()> {
-        let map = self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        match map.get(user_id) {
-            Some((count, since)) if since.elapsed() < FAILURE_WINDOW && *count >= MAX_FAILURES => {
-                Err(AppError::TooManyRequests(tr!("auth.totp_too_many_attempts")))
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Records the outcome of an attempt: a success forgets earlier failures.
-    fn record(&self, user_id: &str, success: bool) {
+    /// Counts an attempt for `user_id` before the code is checked (so parallel requests can't all pass);
+    /// `Err(TooManyRequests)` if it has used up its attempts. [`AttemptLimiter::reset`] forgives a correct code.
+    fn try_attempt(&self, user_id: &str) -> AppResult<()> {
         let mut map = self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if success {
-            map.remove(user_id);
-            return;
-        }
         let now = Instant::now();
         if map.len() > PRUNE_ABOVE {
             map.retain(|_, (_, since)| since.elapsed() < FAILURE_WINDOW);
@@ -210,14 +197,23 @@ impl AttemptLimiter {
         if entry.1.elapsed() >= FAILURE_WINDOW {
             *entry = (0, now);
         }
+        if entry.0 >= MAX_FAILURES {
+            return Err(AppError::TooManyRequests(tr!("auth.totp_too_many_attempts")));
+        }
         entry.0 += 1;
+        Ok(())
+    }
+
+    /// A correct code: forgets earlier attempts.
+    fn reset(&self, user_id: &str) {
+        self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(user_id);
     }
 }
 
 /// Checks the second factor of an account with two-factor authentication on: a TOTP code of `stored_secret`
 /// (as stored, i.e. encrypted) or an unused recovery code (which is then used up). Each code is accepted only once.
 pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret: &str, code: &str) -> AppResult<()> {
-    state.totp_attempts.check(user_id)?;
+    state.totp_attempts.try_attempt(user_id)?;
     let ok = if as_totp(code).is_some() {
         let secret = &state.secrets.decrypt(user_id, stored_secret).map_err(|e| {
             tracing::error!("Account {user_id}: {e:#}");
@@ -232,8 +228,8 @@ pub async fn verify_second_factor(state: &AppState, user_id: &str, stored_secret
     } else {
         use_recovery_code(state, user_id, code).await?
     };
-    state.totp_attempts.record(user_id, ok);
     if ok {
+        state.totp_attempts.reset(user_id);
         Ok(())
     } else {
         tracing::warn!("Account {user_id}: wrong two-factor code");

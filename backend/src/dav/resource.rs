@@ -193,7 +193,7 @@ pub(super) async fn put_object(
     match &existing {
         Some(row) => contacts::update_contact(&mut tx, row, text, &idx).await?,
         None => {
-            contacts::insert_contact(&mut tx, &book.id, name, text, &idx).await?;
+            contacts::insert_contact(&mut tx, &book.id, name, text, &idx, None).await?;
         }
     }
     tx.commit().await?;

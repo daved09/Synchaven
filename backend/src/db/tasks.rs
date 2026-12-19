@@ -413,3 +413,10 @@ pub async fn due_between(on: impl Into<Access<'_>>, user_id: &str, from: &str, t
     .fetch_all(&mut *c)
     .await?)
 }
+
+/// Does a row with this ID exist (of any user)?
+pub async fn exists(on: impl Into<Access<'_>>, id: &str) -> DbResult<bool> {
+    let mut c = on.into().acquire().await?;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE id = ?").bind(id).fetch_one(&mut *c).await?;
+    Ok(n > 0)
+}

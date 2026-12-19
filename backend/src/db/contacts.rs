@@ -254,9 +254,15 @@ pub async fn href_taken(tx: &mut Tx, book_id: &str, href: &str) -> DbResult<bool
     Ok(n > 0)
 }
 
-/// Inserts a contact and increments its book's revision. Returns the new ID.
-pub async fn insert(tx: &mut Tx, book_id: &str, href: &str, v: &ContactValues<'_>) -> DbResult<String> {
-    let id = uuid::Uuid::new_v4().to_string();
+/// Inserts a contact (with the given ID, else a new one) and increments its book's revision. Returns the ID.
+pub async fn insert(
+    tx: &mut Tx,
+    id: Option<&str>,
+    book_id: &str,
+    href: &str,
+    v: &ContactValues<'_>,
+) -> DbResult<String> {
+    let id = id.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_string);
     let now = time::to_db(time::now());
     sqlx::query("INSERT INTO contacts (id, addressbook_id, uid, href, etag, vcard, kind, full_name, search, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(&id)
@@ -379,4 +385,11 @@ pub async fn find_object(
 pub async fn all_ids(on: impl Into<Access<'_>>) -> DbResult<Vec<String>> {
     let mut c = on.into().acquire().await?;
     Ok(sqlx::query_scalar("SELECT id FROM contacts").fetch_all(&mut *c).await?)
+}
+
+/// Does a row with this ID exist (of any user)?
+pub async fn exists(on: impl Into<Access<'_>>, id: &str) -> DbResult<bool> {
+    let mut c = on.into().acquire().await?;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM contacts WHERE id = ?").bind(id).fetch_one(&mut *c).await?;
+    Ok(n > 0)
 }

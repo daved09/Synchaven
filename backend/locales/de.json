@@ -86,6 +86,7 @@
   "push.invalid_keys": "Ungültige Schlüssel",
   "push.not_subscribed": "Für diesen Browser sind keine Benachrichtigungen eingerichtet",
   "push.rejected": "Der Push-Dienst hat die Nachricht abgelehnt: %{error}",
+  "push.test_body": "Benachrichtigungen sind eingerichtet.",
   "recurrence.empty": "Leere Wiederholungsregel",
   "recurrence.invalid": "Ungültige Wiederholungsregel: %{error}",
   "reminders.range": "Erinnerungen: höchstens 4 Wochen und frühestens zum Beginn des Termins",
@@ -111,6 +112,8 @@
   "tasks.recurring_without_due": "Eine wiederkehrende Aufgabe braucht ein Fälligkeitsdatum",
   "tasks.sort_by": "Unbekannte Sortierung",
   "validation.color_format": "Farbe muss im Format #RRGGBB angegeben werden",
+  "validation.id_taken": "Diese ID kann nicht verwendet werden",
+  "validation.invalid_id": "Die ID muss eine gültige UUID sein",
   "validation.name_length": "Der Name muss 1–100 Zeichen lang sein",
   "validation.title_length": "Der Titel muss 1–500 Zeichen lang sein",
   "validation.unsupported_language": "Nicht unterstützte Sprache: %{language}"

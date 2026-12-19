@@ -14,7 +14,7 @@
 //! - [`crate::db::subscriptions`]: replacing the calendar's events and recording the sync status
 
 mod feed;
-mod fetch;
+pub(crate) mod fetch;
 
 use std::time::Duration as StdDuration;
 

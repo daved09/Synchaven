@@ -8,7 +8,7 @@
 //! Like in Google Tasks, open tasks with a due date remind once: at the due time, or for all-day
 //! tasks on the due date at [`TASK_ALL_DAY_MINUTE`] in the recipient's time zone.
 
-use crate::i18n::tr;
+use crate::i18n::{Language, tr};
 use std::{collections::HashMap, time::Duration as StdDuration};
 
 use chrono::{DateTime, Datelike, Duration, Utc};
@@ -152,7 +152,7 @@ pub fn due(
 }
 
 /// Payload of the push message; the service worker formats time and text itself.
-pub fn payload(d: &Due) -> serde_json::Value {
+pub fn payload(d: &Due, lang: Language) -> serde_json::Value {
     json!({
         "type": "reminder",
         "tag": format!("{}_{}_{}", d.event_id, d.start.timestamp(), d.minutes),
@@ -163,6 +163,7 @@ pub fn payload(d: &Due) -> serde_json::Value {
         "end": d.end,
         "all_day": d.all_day,
         "minutes": d.minutes,
+        "lang": lang.code(),
     })
 }
 
@@ -208,7 +209,7 @@ pub fn task_due(task: &Task, tz: Tz, from: DateTime<Utc>, to: DateTime<Utc>) -> 
 }
 
 /// Payload of the push message for a task.
-pub fn task_payload(d: &TaskDue) -> serde_json::Value {
+pub fn task_payload(d: &TaskDue, lang: Language) -> serde_json::Value {
     json!({
         "type": "task",
         "tag": format!("task_{}_{}", d.task_id, d.due.timestamp()),
@@ -218,6 +219,7 @@ pub fn task_payload(d: &TaskDue) -> serde_json::Value {
         "notes": d.notes,
         "due": d.due,
         "all_day": d.all_day,
+        "lang": lang.code(),
     })
 }
 
@@ -293,6 +295,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
         .map(Task::from)
         .collect();
 
+        let lang = subs[0].language; // a user setting, the same for all of their subscriptions
         let mut tzs: Vec<&str> = subs.iter().map(|s| s.timezone.as_str()).collect();
         tzs.sort_unstable();
         tzs.dedup();
@@ -309,7 +312,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
                 }
             }
             for d in &dues {
-                let body = payload(d).to_string();
+                let body = payload(d, lang).to_string();
                 let ttl = (d.end - to).num_seconds().clamp(60, 86_400).unsigned_abs();
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {
                     deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl)).await;
@@ -317,7 +320,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
                 sent += 1;
             }
             for d in tasks.iter().filter_map(|t| task_due(t, tz, from, to)) {
-                let body = task_payload(&d).to_string();
+                let body = task_payload(&d, lang).to_string();
                 // Deliverable until the end of the due date, at least one hour
                 let ttl = 86_400 - (to - d.at).num_seconds().clamp(0, 86_400 - 3_600);
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {

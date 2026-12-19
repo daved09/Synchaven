@@ -136,7 +136,7 @@ pub async fn import(
                 }
             },
         };
-        db::events::upsert(&state.db, &uid, &data).await?;
+        db::events::upsert(&state.db, None, &uid, &data).await?;
         imported += 1;
     }
 
@@ -156,7 +156,7 @@ pub async fn import(
         }
         match EventData::validate(to_input(e, None)) {
             Ok(data) => {
-                db::events::upsert(&state.db, &format!("{master_uid}#{}", rid.timestamp()), &data).await?;
+                db::events::upsert(&state.db, None, &format!("{master_uid}#{}", rid.timestamp()), &data).await?;
                 imported += 1;
             }
             Err(err) => skipped.push(format!("{}: {err}", e.title)),

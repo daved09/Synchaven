@@ -63,7 +63,9 @@ fn task_reminders() {
     let at = Utc.with_ymd_and_hms(2026, 12, 24, 8, 0, 0).unwrap();
     assert_eq!(task_due(&t, chrono_tz::Europe::Berlin, at - w, at).map(|d| d.at), Some(at));
     assert!(task_due(&t, chrono_tz::UTC, at - w, at).is_none());
-    assert_eq!(task_payload(&task_due(&t, chrono_tz::Europe::Berlin, at - w, at).unwrap())["type"], "task");
+    let p = task_payload(&task_due(&t, chrono_tz::Europe::Berlin, at - w, at).unwrap(), Language::De);
+    assert_eq!(p["type"], "task");
+    assert_eq!(p["lang"], "de");
 }
 
 #[test]

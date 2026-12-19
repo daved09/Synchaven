@@ -197,3 +197,23 @@ async fn tasks_of_other_users_are_not_found() {
     assert_eq!(r.status, 401);
     assert_eq!(r.json()["error"], "unauthorized");
 }
+
+#[tokio::test]
+async fn create_with_client_id_is_idempotent() {
+    let app = TestApp::start().await;
+    let (anna, ben) = (app.user("anna@example.org").await, app.user("ben@example.org").await);
+    let list = first_list(&app, &anna).await;
+    let id = "3f1c2b9e-7a44-4c55-9b0d-1d2e3f4a5b6c";
+    let first = task(&app, &anna, json!({ "id": id, "list_id": list, "title": "Einmal" })).await;
+    let second = task(&app, &anna, json!({ "id": id, "list_id": list, "title": "Einmal" })).await;
+    assert_eq!(first["id"], id);
+    assert_eq!(second["id"], id);
+    let all = app.api(&anna, "GET", "/tasks", Value::Null).await.json();
+    assert_eq!(all.as_array().unwrap().len(), 1);
+
+    let ben_list = first_list(&app, &ben).await;
+    let r = app.api(&ben, "POST", "/tasks", json!({ "id": id, "list_id": ben_list, "title": "x" })).await;
+    assert_eq!(r.status, 409, "{}", r.body);
+    let r = app.api(&anna, "POST", "/tasks", json!({ "id": "nope", "list_id": list, "title": "x" })).await;
+    assert_eq!(r.status, 400);
+}

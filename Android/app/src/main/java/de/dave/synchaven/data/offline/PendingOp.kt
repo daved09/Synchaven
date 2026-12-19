@@ -14,6 +14,9 @@ const val LOCAL_ID_PREFIX = "local-"
 
 fun newLocalId(): String = LOCAL_ID_PREFIX + UUID.randomUUID()
 
+/** The ID sent to the server when creating the item of [localId]: the same for every retry, so a create is never doubled. */
+fun clientId(localId: String): String = localId.removePrefix(LOCAL_ID_PREFIX)
+
 fun isLocalId(id: String) = id.startsWith(LOCAL_ID_PREFIX)
 
 /**

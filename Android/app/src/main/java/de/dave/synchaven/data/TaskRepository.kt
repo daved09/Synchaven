@@ -12,6 +12,7 @@ import de.dave.synchaven.data.model.TaskListInput
 import de.dave.synchaven.data.offline.OfflineStore
 import de.dave.synchaven.data.offline.OfflineSync
 import de.dave.synchaven.data.offline.PendingOp
+import de.dave.synchaven.data.offline.clientId
 import de.dave.synchaven.data.offline.fetchTasks
 import de.dave.synchaven.data.offline.isOfflineError
 import de.dave.synchaven.data.offline.newLocalId
@@ -128,7 +129,7 @@ class TaskRepository(
         val localId = newLocalId()
         return sync.write(
             PendingOp.CreateTask(localId, input, now()),
-            online = { apiCall { api.createTask(input) }.also { patchTask(it) } },
+            online = { apiCall { api.createTask(input.copy(id = clientId(localId))) }.also { patchTask(it) } },
             offline = { d -> d.tasks?.firstOrNull { it.id == localId } ?: input.toLocalTask(localId) },
         )
     }

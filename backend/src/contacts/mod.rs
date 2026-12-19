@@ -38,9 +38,10 @@ pub async fn insert_contact(
     href: &str,
     text: &str,
     idx: &rules::Indexed,
+    id: Option<&str>,
 ) -> AppResult<String> {
     let etag = etag_of(text);
-    let id = store::insert(tx, book_id, href, &values(text, &etag, idx)).await?;
+    let id = store::insert(tx, id, book_id, href, &values(text, &etag, idx)).await?;
     birthdays::sync_contact(tx, &id).await?;
     Ok(id)
 }
@@ -153,7 +154,7 @@ pub async fn import_book(db: &Db, user_id: &str, id: &str, text: &str) -> AppRes
                 summary.updated += 1;
             }
             None => {
-                insert_contact(&mut tx, id, &rules::href_for(&idx.uid), &text, &idx).await?;
+                insert_contact(&mut tx, id, &rules::href_for(&idx.uid), &text, &idx, None).await?;
                 summary.created += 1;
             }
         }
@@ -174,6 +175,11 @@ pub async fn import_book(db: &Db, user_id: &str, id: &str, text: &str) -> AppRes
 /// A contact as entered in the web UI.
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct ContactInput {
+    /// Only for creating: makes the create idempotent. Must be a UUID; if an own contact with this ID exists, it
+    /// is returned unchanged (a retry after a lost response); an ID of someone else's data gives `409`.
+    /// Ignored when changing a contact.
+    #[serde(default)]
+    id: Option<String>,
     pub addressbook_id: String,
     /// New photo as a data: URL, `""` removes it; if the field is missing, the photo stays unchanged.
     #[serde(default)]
@@ -209,6 +215,7 @@ pub async fn get(db: &Db, user_id: &str, id: &str) -> AppResult<ContactRow> {
 
 /// Creates a contact as a new vCard 3.0.
 pub async fn create(db: &Db, user_id: &str, input: ContactInput) -> AppResult<ContactRow> {
+    let client_id = validate::client_id(input.id.as_deref())?;
     store::owned_book(db, user_id, &input.addressbook_id).await?;
     let book_id = input.addressbook_id.clone();
     let photo = input.photo.clone();
@@ -220,7 +227,16 @@ pub async fn create(db: &Db, user_id: &str, input: ContactInput) -> AppResult<Co
     // The contact, its book's revision and its birthday event are written together
     let mut tx = db.begin_write().await?;
     store::owned_book(&mut tx, user_id, &book_id).await?;
-    let id = insert_contact(&mut tx, &book_id, &rules::href_for(&uid), &text, &rules::index(&card, &uid)).await?;
+    if let Some(id) = &client_id {
+        if let Ok(row) = store::owned_contact(&mut tx, user_id, id).await {
+            return Ok(row);
+        }
+        if store::exists(&mut tx, id).await? {
+            return Err(AppError::Conflict(tr!("validation.id_taken")));
+        }
+    }
+    let idx = rules::index(&card, &uid);
+    let id = insert_contact(&mut tx, &book_id, &rules::href_for(&uid), &text, &idx, client_id.as_deref()).await?;
     let row = store::owned_contact(&mut tx, user_id, &id).await?;
     tx.commit().await?;
     Ok(row)

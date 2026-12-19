@@ -169,7 +169,7 @@ pub async fn test(
     let body = json!({
         "type": "test",
         "title": "Synchaven",
-        "body": "Benachrichtigungen sind eingerichtet.",
+        "body": tr!("push.test_body"),
     })
     .to_string();
     let mut sent = 0;
@@ -194,3 +194,7 @@ pub async fn test(
     }
     Ok(Json(PushTestResult { sent }))
 }
+
+#[cfg(test)]
+#[path = "../../test/routes/push.rs"]
+mod tests;

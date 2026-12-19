@@ -213,3 +213,26 @@ async fn concurrent_first_access_creates_one_default_book() {
         assert_eq!(n, 1);
     }
 }
+
+#[tokio::test]
+async fn create_with_client_id_is_idempotent() {
+    let app = TestApp::start().await;
+    let (user, ben) = (app.user("anna@example.org").await, app.user("ben@example.org").await);
+    let home = book(&app, &user, "Privat").await;
+    let id = "3f1c2b9e-7a44-4c55-9b0d-1d2e3f4a5b6c";
+    for _ in 0..2 {
+        let r =
+            app.api(&user, "POST", "/contacts", json!({ "id": id, "addressbook_id": home, "given_name": "A" })).await;
+        assert_eq!(r.status, 201, "{}", r.body);
+        assert_eq!(r.json()["id"], id);
+    }
+    let all = app.api(&user, "GET", "/contacts", Value::Null).await.json();
+    assert_eq!(all.as_array().unwrap().len(), 1);
+
+    let theirs = book(&app, &ben, "B").await;
+    let r = app.api(&ben, "POST", "/contacts", json!({ "id": id, "addressbook_id": theirs, "given_name": "X" })).await;
+    assert_eq!(r.status, 409, "{}", r.body);
+    let r =
+        app.api(&user, "POST", "/contacts", json!({ "id": "nope", "addressbook_id": home, "given_name": "X" })).await;
+    assert_eq!(r.status, 400);
+}

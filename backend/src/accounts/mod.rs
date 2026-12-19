@@ -17,6 +17,10 @@ pub mod two_factor;
 pub use profile::{ProfileUpdate, update_profile};
 pub use sign_in::{Registration, register, registration_open, sign_in, touch_login};
 
+use std::sync::LazyLock;
+
+use tokio::sync::Semaphore;
+
 use crate::{
     AppState, auth,
     db::{
@@ -51,16 +55,31 @@ pub fn check_password(pw: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Limits parallel Argon2 runs (~19 MiB each): without it, floods of sign-ins exhaust memory.
+static ARGON2_SLOTS: LazyLock<Semaphore> =
+    LazyLock::new(|| Semaphore::new(std::thread::available_parallelism().map_or(4, usize::from)));
+
+/// Hash that is checked when an account doesn't exist, so the answer takes as long as for a known one.
+static DUMMY_HASH: LazyLock<String> =
+    LazyLock::new(|| auth::hash_password("synchaven-dummy-password").expect("hashing a constant works"));
+
 /// Argon2 hash of a password, computed in the blocking pool: it is deliberately compute-intensive.
 pub async fn hash_password(password: &str) -> AppResult<String> {
     let password = password.to_string();
+    let _slot = ARGON2_SLOTS.acquire().await.map_err(anyhow::Error::from)?;
     tokio::task::spawn_blocking(move || auth::hash_password(&password)).await.map_err(anyhow::Error::from)?
 }
 
 /// Checks a password against a stored hash in the blocking pool; `false` also if the check could not run.
 pub async fn verify_password(password: &str, hash: &str) -> bool {
     let (password, hash) = (password.to_string(), hash.to_string());
+    let Ok(_slot) = ARGON2_SLOTS.acquire().await else { return false };
     tokio::task::spawn_blocking(move || auth::verify_password(&password, &hash)).await.unwrap_or(false)
+}
+
+/// Spends the time of a password check for an account that doesn't exist (always `false`).
+pub async fn verify_unknown_account(password: &str) {
+    verify_password(password, &DUMMY_HASH).await;
 }
 
 /// The account; [`AppError::NotFound`] if it doesn't exist.

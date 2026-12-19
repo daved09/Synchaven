@@ -15,6 +15,7 @@ import de.dave.synchaven.data.offline.OfflineData
 import de.dave.synchaven.data.offline.OfflineStore
 import de.dave.synchaven.data.offline.OfflineSync
 import de.dave.synchaven.data.offline.PendingOp
+import de.dave.synchaven.data.offline.clientId
 import de.dave.synchaven.data.offline.isLocalId
 import de.dave.synchaven.data.offline.newLocalId
 import de.dave.synchaven.data.offline.toLocalEvent
@@ -189,7 +190,7 @@ class CalendarRepository(
         val localId = newLocalId()
         return sync.write(
             PendingOp.CreateEvent(localId, input),
-            online = { apiCall { api.createEvent(input) }.also { patchEvent(it); onServerChanged() } },
+            online = { apiCall { api.createEvent(input.copy(id = clientId(localId))) }.also { patchEvent(it); onServerChanged() } },
             offline = { d -> d.events?.firstOrNull { it.id == localId } ?: input.toLocalEvent(localId) },
         ).also { localChange() }
     }

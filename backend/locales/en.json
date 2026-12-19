@@ -86,6 +86,7 @@
   "push.invalid_keys": "Invalid keys",
   "push.not_subscribed": "No notifications are set up for this browser",
   "push.rejected": "The push service rejected the message: %{error}",
+  "push.test_body": "Notifications are set up.",
   "recurrence.empty": "Empty recurrence rule",
   "recurrence.invalid": "Invalid recurrence rule: %{error}",
   "reminders.range": "Reminders: at most 4 weeks before and no later than the start of the event",
@@ -111,6 +112,8 @@
   "tasks.recurring_without_due": "A recurring task needs a due date",
   "tasks.sort_by": "Unknown sort order",
   "validation.color_format": "Color must be given in the format #RRGGBB",
+  "validation.id_taken": "This ID cannot be used",
+  "validation.invalid_id": "The ID must be a valid UUID",
   "validation.name_length": "The name must be 1–100 characters long",
   "validation.title_length": "The title must be 1–500 characters long",
   "validation.unsupported_language": "Unsupported language: %{language}"

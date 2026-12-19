@@ -197,6 +197,9 @@ data class EventInput(
     /** Linked contacts; `null` (field missing) leaves them unchanged, a list replaces them (empty = none) */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("contact_ids") val contactIds: List<String>? = null,
+    /** Client-chosen ID of a new item (the server returns the existing one on a retry); not sent when changing */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val id: String? = null,
 )
 
 /** Single occurrence of an event (series are expanded by the server) */
@@ -317,6 +320,9 @@ data class ContactInput(
     val categories: List<String>? = null,
     /** New photo as a data: URL, `""` removes it, `null` leaves it unchanged */
     val photo: String? = null,
+    /** Client-chosen ID of a new item (the server returns the existing one on a retry); not sent when changing */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val id: String? = null,
 )
 
 @Serializable
@@ -413,6 +419,9 @@ data class TaskInput(
     /** IANA time zone for the recurrence; `null` is not sent and keeps it (new tasks: UTC) */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val timezone: String? = null,
+    /** Client-chosen ID of a new item (the server returns the existing one on a retry); not sent when changing */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val id: String? = null,
 )
 
 @Serializable

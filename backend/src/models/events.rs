@@ -103,6 +103,16 @@ pub struct EventInput {
     pub contact_ids: Option<Vec<String>>,
 }
 
+/// An event to create: like [`EventInput`], plus an optional client-chosen ID.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EventCreateInput {
+    /// Makes the create idempotent: must be a UUID; if an own event with this ID exists, it is returned
+    /// unchanged (a retry after a lost response); an ID of someone else's data gives `409`.
+    pub id: Option<String>,
+    #[serde(flatten)]
+    pub event: EventInput,
+}
+
 /// A concrete occurrence of an event in the requested range.
 /// Recurring events produce one entry per recurrence.
 #[derive(Debug, Serialize, ToSchema)]

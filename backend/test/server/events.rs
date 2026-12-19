@@ -71,3 +71,30 @@ async fn link_contacts_to_an_event() {
     let get = app.api(&anna, "GET", &format!("/events/{id}"), Value::Null).await.json();
     assert_eq!(get["contact_ids"], json!([]));
 }
+
+#[tokio::test]
+async fn create_with_client_id_is_idempotent() {
+    let app = TestApp::start().await;
+    let (anna, ben) = (app.user("anna@example.org").await, app.user("ben@example.org").await);
+    let calendar = id_of(&app, &anna, "/calendars", json!({ "name": "Privat" })).await;
+    let new_id = "3f1c2b9e-7a44-4c55-9b0d-1d2e3f4a5b6c";
+    let body = json!({ "id": new_id, "calendar_id": calendar, "title": "Lunch",
+                       "start": "2027-03-01T12:00:00Z", "end": "2027-03-01T13:00:00Z" });
+    for _ in 0..2 {
+        let r = app.api(&anna, "POST", "/events", body.clone()).await;
+        assert_eq!(r.status, 201, "{}", r.body);
+        assert_eq!(r.json()["id"], new_id);
+    }
+    let list =
+        app.api(&anna, "GET", "/events?start=2027-02-01T00:00:00Z&end=2027-04-01T00:00:00Z", Value::Null).await.json();
+    assert_eq!(list.as_array().unwrap().len(), 1);
+
+    // Someone else's ID: generic conflict; invalid IDs are rejected
+    let ben_calendar = id_of(&app, &ben, "/calendars", json!({ "name": "B" })).await;
+    let mut theirs = body.clone();
+    theirs["calendar_id"] = json!(ben_calendar);
+    assert_eq!(app.api(&ben, "POST", "/events", theirs).await.status, 409);
+    let mut bad = body;
+    bad["id"] = json!("not-a-uuid");
+    assert_eq!(app.api(&anna, "POST", "/events", bad).await.status, 400);
+}

@@ -126,8 +126,8 @@ pub async fn for_reminders(on: impl Into<Access<'_>>, user_id: &str, from: &str,
     .await?)
 }
 
-/// Inserts an event or updates it by (`calendar_id`, uid).
-pub async fn upsert(on: impl Into<Access<'_>>, uid: &str, data: &EventData) -> DbResult<String> {
+/// Inserts an event (with the given ID, else a new one) or updates it by (`calendar_id`, uid).
+pub async fn upsert(on: impl Into<Access<'_>>, id: Option<&str>, uid: &str, data: &EventData) -> DbResult<String> {
     let mut c = on.into().acquire().await?;
     let now = time::to_db(time::now());
     let (set_reminders, reminders) = data.reminders_db();
@@ -142,7 +142,7 @@ pub async fn upsert(on: impl Into<Access<'_>>, uid: &str, data: &EventData) -> D
             updated_at = excluded.updated_at
          RETURNING id",
     )
-    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(id.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_string))
     .bind(&data.calendar_id)
     .bind(uid)
     .bind(&data.title)
@@ -248,4 +248,11 @@ pub async fn set_contacts(db: &Db, event_id: &str, ids: &[String]) -> DbResult<(
     }
     tx.commit().await?;
     Ok(())
+}
+
+/// Does a row with this ID exist (of any user)?
+pub async fn exists(on: impl Into<Access<'_>>, id: &str) -> DbResult<bool> {
+    let mut c = on.into().acquire().await?;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE id = ?").bind(id).fetch_one(&mut *c).await?;
+    Ok(n > 0)
 }

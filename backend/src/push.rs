@@ -3,7 +3,7 @@
 //! The server signs every request with its own P-256 key (VAPID). The key is
 //! stored in the data directory on first start; if it changes, all subscriptions become invalid.
 
-use std::{path::Path, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use aes_gcm::{Aes128Gcm, KeyInit, aead::Aead};
 use anyhow::Context;
@@ -63,6 +63,8 @@ impl WebPush {
             // Endpoints come from the browser; redirects are not followed.
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!("Synchaven/", env!("SYNCHAVEN_VERSION")))
+            // Push services are public: names resolving to private addresses (SSRF) are refused.
+            .dns_resolver(Arc::new(crate::subscriptions::fetch::Resolver { allow_private: false }))
             .build()?;
         Ok(Self { key: SigningKey::from(&secret), public_key, subject, client })
     }
@@ -102,7 +104,9 @@ impl WebPush {
             return Ok(Outcome::Gone);
         }
         let text = res.text().await.unwrap_or_default();
-        anyhow::bail!("Push service responded with {status}: {}", text.chars().take(300).collect::<String>())
+        // The body is not part of the error: it is shown to the user and must not leak remote content.
+        tracing::warn!("Push service responded with {status}: {}", text.chars().take(300).collect::<String>());
+        anyhow::bail!("Push service responded with {status}")
     }
 }
 

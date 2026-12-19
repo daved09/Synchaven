@@ -15,7 +15,7 @@ use crate::{
     db::{self, events::EventRow},
     error::{AppError, AppResult},
     events::{self, EventData},
-    models::{Event, EventInput, Occurrence},
+    models::{Event, EventCreateInput, EventInput, Occurrence},
     recurrence, time, validate,
 };
 use utoipa::{IntoParams, ToSchema};
@@ -165,24 +165,38 @@ pub async fn get(State(state): State<AppState>, auth: AuthUser, Path(id): Path<S
 /// Creates an event.
 #[utoipa::path(post, path = "/events", operation_id = "create_event",
     tag = TAG, security(("bearer" = [])),
-    request_body = EventInput,
+    request_body = EventCreateInput,
     responses(
         (status = 201, body = Event),
         (status = 400, body = ErrorBody),
         (status = 401, body = ErrorBody),
         (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
     ))]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
-    Json(input): Json<EventInput>,
+    Json(input): Json<EventCreateInput>,
 ) -> AppResult<(StatusCode, Json<Event>)> {
-    let data = EventData::validate(input)?;
+    let client_id = validate::client_id(input.id.as_deref())?;
+    if let Some(id) = &client_id {
+        // A retry of a create that already succeeded returns the event
+        match db::events::owned(&state.db, &auth.id, id).await {
+            Ok(row) => return Ok((StatusCode::CREATED, Json(row.into()))),
+            Err(_) if db::events::exists(&state.db, id).await? => {
+                return Err(AppError::Conflict(tr!("validation.id_taken")));
+            }
+            Err(_) => {}
+        }
+    }
+    let data = EventData::validate(input.event)?;
     ensure_writable(&owned_calendar(&state, &auth.id, &data.calendar_id).await?)?;
     if let Some(ids) = &data.contact_ids {
         events::check_contacts(&state.db, &auth.id, ids).await?;
     }
-    let id = db::events::upsert(&state.db, &events::new_uid(), &data).await?;
+    let id = db::events::upsert(&state.db, client_id.as_deref(), &events::new_uid(), &data)
+        .await
+        .map_err(|e| if e.is_unique_violation() { AppError::Conflict(tr!("validation.id_taken")) } else { e.into() })?;
     if let Some(ids) = &data.contact_ids {
         events::set_contacts(&state.db, &id, ids).await?;
     }

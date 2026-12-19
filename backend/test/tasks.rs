@@ -3,6 +3,7 @@ use chrono::TimeZone;
 
 fn input(due: Option<chrono::DateTime<chrono::Utc>>, all_day: bool) -> TaskInput {
     TaskInput {
+        id: None,
         list_id: "l".into(),
         title: "  Einkaufen ".into(),
         notes: "Milch\n".into(),

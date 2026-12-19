@@ -301,7 +301,7 @@ class OfflineSync(
     /** Sends a change and returns how the local state has to be adjusted afterwards. */
     private suspend fun send(op: PendingOp): (OfflineData) -> OfflineData = when (op) {
         is PendingOp.CreateEvent -> {
-            val ev = apiCall { api.createEvent(op.input) }
+            val ev = apiCall { api.createEvent(op.input.copy(id = clientId(op.localId))) }
             val f: (OfflineData) -> OfflineData = { d ->
                 d.copy(
                     events = d.events.orEmpty().filterNot { it.id == op.localId } + ev,
@@ -325,7 +325,7 @@ class OfflineSync(
             f
         }
         is PendingOp.CreateContact -> {
-            val c = apiCall { api.createContact(op.input) }
+            val c = apiCall { api.createContact(op.input.copy(id = clientId(op.localId))) }
             store.savePhoto(c.id, c.etag, c.photo ?: op.input.photo)
             val f: (OfflineData) -> OfflineData = { d ->
                 d.copy(
@@ -358,7 +358,7 @@ class OfflineSync(
             f
         }
         is PendingOp.CreateTask -> {
-            val t = apiCall { api.createTask(op.input) }
+            val t = apiCall { api.createTask(op.input.copy(id = clientId(op.localId))) }
             val f: (OfflineData) -> OfflineData = { d ->
                 d.copy(
                     tasks = d.tasks.orEmpty().filterNot { it.id == op.localId } + t,

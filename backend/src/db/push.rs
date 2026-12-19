@@ -3,6 +3,7 @@
 use sqlx::FromRow;
 
 use super::{Access, DbResult};
+use crate::i18n::Language;
 
 /// A subscription as the reminder service needs it.
 #[derive(FromRow)]
@@ -13,6 +14,7 @@ pub struct SubRow {
     pub p256dh: String,
     pub auth: String,
     pub timezone: String,
+    pub language: Language,
 }
 
 /// A browser's subscription.
@@ -87,7 +89,7 @@ pub async fn of_user(on: impl Into<Access<'_>>, user_id: &str) -> DbResult<Vec<(
 pub async fn of_active_users(on: impl Into<Access<'_>>) -> DbResult<Vec<SubRow>> {
     let mut c = on.into().acquire().await?;
     Ok(sqlx::query_as(
-        "SELECT s.id, s.user_id, s.endpoint, s.p256dh, s.auth, s.timezone FROM push_subscriptions s \
+        "SELECT s.id, s.user_id, s.endpoint, s.p256dh, s.auth, s.timezone, u.language FROM push_subscriptions s \
          JOIN users u ON u.id = s.user_id WHERE u.disabled = 0",
     )
     .fetch_all(&mut *c)

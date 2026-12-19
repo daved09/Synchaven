@@ -207,8 +207,9 @@ class LocalApi(
 
     override suspend fun createTask(body: TaskInput): Task {
         validateTask(body)
+        body.id?.let { id -> data().tasks.orEmpty().firstOrNull { it.id == id }?.let { return it } }
         val ts = now()
-        val t = body.toLocalTask(newId(), createdAt = ts)
+        val t = body.toLocalTask(body.id ?: newId(), createdAt = ts)
         edit { d ->
             taskList(d, t.listId)
             validateParent(d, null, body)
@@ -448,7 +449,8 @@ class LocalApi(
     override suspend fun event(id: String): CalEvent = data().events.orEmpty().firstOrNull { it.id == id } ?: notFound()
 
     override suspend fun createEvent(body: EventInput): CalEvent {
-        val ev = validateEvent(body, newId()).let { it.copy(uid = newUid(), reminders = body.applyReminders(null)) }
+        body.id?.let { id -> data().events.orEmpty().firstOrNull { it.id == id }?.let { return it } }
+        val ev = validateEvent(body, body.id ?: newId()).let { it.copy(uid = newUid(), reminders = body.applyReminders(null)) }
         edit { d ->
             ensureWritable(calendar(d, body.calendarId))
             checkContacts(d, ev.contactIds)
@@ -684,7 +686,8 @@ class LocalApi(
 
     override suspend fun createContact(body: ContactInput): Contact {
         data().addressBooks.orEmpty().firstOrNull { it.id == body.addressBookId } ?: bad(R.string.api_contacts_book_not_found)
-        return save(newId(), UUID.randomUUID().toString(), body, previous = null)
+        body.id?.let { id -> data().contacts.orEmpty().firstOrNull { it.id == id }?.let { return it } }
+        return save(body.id ?: newId(), UUID.randomUUID().toString(), body, previous = null)
     }
 
     override suspend fun updateContact(id: String, body: ContactInput): Contact {

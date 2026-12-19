@@ -17,6 +17,16 @@ pub fn name(name: &str) -> AppResult<String> {
     Ok(name.to_string())
 }
 
+/// A client-chosen ID for an idempotent create: `None` if missing, else a valid UUID in canonical form.
+pub fn client_id(id: Option<&str>) -> AppResult<Option<String>> {
+    id.map(|s| {
+        uuid::Uuid::parse_str(s.trim())
+            .map(|u| u.to_string())
+            .map_err(|_| AppError::BadRequest(tr!("validation.invalid_id")))
+    })
+    .transpose()
+}
+
 /// Color in the format `#RRGGBB` (upper case); `None` if missing or empty.
 pub fn color(color: Option<&str>) -> AppResult<Option<String>> {
     match color.map(str::trim) {

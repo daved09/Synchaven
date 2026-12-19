@@ -3,7 +3,12 @@
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
-const LOCALE = 'de-DE'
+const TEXTS = {
+  en: { locale: 'en-US', today: 'Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday', allDay: '(all day)', due: 'Due' },
+  de: { locale: 'de-DE', today: 'Heute', tomorrow: 'Morgen', yesterday: 'Gestern', allDay: '(ganztägig)', due: 'Fällig' },
+}
+// Language chosen by the server; older payloads have none, so the browser language decides.
+let T = TEXTS.en
 const pad = (n) => String(n).padStart(2, '0')
 const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
@@ -19,19 +24,19 @@ function dayLabel(d) {
   const day = new Date(d)
   day.setHours(0, 0, 0, 0)
   const diff = Math.round((day - today) / 86400000)
-  if (diff === 0) return 'Heute'
-  if (diff === 1) return 'Morgen'
-  if (diff === -1) return 'Gestern'
-  return d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' })
+  if (diff === 0) return T.today
+  if (diff === 1) return T.tomorrow
+  if (diff === -1) return T.yesterday
+  return d.toLocaleDateString(T.locale, { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-const time = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })
+const time = (d) => d.toLocaleTimeString(T.locale, { hour: '2-digit', minute: '2-digit' })
 
 function describe(p) {
   const start = localDate(p.start, p.all_day)
   let when
   if (p.all_day) {
-    when = `${dayLabel(start)} (ganztägig)`
+    when = `${dayLabel(start)} ${T.allDay}`
   } else {
     const end = new Date(p.end)
     const sameDay = dayKey(start) === dayKey(end)
@@ -49,6 +54,10 @@ self.addEventListener('push', (event) => {
   } catch {
     p = { title: 'Synchaven', body: event.data ? event.data.text() : '' }
   }
+  const lang = TEXTS[p.lang] ? p.lang : self.navigator.language.startsWith('de') ? 'de' : 'en'
+  // Same rule as the web UI (src/i18n.ts): the browser's variant of the language (en-GB, de-AT …)
+  const variant = (self.navigator.languages ?? []).find((l) => l.split('-')[0] === lang)
+  T = { ...TEXTS[lang], locale: variant ?? TEXTS[lang].locale }
   const title = p.title || 'Synchaven'
   let options
   if (p.type === 'reminder') {
@@ -61,7 +70,7 @@ self.addEventListener('push', (event) => {
     }
   } else if (p.type === 'task') {
     const due = localDate(p.due, p.all_day)
-    const when = p.all_day ? `Fällig: ${dayLabel(due)}` : `Fällig: ${dayLabel(due)}, ${time(due)}`
+    const when = p.all_day ? `${T.due}: ${dayLabel(due)}` : `${T.due}: ${dayLabel(due)}, ${time(due)}`
     options = {
       body: p.notes ? `${when}\n${p.notes}` : when,
       tag: p.tag,

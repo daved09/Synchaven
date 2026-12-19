@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use utoipa::ToSchema;
 
-use super::{create, load, verify_password};
+use super::{create, load, verify_password, verify_unknown_account};
 use crate::{
     AppState,
     db::{self, Db, users::UserRow},
@@ -63,20 +63,20 @@ pub async fn register(state: &AppState, input: Registration) -> AppResult<UserRo
 /// account exists; that an account is disabled is only revealed after the correct password.
 pub async fn sign_in(state: &AppState, email: &str, password: &str, code: Option<&str>) -> AppResult<UserRow> {
     let email = email.trim().to_lowercase();
-    // Before anything else – also for unknown addresses
-    if let Err(wait) = state.login_throttle.check(&email) {
+    // Counts the attempt right away, before the slow check. Before anything else – also for unknown addresses
+    if let Err(wait) = state.login_throttle.try_attempt(&email) {
         tracing::warn!("Sign-in refused: too many failed attempts for this email address");
         return Err(AppError::TooManyRequests(tr!("auth.too_many_attempts", minutes = crate::throttle::minutes(wait))));
     }
     let user = db::users::by_email(&state.db, &email).await?;
-    let ok = match &user {
-        Some(u) => verify_password(password, &u.password_hash).await,
-        None => false,
+    let ok = if let Some(u) = &user {
+        verify_password(password, &u.password_hash).await
+    } else {
+        verify_unknown_account(password).await;
+        false
     };
     if ok {
         state.login_throttle.success(&email);
-    } else {
-        state.login_throttle.failure(&email);
     }
     match user {
         Some(u) if ok && u.disabled => {

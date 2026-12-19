@@ -114,6 +114,10 @@ impl From<TaskRow> for Task {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct TaskInput {
+    /// Only for creating: makes the create idempotent. Must be a UUID; if an own task with this ID exists, it
+    /// is returned unchanged (a retry after a lost response); an ID of someone else's data gives `409`.
+    /// Ignored when changing a task.
+    pub id: Option<String>,
     pub list_id: String,
     pub title: String,
     #[serde(default)]

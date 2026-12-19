@@ -83,12 +83,11 @@ fn too_many_failures_block_further_attempts() {
     let limiter = AttemptLimiter::default();
     let user = "totp-test-user";
     for _ in 0..MAX_FAILURES {
-        assert!(limiter.check(user).is_ok());
-        limiter.record(user, false);
+        assert!(limiter.try_attempt(user).is_ok());
     }
-    assert!(matches!(limiter.check(user), Err(AppError::TooManyRequests(_))));
+    assert!(matches!(limiter.try_attempt(user), Err(AppError::TooManyRequests(_))));
     // Other accounts are not affected
-    assert!(limiter.check("other-user").is_ok());
-    limiter.record(user, true);
-    assert!(limiter.check(user).is_ok());
+    assert!(limiter.try_attempt("other-user").is_ok());
+    limiter.reset(user);
+    assert!(limiter.try_attempt(user).is_ok());
 }

@@ -6,16 +6,16 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Duration, Utc};
 use serde::Deserialize;
-use sqlx::{QueryBuilder, Sqlite};
 
 use super::calendars::{ensure_writable, owned_calendar};
 use crate::{
     AppState,
     auth::AuthUser,
     birthdays,
+    db::{self, events::EventRow},
     error::{AppError, AppResult},
-    events::{self, EventData, LINKED_CONTACTS},
-    models::{Event, EventInput, EventRow, Occurrence},
+    events::{self, EventData},
+    models::{Event, EventInput, Occurrence},
     recurrence, time, validate,
 };
 use utoipa::{IntoParams, ToSchema};
@@ -32,14 +32,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 async fn owned_event(state: &AppState, user_id: &str, id: &str) -> AppResult<EventRow> {
-    sqlx::query_as::<_, EventRow>(&format!(
-        "SELECT e.*, {LINKED_CONTACTS} FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE e.id = ? AND c.user_id = ?"
-    ))
-    .bind(id)
-    .bind(user_id)
-    .fetch_optional(&state.db)
-    .await?
-    .ok_or(AppError::NotFound)
+    Ok(db::events::owned(&state.db, user_id, id).await?)
 }
 
 /// Like `owned_event`, but only for events that may be edited by hand.
@@ -89,14 +82,6 @@ pub async fn list(
     }
     let (from, to) = (time::to_db(q.start), time::to_db(q.end));
 
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
-        "SELECT e.*, {LINKED_CONTACTS} FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.user_id = "
-    ));
-    qb.push_bind(&auth.id);
-    qb.push(" AND e.start_at < ").push_bind(&to);
-    qb.push(" AND (e.rrule IS NOT NULL OR e.end_at > ").push_bind(&from);
-    qb.push(" OR e.start_at >= ").push_bind(&from).push(")");
-
     let ids: Vec<String> = q
         .calendar_ids
         .as_deref()
@@ -106,22 +91,8 @@ pub async fn list(
         .filter(|s| !s.is_empty())
         .map(String::from)
         .collect();
-    if !ids.is_empty() {
-        qb.push(" AND e.calendar_id IN (");
-        let mut sep = qb.separated(", ");
-        for id in &ids {
-            sep.push_bind(id);
-        }
-        qb.push(")");
-    }
-    if let Some(term) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-        let pattern = validate::like_pattern(term);
-        qb.push(" AND (e.title LIKE ").push_bind(pattern.clone()).push(" ESCAPE '\\'");
-        qb.push(" OR e.description LIKE ").push_bind(pattern.clone()).push(" ESCAPE '\\'");
-        qb.push(" OR e.location LIKE ").push_bind(pattern).push(" ESCAPE '\\')");
-    }
-
-    let rows: Vec<EventRow> = qb.build_query_as().fetch_all(&state.db).await?;
+    let pattern = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(validate::like_pattern);
+    let rows = db::events::in_range(&state.db, &auth.id, &from, &to, &ids, pattern.as_deref()).await?;
 
     let mut out = Vec::new();
     for row in rows {
@@ -174,8 +145,7 @@ pub async fn list_series(
     Path(calendar_id): Path<String>,
 ) -> AppResult<Json<Vec<Event>>> {
     owned_calendar(&state, &auth.id, &calendar_id).await?;
-    let sql = format!("SELECT e.*, {LINKED_CONTACTS} FROM events e WHERE e.calendar_id = ? ORDER BY e.start_at, e.id");
-    let rows: Vec<EventRow> = sqlx::query_as(&sql).bind(&calendar_id).fetch_all(&state.db).await?;
+    let rows = db::events::of_calendar(&state.db, &calendar_id).await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }
 
@@ -212,7 +182,7 @@ pub async fn create(
     if let Some(ids) = &data.contact_ids {
         events::check_contacts(&state.db, &auth.id, ids).await?;
     }
-    let id = events::upsert(&state.db, &events::new_uid(), &data).await?;
+    let id = db::events::upsert(&state.db, &events::new_uid(), &data).await?;
     if let Some(ids) = &data.contact_ids {
         events::set_contacts(&state.db, &id, ids).await?;
     }
@@ -243,32 +213,9 @@ pub async fn update(
     if let Some(ids) = &data.contact_ids {
         events::check_contacts(&state.db, &auth.id, ids).await?;
     }
-    let (set_reminders, reminders) = data.reminders_db();
-    sqlx::query(
-        "UPDATE events SET calendar_id = ?, title = ?, description = ?, location = ?, start_at = ?, end_at = ?,
-         all_day = ?, timezone = ?, rrule = ?, exdates = ?, reminders = CASE WHEN ? THEN ? ELSE reminders END,
-         updated_at = ? WHERE id = ?",
-    )
-    .bind(&data.calendar_id)
-    .bind(&data.title)
-    .bind(&data.description)
-    .bind(&data.location)
-    .bind(time::to_db(data.start))
-    .bind(time::to_db(data.end))
-    .bind(data.all_day)
-    .bind(&data.timezone)
-    .bind(&data.rrule)
-    .bind(data.exdates_json())
-    .bind(set_reminders)
-    .bind(reminders)
-    .bind(time::to_db(time::now()))
-    .bind(&id)
-    .execute(&state.db)
-    .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::Conflict(tr!("event.uid_exists")),
-        _ => e.into(),
-    })?;
+    db::events::update(&state.db, &id, &data)
+        .await
+        .map_err(|e| if e.is_unique_violation() { AppError::Conflict(tr!("event.uid_exists")) } else { e.into() })?;
     if let Some(ids) = &data.contact_ids {
         events::set_contacts(&state.db, &id, ids).await?;
     }
@@ -287,7 +234,7 @@ pub async fn update(
     ))]
 pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<StatusCode> {
     editable_event(&state, &auth.id, &id).await?;
-    sqlx::query("DELETE FROM events WHERE id = ?").bind(&id).execute(&state.db).await?;
+    db::events::delete(&state.db, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -322,11 +269,6 @@ pub async fn add_exdate(
         ev.exdates.push(input.occurrence_start);
         ev.exdates.sort();
     }
-    sqlx::query("UPDATE events SET exdates = ?, updated_at = ? WHERE id = ?")
-        .bind(events::exdates_json(&ev.exdates))
-        .bind(time::to_db(time::now()))
-        .bind(&id)
-        .execute(&state.db)
-        .await?;
+    db::events::set_exdates(&state.db, &id, &events::exdates_json(&ev.exdates)).await?;
     Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
 }

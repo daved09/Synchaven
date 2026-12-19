@@ -3,23 +3,16 @@
 use std::fmt::Write as _;
 
 use chrono::{DateTime, Utc};
-use sqlx::FromRow;
 
 use super::{
     MAX_VCARD,
     auth::DavUser,
     xml::{El, Multistatus, NS_CARD, NS_CS, NS_DAV, QName, esc, parse_xml, qname, render_prop},
 };
-use crate::{contacts::store::AddressBookRow, i18n::tr};
-
-#[derive(Debug, FromRow)]
-pub(super) struct ObjMeta {
-    pub href: String,
-    pub etag: String,
-    pub size: i64,
-    pub updated_at: DateTime<Utc>,
-    pub vcard: Option<String>,
-}
+use crate::{
+    db::contacts::{AddressBookRow, ObjMeta},
+    i18n::tr,
+};
 
 pub(super) enum Res<'a> {
     Root,

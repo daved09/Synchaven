@@ -2,22 +2,9 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, FromRow)]
-pub struct TaskListRow {
-    pub id: String,
-    #[expect(dead_code, reason = "read with `SELECT *`, not used yet")]
-    pub user_id: String,
-    pub name: String,
-    pub color: String,
-    pub visible: bool,
-    pub sort_by: String,
-    pub position: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
+use crate::db::tasks::{TaskListRow, TaskRow};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TaskList {
@@ -74,23 +61,6 @@ pub struct TaskListInput {
     /// `manual` or `due`; if the field is missing, it is kept (new lists: `manual`)
     #[schema(value_type = Option<TaskSortBy>)]
     pub sort_by: Option<String>,
-}
-
-#[derive(Debug, Clone, FromRow)]
-pub struct TaskRow {
-    pub id: String,
-    pub list_id: String,
-    pub parent_id: Option<String>,
-    pub title: String,
-    pub notes: String,
-    pub due_at: Option<DateTime<Utc>>,
-    pub all_day: bool,
-    pub completed_at: Option<DateTime<Utc>>,
-    pub position: i64,
-    pub rrule: Option<String>,
-    pub timezone: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

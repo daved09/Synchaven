@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use rand::{RngCore, TryRngCore};
 use sha2::{Digest, Sha256};
-use sqlx::SqlitePool;
+
+use crate::db::{self, Db, DbResult};
 
 const FILE: &str = "setup_token";
 const ENV: &str = "SETUP_TOKEN";
@@ -22,9 +23,8 @@ pub struct Setup {
 }
 
 /// Is there no account yet (setup pending)?
-pub async fn pending(db: &SqlitePool) -> sqlx::Result<bool> {
-    let any: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM users LIMIT 1").fetch_optional(db).await?;
-    Ok(any.is_none())
+pub async fn pending(db: &Db) -> DbResult<bool> {
+    Ok(!db::users::any_exists(db).await?)
 }
 
 fn from_env() -> Option<String> {
@@ -47,7 +47,7 @@ impl Setup {
 
     /// At startup and whenever the database is empty: makes sure a token exists and shows it in the log;
     /// with accounts present, removes a leftover token file.
-    pub async fn prepare(&self, db: &SqlitePool) -> anyhow::Result<()> {
+    pub async fn prepare(&self, db: &Db) -> anyhow::Result<()> {
         if pending(db).await? {
             if from_env().is_some() {
                 tracing::warn!(

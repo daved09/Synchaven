@@ -85,7 +85,7 @@ async fn sign_in_and_throttling() {
     assert_eq!(r.json()["user"]["id"], user.id.as_str());
     let last_login: Option<String> = sqlx::query_scalar("SELECT last_login_at FROM users WHERE id = ?")
         .bind(&user.id)
-        .fetch_one(&app.state.db)
+        .fetch_one(app.state.db.pool())
         .await
         .unwrap();
     assert!(last_login.is_some());
@@ -100,7 +100,11 @@ async fn sign_in_and_throttling() {
     assert!(r.json()["token"].is_string());
 
     // Disabled accounts learn it only with the correct password
-    sqlx::query("UPDATE users SET disabled = 1 WHERE id = ?").bind(&user.id).execute(&app.state.db).await.unwrap();
+    sqlx::query("UPDATE users SET disabled = 1 WHERE id = ?")
+        .bind(&user.id)
+        .execute(app.state.db.pool())
+        .await
+        .unwrap();
     assert_eq!(login(&app, "anna@example.org", "wrong-password", None).await.status, 401);
     assert_eq!(login(&app, "anna@example.org", "correct-horse", None).await.status, 403);
 
@@ -202,7 +206,11 @@ async fn two_factor_authentication() {
     assert_eq!(login(&app, "anna@example.org", "correct-horse", Some(&recovery[0])).await.status, 401);
     assert_eq!(totp_status(&app, &user).await["recovery_codes_left"], 9);
     // CardDAV only with app passwords while two-factor authentication is on
-    sqlx::query("DELETE FROM app_passwords WHERE user_id = ?").bind(&user.id).execute(&app.state.db).await.unwrap();
+    sqlx::query("DELETE FROM app_passwords WHERE user_id = ?")
+        .bind(&user.id)
+        .execute(app.state.db.pool())
+        .await
+        .unwrap();
     assert_eq!(
         app.dav(&TestUser { app_password: "correct-horse".into(), ..user.clone() }, "PROPFIND", "/dav/", &[], "")
             .await

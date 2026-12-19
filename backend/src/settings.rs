@@ -5,10 +5,11 @@
 
 use std::sync::RwLock;
 
+use crate::{
+    config::Config,
+    db::{self, Db},
+};
 use serde::Serialize;
-use sqlx::SqlitePool;
-
-use crate::config::Config;
 
 const KEY_ALLOW_REGISTRATION: &str = "allow_registration";
 const KEY_TOKEN_TTL_DAYS: &str = "token_ttl_days";
@@ -32,7 +33,7 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
-    pub async fn load(db: &SqlitePool, config: &Config) -> anyhow::Result<Self> {
+    pub async fn load(db: &Db, config: &Config) -> anyhow::Result<Self> {
         let defaults =
             Settings { allow_registration: config.allow_registration, token_ttl_days: config.token_ttl_days };
         let store = Self { current: RwLock::new(defaults.clone()), defaults };
@@ -41,8 +42,8 @@ impl SettingsStore {
     }
 
     /// Reloads the table, e.g. after a database import.
-    pub async fn reload(&self, db: &SqlitePool) -> anyhow::Result<()> {
-        let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings").fetch_all(db).await?;
+    pub async fn reload(&self, db: &Db) -> anyhow::Result<()> {
+        let rows = db::settings::all(db).await?;
         let mut s = self.defaults.clone();
         for (key, value) in rows {
             match key.as_str() {
@@ -70,20 +71,18 @@ impl SettingsStore {
     /// Stores the given values; `None` leaves the value unchanged.
     pub async fn update(
         &self,
-        db: &SqlitePool,
+        db: &Db,
         allow_registration: Option<bool>,
         token_ttl_days: Option<i64>,
     ) -> anyhow::Result<Settings> {
-        let mut tx = crate::db::begin_write(db).await?;
-        let upsert =
-            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+        let mut values = Vec::new();
         if let Some(v) = allow_registration {
-            sqlx::query(upsert).bind(KEY_ALLOW_REGISTRATION).bind(v.to_string()).execute(&mut *tx).await?;
+            values.push((KEY_ALLOW_REGISTRATION, v.to_string()));
         }
         if let Some(v) = token_ttl_days {
-            sqlx::query(upsert).bind(KEY_TOKEN_TTL_DAYS).bind(v.to_string()).execute(&mut *tx).await?;
+            values.push((KEY_TOKEN_TTL_DAYS, v.to_string()));
         }
-        tx.commit().await?;
+        db::settings::store(db, &values).await?;
         self.reload(db).await?;
         Ok(self.get())
     }

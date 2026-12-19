@@ -91,7 +91,7 @@ impl TestApp {
         .bind(email.split('@').next().unwrap())
         .bind(&now)
         .bind(&now)
-        .execute(&self.state.db)
+        .execute(self.state.db.pool())
         .await
         .unwrap();
         let app_password = format!("app-{}", uuid::Uuid::new_v4());
@@ -102,7 +102,7 @@ impl TestApp {
         .bind(&id)
         .bind(crate::totp::hash_code(&app_password))
         .bind(&now)
-        .execute(&self.state.db)
+        .execute(self.state.db.pool())
         .await
         .unwrap();
         let (token, _) = self.state.jwt.issue(&id, 30).unwrap();
@@ -116,7 +116,7 @@ impl TestApp {
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
             .bind(hash)
             .bind(&user.id)
-            .execute(&self.state.db)
+            .execute(self.state.db.pool())
             .await
             .unwrap();
         user
@@ -157,7 +157,7 @@ impl TestApp {
         use base64::Engine;
         let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = ?")
             .bind(&user.id)
-            .fetch_one(&self.state.db)
+            .fetch_one(self.state.db.pool())
             .await
             .unwrap();
         let basic = base64::engine::general_purpose::STANDARD.encode(format!("{email}:{}", user.app_password));

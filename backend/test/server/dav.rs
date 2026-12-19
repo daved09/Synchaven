@@ -154,7 +154,7 @@ async fn uid_conflicts_and_invalid_data() {
         .await;
     assert_eq!(r.status, 201);
     let uid: String = sqlx::query_scalar("SELECT uid FROM contacts WHERE href = 'no%20uid.vcf'")
-        .fetch_one(&app.state.db)
+        .fetch_one(app.state.db.pool())
         .await
         .unwrap();
     assert_eq!(uid, "no uid");

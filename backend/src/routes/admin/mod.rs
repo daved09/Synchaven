@@ -14,6 +14,7 @@ use utoipa_axum::{
 use crate::{
     AppState,
     auth::AuthUser,
+    db,
     error::{AppError, AppResult},
     i18n::tr,
 };
@@ -35,8 +36,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 async fn require_admin(state: &AppState, auth: &AuthUser) -> AppResult<()> {
-    let is_admin: bool =
-        sqlx::query_scalar("SELECT is_admin FROM users WHERE id = ?").bind(&auth.id).fetch_one(&state.db).await?;
+    let is_admin = db::users::is_admin(&state.db, &auth.id).await?;
     if !is_admin {
         return Err(AppError::Forbidden(tr!("admin.only_admins")));
     }

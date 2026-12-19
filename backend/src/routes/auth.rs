@@ -10,8 +10,9 @@ use crate::{
     AppState,
     accounts::{self, ProfileUpdate, Registration},
     auth::AuthUser,
+    db::users::UserRow,
     error::{AppResult, ErrorBody},
-    models::{User, UserRow},
+    models::User,
 };
 
 const TAG: &str = "account";

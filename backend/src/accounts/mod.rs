@@ -17,13 +17,14 @@ pub mod two_factor;
 pub use profile::{ProfileUpdate, update_profile};
 pub use sign_in::{Registration, register, registration_open, sign_in, touch_login};
 
-use sqlx::SqlitePool;
-
 use crate::{
     AppState, auth,
+    db::{
+        self, Access, Db,
+        users::{NewUser, UserRow},
+    },
     error::{AppError, AppResult},
     i18n::{Language, tr, tr_in},
-    models::UserRow,
     time, totp,
 };
 
@@ -63,25 +64,20 @@ pub async fn verify_password(password: &str, hash: &str) -> bool {
 }
 
 /// The account; [`AppError::NotFound`] if it doesn't exist.
-pub async fn load(db: &SqlitePool, id: &str) -> AppResult<UserRow> {
-    Ok(sqlx::query_as::<_, UserRow>("SELECT * FROM users WHERE id = ?").bind(id).fetch_one(db).await?)
+pub async fn load(db: &Db, id: &str) -> AppResult<UserRow> {
+    Ok(db::users::load(db, id).await?)
 }
 
 /// Is the (normalized) address used by an account other than `except_id`?
-pub async fn email_taken(db: &SqlitePool, email: &str, except_id: &str) -> AppResult<bool> {
-    let taken: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE email = ? AND id <> ?")
-        .bind(email)
-        .bind(except_id)
-        .fetch_optional(db)
-        .await?;
-    Ok(taken.is_some())
+pub async fn email_taken(db: &Db, email: &str, except_id: &str) -> AppResult<bool> {
+    Ok(db::users::email_taken(db, email, except_id).await?)
 }
 
 /// Creates an account with its initial data – a calendar, a task list, an address book and the birthday
 /// calendar, named in `lang` – and returns its ID.
 /// `is_admin = None`: it only becomes administrator if it is the first account (initial setup).
 pub async fn create(
-    db: &SqlitePool,
+    db: &Db,
     email: &str,
     name: &str,
     password: &str,
@@ -101,34 +97,17 @@ pub async fn create(
     let hash = hash_password(password).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = time::to_db(time::now());
-    let mut tx = crate::db::begin_write(db).await?;
-    // Initial setup: the first account becomes administrator. The check is part of the INSERT itself,
-    // so two concurrent registrations don't both become administrator.
-    sqlx::query(
-        "INSERT INTO users (id, email, name, password_hash, created_at, updated_at, is_admin, language) \
-         VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, NOT EXISTS (SELECT 1 FROM users)), ?)",
-    )
-    .bind(&id)
-    .bind(&email)
-    .bind(&name)
-    .bind(&hash)
-    .bind(&now)
-    .bind(&now)
-    .bind(is_admin)
-    .bind(lang)
-    .execute(&mut *tx)
-    .await?;
+    let mut tx = db.begin_write().await?;
+    let user = NewUser { id: &id, email: &email, name: &name, password_hash: &hash, is_admin, language: lang };
+    db::users::insert(&mut tx, &user, &now).await?;
     // Every new user gets a default calendar.
-    sqlx::query(
-        "INSERT INTO calendars (id, user_id, name, color, description, visible, created_at, updated_at) \
-         VALUES (?, ?, ?, '#6750A4', '', 1, ?, ?)",
+    db::calendars::insert_default(
+        &mut tx,
+        &uuid::Uuid::new_v4().to_string(),
+        &id,
+        &tr_in!(lang, "calendar.default_name"),
+        &now,
     )
-    .bind(uuid::Uuid::new_v4().to_string())
-    .bind(&id)
-    .bind(tr_in!(lang, "calendar.default_name"))
-    .bind(&now)
-    .bind(&now)
-    .execute(&mut *tx)
     .await?;
     crate::tasks::ensure_list(&mut tx, &id).await?;
     crate::birthdays::ensure_calendar(&mut tx, &id, lang).await?;
@@ -169,10 +148,6 @@ pub async fn require_password_and_code(
 /// Removes all push subscriptions of an account, so its browsers stop receiving reminders (event and task titles).
 /// Called whenever its sessions end – password change, password reset, "sign out everywhere", disabling: a browser
 /// that is still signed in subscribes again on its next start (`refreshPush` in the web UI), a revoked one cannot.
-pub async fn remove_push_subscriptions<'e, E>(db: E, user_id: &str) -> AppResult<u64>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
-{
-    let res = sqlx::query("DELETE FROM push_subscriptions WHERE user_id = ?").bind(user_id).execute(db).await?;
-    Ok(res.rows_affected())
+pub async fn remove_push_subscriptions(on: impl Into<Access<'_>>, user_id: &str) -> AppResult<u64> {
+    Ok(db::push::delete_all_of_user(on, user_id).await?)
 }

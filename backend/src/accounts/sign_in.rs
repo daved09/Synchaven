@@ -1,15 +1,14 @@
 //! Registration and sign-in.
 
 use serde::Deserialize;
-use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 use super::{create, load, verify_password};
 use crate::{
     AppState,
+    db::{self, Db, users::UserRow},
     error::{AppError, AppResult},
     i18n::{self, tr},
-    models::UserRow,
     time, totp,
 };
 
@@ -69,10 +68,7 @@ pub async fn sign_in(state: &AppState, email: &str, password: &str, code: Option
         tracing::warn!("Sign-in refused: too many failed attempts for this email address");
         return Err(AppError::TooManyRequests(tr!("auth.too_many_attempts", minutes = crate::throttle::minutes(wait))));
     }
-    let user = sqlx::query_as::<_, UserRow>("SELECT * FROM users WHERE email = ?")
-        .bind(&email)
-        .fetch_optional(&state.db)
-        .await?;
+    let user = db::users::by_email(&state.db, &email).await?;
     let ok = match &user {
         Some(u) => verify_password(password, &u.password_hash).await,
         None => false,
@@ -110,11 +106,7 @@ pub async fn sign_in(state: &AppState, email: &str, password: &str, code: Option
 }
 
 /// Records the last sign-in (or token refresh) for the user list in the admin page.
-pub async fn touch_login(db: &SqlitePool, id: &str) -> AppResult<()> {
-    sqlx::query("UPDATE users SET last_login_at = ? WHERE id = ?")
-        .bind(time::to_db(time::now()))
-        .bind(id)
-        .execute(db)
-        .await?;
+pub async fn touch_login(db: &Db, id: &str) -> AppResult<()> {
+    db::users::touch_login(db, id, &time::to_db(time::now())).await?;
     Ok(())
 }

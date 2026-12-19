@@ -1,53 +1,31 @@
 //! Reading methods: PROPFIND and REPORT (addressbook-multiget, addressbook-query).
 
+use super::{
+    filter::Filter,
+    paths::{Target, depth, percent_decode},
+    props::{Ctx, PropReq, Res, parse_propfind},
+    xml::{Multistatus, NS_CARD, NS_DAV, parse_xml, precondition},
+};
+use crate::{
+    db::{self, Db, contacts::ObjMeta},
+    error::AppResult,
+    vcard,
+};
 use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use sqlx::SqlitePool;
 
-use super::{
-    filter::Filter,
-    paths::{Target, depth, percent_decode},
-    props::{Ctx, ObjMeta, PropReq, Res, parse_propfind},
-    xml::{Multistatus, NS_CARD, NS_DAV, parse_xml, precondition},
-};
-use crate::{contacts::store as contacts, error::AppResult, vcard};
-
-pub(super) async fn list_objects(db: &SqlitePool, book_id: &str, with_data: bool) -> AppResult<Vec<ObjMeta>> {
-    Ok(sqlx::query_as::<_, ObjMeta>(
-        "SELECT href, etag, length(CAST(vcard AS BLOB)) AS size, updated_at,
-                CASE WHEN ? THEN vcard END AS vcard
-         FROM contacts WHERE addressbook_id = ? ORDER BY href",
-    )
-    .bind(with_data)
-    .bind(book_id)
-    .fetch_all(db)
-    .await?)
+pub(super) async fn list_objects(db: &Db, book_id: &str, with_data: bool) -> AppResult<Vec<ObjMeta>> {
+    Ok(db::contacts::list_objects(db, book_id, with_data).await?)
 }
 
-pub(super) async fn find_object(
-    db: &SqlitePool,
-    book_id: &str,
-    name: &str,
-    with_data: bool,
-) -> AppResult<Option<ObjMeta>> {
-    let decoded = percent_decode(name);
-    Ok(sqlx::query_as::<_, ObjMeta>(
-        "SELECT href, etag, length(CAST(vcard AS BLOB)) AS size, updated_at,
-                CASE WHEN ? THEN vcard END AS vcard
-         FROM contacts WHERE addressbook_id = ? AND (href = ? OR href = ?) LIMIT 1",
-    )
-    .bind(with_data)
-    .bind(book_id)
-    .bind(name)
-    .bind(&decoded)
-    .fetch_optional(db)
-    .await?)
+pub(super) async fn find_object(db: &Db, book_id: &str, name: &str, with_data: bool) -> AppResult<Option<ObjMeta>> {
+    Ok(db::contacts::find_object(db, book_id, name, &percent_decode(name), with_data).await?)
 }
 
 pub(super) async fn propfind(
-    db: &SqlitePool,
+    db: &Db,
     ctx: &Ctx<'_>,
     target: &Target,
     path: &str,
@@ -68,13 +46,13 @@ pub(super) async fn propfind(
         Target::Home(_) => {
             ctx.respond(&mut ms, &ctx.home(), &Res::Home, &req);
             if depth > 0 {
-                for b in contacts::list_books(db, &ctx.user.id).await? {
+                for b in db::contacts::list_books(db, &ctx.user.id).await? {
                     ctx.respond(&mut ms, &ctx.book(&b.id), &Res::Book(&b), &req);
                 }
             }
         }
         Target::Book(_, id) => {
-            let book = contacts::owned_book(db, &ctx.user.id, id).await?;
+            let book = db::contacts::owned_book(db, &ctx.user.id, id).await?;
             let base = ctx.book(&book.id);
             ctx.respond(&mut ms, &base, &Res::Book(&book), &req);
             if depth > 0 {
@@ -84,7 +62,7 @@ pub(super) async fn propfind(
             }
         }
         Target::Object(_, b, name) => {
-            let book = contacts::owned_book(db, &ctx.user.id, b).await?;
+            let book = db::contacts::owned_book(db, &ctx.user.id, b).await?;
             let Some(o) = find_object(db, &book.id, name, req.wants_data()).await? else {
                 return Ok(StatusCode::NOT_FOUND.into_response());
             };
@@ -97,8 +75,8 @@ pub(super) async fn propfind(
 
 // ---------- REPORT ----------
 
-pub(super) async fn report(db: &SqlitePool, ctx: &Ctx<'_>, book_id: &str, body: &[u8]) -> AppResult<Response> {
-    let book = contacts::owned_book(db, &ctx.user.id, book_id).await?;
+pub(super) async fn report(db: &Db, ctx: &Ctx<'_>, book_id: &str, body: &[u8]) -> AppResult<Response> {
+    let book = db::contacts::owned_book(db, &ctx.user.id, book_id).await?;
     let base = ctx.book(&book.id);
     let Some(root) = parse_xml(body) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());

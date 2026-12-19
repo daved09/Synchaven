@@ -10,7 +10,7 @@ use chrono::{Duration, Utc};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 
-use crate::{AppState, error::AppError};
+use crate::{AppState, db, error::AppError};
 
 pub struct JwtKeys {
     encoding: EncodingKey,
@@ -102,11 +102,7 @@ impl FromRequestParts<AppState> for AuthUser {
 
         // Make sure the user still exists (e.g. after deletion), is not disabled
         // and the token has not been revoked by "sign out everywhere" or a password reset.
-        let row: Option<(bool, Option<i64>)> =
-            sqlx::query_as("SELECT disabled, tokens_valid_after FROM users WHERE id = ?")
-                .bind(&id)
-                .fetch_optional(&state.db)
-                .await?;
+        let row = db::users::session_state(&state.db, &id).await?;
         match row {
             None => Err(AppError::Unauthorized(tr!("auth.user_gone"))),
             Some((true, _)) => Err(AppError::Unauthorized(tr!("auth.account_disabled"))),

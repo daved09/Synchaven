@@ -18,7 +18,8 @@ use anyhow::{Context, bail};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use rand::{RngCore, TryRngCore};
 use sha2::{Digest, Sha256};
-use sqlx::SqlitePool;
+
+use crate::db::{self, Db};
 
 const PREFIX: &str = "v1:";
 const NONCE_LEN: usize = 12;
@@ -104,21 +105,11 @@ pub fn is_encrypted(stored: &str) -> bool {
 }
 
 /// Encrypts TOTP secrets that are still stored as plaintext (older versions, imports); returns their number.
-pub async fn encrypt_plaintext(db: &SqlitePool, secrets: &SecretBox) -> anyhow::Result<u64> {
-    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT id, totp_secret, totp_pending_secret FROM users \
-         WHERE (totp_secret IS NOT NULL AND totp_secret NOT LIKE 'v1:%') \
-            OR (totp_pending_secret IS NOT NULL AND totp_pending_secret NOT LIKE 'v1:%')",
-    )
-    .fetch_all(db)
-    .await?;
+pub async fn encrypt_plaintext(db: &Db, secrets: &SecretBox) -> anyhow::Result<u64> {
+    let rows = db::users::plaintext_totp_secrets(db).await?;
     let seal = |id: &str, v: Option<String>| v.map(|v| if is_encrypted(&v) { v } else { secrets.encrypt(id, &v) });
     for (id, secret, pending) in &rows {
-        sqlx::query("UPDATE users SET totp_secret = ?, totp_pending_secret = ? WHERE id = ?")
-            .bind(seal(id, secret.clone()))
-            .bind(seal(id, pending.clone()))
-            .bind(id)
-            .execute(db)
+        db::users::set_totp_secrets(db, id, seal(id, secret.clone()).as_deref(), seal(id, pending.clone()).as_deref())
             .await?;
     }
     Ok(rows.len() as u64)

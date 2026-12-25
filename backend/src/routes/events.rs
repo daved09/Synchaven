@@ -12,7 +12,7 @@ use crate::{
     AppState,
     auth::AuthUser,
     birthdays,
-    db::{self, events::EventRow},
+    db::{self, Access, events::EventRow},
     error::{AppError, AppResult},
     events::{self, EventData},
     models::{Event, EventCreateInput, EventInput, Occurrence},
@@ -31,13 +31,13 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(list, create)).routes(routes!(get, update, delete)).routes(routes!(add_exdate))
 }
 
-async fn owned_event(state: &AppState, user_id: &str, id: &str) -> AppResult<EventRow> {
-    Ok(db::events::owned(&state.db, user_id, id).await?)
+async fn owned_event(on: impl Into<Access<'_>>, user_id: &str, id: &str) -> AppResult<EventRow> {
+    Ok(db::events::owned(on, user_id, id).await?)
 }
 
 /// Like `owned_event`, but only for events that may be edited by hand.
-async fn editable_event(state: &AppState, user_id: &str, id: &str) -> AppResult<EventRow> {
-    let row = owned_event(state, user_id, id).await?;
+async fn editable_event(on: impl Into<Access<'_>>, user_id: &str, id: &str) -> AppResult<EventRow> {
+    let row = owned_event(on, user_id, id).await?;
     if row.contact_id.is_some() {
         return Err(AppError::BadRequest(tr!("event.birthday_read_only")));
     }
@@ -159,7 +159,7 @@ pub async fn list_series(
         (status = 404, body = ErrorBody),
     ))]
 pub async fn get(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<Json<Event>> {
-    Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
+    Ok(Json(owned_event(&state.db, &auth.id, &id).await?.into()))
 }
 
 /// Creates an event.
@@ -179,28 +179,32 @@ pub async fn create(
     Json(input): Json<EventCreateInput>,
 ) -> AppResult<(StatusCode, Json<Event>)> {
     let client_id = validate::client_id(input.id.as_deref())?;
+    // Checks and both writes (event, contacts) in one transaction
+    let mut tx = state.db.begin_write().await?;
     if let Some(id) = &client_id {
         // A retry of a create that already succeeded returns the event
-        match db::events::owned(&state.db, &auth.id, id).await {
+        match db::events::owned(&mut tx, &auth.id, id).await {
             Ok(row) => return Ok((StatusCode::CREATED, Json(row.into()))),
-            Err(_) if db::events::exists(&state.db, id).await? => {
+            Err(_) if db::events::exists(&mut tx, id).await? => {
                 return Err(AppError::Conflict(tr!("validation.id_taken")));
             }
             Err(_) => {}
         }
     }
     let data = EventData::validate(input.event)?;
-    ensure_writable(&owned_calendar(&state, &auth.id, &data.calendar_id).await?)?;
+    ensure_writable(&db::calendars::owned(&mut tx, &auth.id, &data.calendar_id).await?)?;
     if let Some(ids) = &data.contact_ids {
-        events::check_contacts(&state.db, &auth.id, ids).await?;
+        events::check_contacts(&mut tx, &auth.id, ids).await?;
     }
-    let id = db::events::upsert(&state.db, client_id.as_deref(), &events::new_uid(), &data)
+    let id = db::events::upsert(&mut tx, client_id.as_deref(), &events::new_uid(), &data)
         .await
         .map_err(|e| if e.is_unique_violation() { AppError::Conflict(tr!("validation.id_taken")) } else { e.into() })?;
     if let Some(ids) = &data.contact_ids {
-        events::set_contacts(&state.db, &id, ids).await?;
+        events::set_contacts(&mut tx, &id, ids).await?;
     }
-    Ok((StatusCode::CREATED, Json(owned_event(&state, &auth.id, &id).await?.into())))
+    let row = owned_event(&mut tx, &auth.id, &id).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(row.into())))
 }
 
 /// Changes an event. Birthday events and events of subscriptions are read-only (`400`).
@@ -221,19 +225,22 @@ pub async fn update(
     Path(id): Path<String>,
     Json(input): Json<EventInput>,
 ) -> AppResult<Json<Event>> {
-    editable_event(&state, &auth.id, &id).await?;
+    let mut tx = state.db.begin_write().await?;
+    editable_event(&mut tx, &auth.id, &id).await?;
     let data = EventData::validate(input)?;
-    ensure_writable(&owned_calendar(&state, &auth.id, &data.calendar_id).await?)?;
+    ensure_writable(&db::calendars::owned(&mut tx, &auth.id, &data.calendar_id).await?)?;
     if let Some(ids) = &data.contact_ids {
-        events::check_contacts(&state.db, &auth.id, ids).await?;
+        events::check_contacts(&mut tx, &auth.id, ids).await?;
     }
-    db::events::update(&state.db, &id, &data)
+    db::events::update(&mut tx, &id, &data)
         .await
         .map_err(|e| if e.is_unique_violation() { AppError::Conflict(tr!("event.uid_exists")) } else { e.into() })?;
     if let Some(ids) = &data.contact_ids {
-        events::set_contacts(&state.db, &id, ids).await?;
+        events::set_contacts(&mut tx, &id, ids).await?;
     }
-    Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
+    let row = owned_event(&mut tx, &auth.id, &id).await?;
+    tx.commit().await?;
+    Ok(Json(row.into()))
 }
 
 /// Deletes an event (a series as a whole). Read-only events cannot be deleted (`400`).
@@ -247,7 +254,7 @@ pub async fn update(
         (status = 404, body = ErrorBody),
     ))]
 pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Path<String>) -> AppResult<StatusCode> {
-    editable_event(&state, &auth.id, &id).await?;
+    editable_event(&state.db, &auth.id, &id).await?;
     db::events::delete(&state.db, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -275,7 +282,9 @@ pub async fn add_exdate(
     Path(id): Path<String>,
     Json(input): Json<ExdateInput>,
 ) -> AppResult<Json<Event>> {
-    let mut ev: Event = editable_event(&state, &auth.id, &id).await?.into();
+    // Read, change and write in one transaction, so parallel removals don't overwrite each other
+    let mut tx = state.db.begin_write().await?;
+    let mut ev: Event = editable_event(&mut tx, &auth.id, &id).await?.into();
     if ev.rrule.is_none() {
         return Err(AppError::BadRequest(tr!("event.not_recurring")));
     }
@@ -283,6 +292,8 @@ pub async fn add_exdate(
         ev.exdates.push(input.occurrence_start);
         ev.exdates.sort();
     }
-    db::events::set_exdates(&state.db, &id, &events::exdates_json(&ev.exdates)).await?;
-    Ok(Json(owned_event(&state, &auth.id, &id).await?.into()))
+    db::events::set_exdates(&mut tx, &id, &events::exdates_json(&ev.exdates)).await?;
+    let row = owned_event(&mut tx, &auth.id, &id).await?;
+    tx.commit().await?;
+    Ok(Json(row.into()))
 }

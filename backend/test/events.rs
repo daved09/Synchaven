@@ -46,6 +46,12 @@ fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(ToString::to_string).collect()
 }
 
+async fn link(db: &crate::db::Db, event_id: &str, ids: &[String]) {
+    let mut tx = db.begin_write().await.unwrap();
+    set_contacts(&mut tx, event_id, ids).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
 async fn rev(db: &crate::db::Db, user: &str) -> i64 {
     sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(user).fetch_one(db.pool()).await.unwrap()
 }
@@ -97,20 +103,20 @@ async fn links_are_replaced_and_keep_their_order() {
     let db = db().await;
     assert_eq!(event(&db, "e1").await.contact_ids, Vec::<String>::new());
 
-    set_contacts(&db, "e1", &ids(&["ben", "anna"])).await.unwrap();
+    link(&db, "e1", &ids(&["ben", "anna"])).await;
     assert_eq!(event(&db, "e1").await.contact_ids, ["ben", "anna"]);
 
-    set_contacts(&db, "e1", &ids(&["anna"])).await.unwrap();
+    link(&db, "e1", &ids(&["anna"])).await;
     assert_eq!(event(&db, "e1").await.contact_ids, ["anna"]);
 
-    set_contacts(&db, "e1", &[]).await.unwrap();
+    link(&db, "e1", &[]).await;
     assert_eq!(event(&db, "e1").await.contact_ids, Vec::<String>::new());
 }
 
 #[tokio::test]
 async fn deleting_the_contact_or_the_event_removes_the_link() {
     let db = db().await;
-    set_contacts(&db, "e1", &ids(&["anna", "ben"])).await.unwrap();
+    link(&db, "e1", &ids(&["anna", "ben"])).await;
 
     sqlx::query("DELETE FROM contacts WHERE id = 'anna'").execute(db.pool()).await.unwrap();
     assert_eq!(event(&db, "e1").await.contact_ids, ["ben"]);
@@ -124,10 +130,10 @@ async fn deleting_the_contact_or_the_event_removes_the_link() {
 async fn linking_counts_as_a_change_of_the_owner() {
     let db = db().await;
     let (before, other) = (rev(&db, "u1").await, rev(&db, "u2").await);
-    set_contacts(&db, "e1", &ids(&["anna"])).await.unwrap();
+    link(&db, "e1", &ids(&["anna"])).await;
     let after_link = rev(&db, "u1").await;
     assert!(after_link > before);
-    set_contacts(&db, "e1", &[]).await.unwrap();
+    link(&db, "e1", &[]).await;
     assert!(rev(&db, "u1").await > after_link);
     assert_eq!(rev(&db, "u2").await, other);
 }
@@ -135,7 +141,7 @@ async fn linking_counts_as_a_change_of_the_owner() {
 #[tokio::test]
 async fn queries_without_the_column_have_no_links() {
     let db = db().await;
-    set_contacts(&db, "e1", &ids(&["anna"])).await.unwrap();
+    link(&db, "e1", &ids(&["anna"])).await;
     // e.g. iCalendar export, reminders: they don't select the linked contacts
     let ev: Event = sqlx::query_as::<_, crate::db::events::EventRow>("SELECT * FROM events WHERE id = 'e1'")
         .fetch_one(db.pool())

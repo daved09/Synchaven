@@ -4,6 +4,7 @@
 //! `search` are derived from it ([`rules::index`]). Every write runs in one write transaction that also reads the
 //! rows it changes, so concurrent changes are neither lost nor half applied.
 
+mod photo;
 mod rules;
 
 use serde::Deserialize;
@@ -20,6 +21,7 @@ use crate::{
     vcard::{self, Card, ContactData},
 };
 
+pub use photo::shrink as shrink_photo;
 pub use rules::{etag_of, index};
 
 /// Every user has at least one address book (the first one named in the user's language).
@@ -135,12 +137,18 @@ pub async fn import_book(db: &Db, user_id: &str, id: &str, text: &str) -> AppRes
     let lang = db::users::language(db, user_id).await?;
     let unnamed = crate::i18n::tr_in!(lang, "contacts.unnamed");
     let mut summary = ImportSummary { created: 0, updated: 0, unchanged: 0, skipped: Vec::new() };
-    let mut tx = db.begin_write().await?;
+    // Before the transaction, so scaling photos doesn't block other writes
+    let mut prepared = Vec::with_capacity(cards.len());
     for card in cards {
         // Cards without a UID (e.g. vCard 2.1 exports from phones) get a UID derived from
         // their content, so importing the same file again doesn't create duplicates.
         let uid = rules::stable_uid(&card);
-        let card = vcard::normalize_import(card, || uid, &unnamed);
+        let mut card = vcard::normalize_import(card, || uid, &unnamed);
+        shrink_photo(&mut card).await;
+        prepared.push(card);
+    }
+    let mut tx = db.begin_write().await?;
+    for card in prepared {
         let text = card.serialize();
         let idx = rules::index(&card, "");
         if idx.uid.len() > rules::MAX_UID {
@@ -218,7 +226,7 @@ pub async fn create(db: &Db, user_id: &str, input: ContactInput) -> AppResult<Co
     let client_id = validate::client_id(input.id.as_deref())?;
     store::owned_book(db, user_id, &input.addressbook_id).await?;
     let book_id = input.addressbook_id.clone();
-    let photo = input.photo.clone();
+    let photo = rules::prepare_photo(input.photo.clone()).await?;
     let data = rules::validate_contact(input.data(&[]))?;
     let uid = rules::new_uid();
     let mut card = vcard::create(&uid, &data, time::now());
@@ -245,12 +253,13 @@ pub async fn create(db: &Db, user_id: &str, input: ContactInput) -> AppResult<Co
 /// Applies the changes from the web UI to the stored card (see [`vcard::apply`]), possibly moving it to another
 /// of the user's address books.
 pub async fn update(db: &Db, user_id: &str, id: &str, input: ContactInput) -> AppResult<ContactRow> {
+    let photo = rules::prepare_photo(input.photo.clone()).await?;
     // Read inside the write transaction, so a concurrent change cannot slip in between reading and writing
     let mut tx = db.begin_write().await?;
     let row = store::owned_contact(&mut tx, user_id, id).await?;
     let mut card = card_of(&row);
     let old = vcard::extract(&card);
-    rules::apply_photo(&mut card, input.photo.as_deref())?;
+    rules::apply_photo(&mut card, photo.as_deref())?;
     let target = input.addressbook_id.clone();
     let new = rules::validate_contact(input.data(&old.categories))?;
     vcard::apply(&mut card, &old, &new);

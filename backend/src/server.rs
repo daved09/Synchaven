@@ -9,6 +9,7 @@ use axum::{
     routing::{any, get_service},
 };
 use tower_http::{
+    compression::{CompressionLayer, DefaultPredicate, Predicate, predicate::NotForContentType},
     cors::{Any, CorsLayer},
     services::{ServeDir, ServeFile},
     trace::TraceLayer,
@@ -19,9 +20,10 @@ use crate::{config::Config, dav, i18n, routes, security_headers, state::AppState
 /// The complete application: REST API under `/api`, CardDAV under `/dav` and the web UI for everything else.
 pub fn router(state: AppState) -> Router {
     let config = &state.config;
+    let api = routes::api_router().layer(axum::middleware::from_fn_with_state(state.clone(), routes::revalidate));
     let api = match cors(config) {
-        Some(cors) => routes::api_router().layer(cors),
-        None => routes::api_router(),
+        Some(cors) => api.layer(cors),
+        None => api,
     };
 
     // Single-page app: unknown paths serve index.html.
@@ -42,6 +44,9 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(security_headers::layer))
         .layer(axum::middleware::from_fn(i18n::detect))
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
+        // ETags stay as they are: CardDAV clients compare a GET's ETag with the one from PROPFIND.
+        // WOFF/WOFF2 fonts are compressed already (the prefix covers both).
+        .layer(CompressionLayer::new().compress_when(DefaultPredicate::new().and(NotForContentType::new("font/woff"))))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

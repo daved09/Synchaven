@@ -138,5 +138,19 @@ async fn backup_round_trip() {
         .unwrap();
     assert_eq!(gone, 0, "--replace removes the existing data");
 
+    // Restoring an older export never rewinds the change counter (it is part of the ETags)
+    let rev = || async {
+        sqlx::query_scalar::<_, i64>("SELECT data_rev FROM users WHERE id = ?")
+            .bind(&user.id)
+            .fetch_one(app.state.db.pool())
+            .await
+            .unwrap()
+    };
+    let r = app.api(&user, "POST", "/tasks", json!({ "list_id": lists[0]["id"], "title": "Later" })).await;
+    assert_eq!(r.status, 201);
+    let before = rev().await;
+    crate::backup::import_db(&app.state.db, &parsed, true).await.unwrap();
+    assert!(rev().await > before);
+
     assert!(matches!(crate::backup::parse(b"{}"), Err(crate::backup::ImportError::Invalid(_))));
 }

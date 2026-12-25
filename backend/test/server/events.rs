@@ -98,3 +98,22 @@ async fn create_with_client_id_is_idempotent() {
     bad["id"] = json!("not-a-uuid");
     assert_eq!(app.api(&anna, "POST", "/events", bad).await.status, 400);
 }
+
+#[tokio::test]
+async fn parallel_exdates_are_all_kept() {
+    let app = TestApp::start().await;
+    let anna = app.user("anna@example.org").await;
+    let calendar = id_of(&app, &anna, "/calendars", json!({ "name": "Privat" })).await;
+    let series = json!({ "calendar_id": calendar, "title": "Training", "rrule": "FREQ=WEEKLY",
+                         "start": "2027-03-01T12:00:00Z", "end": "2027-03-01T13:00:00Z" });
+    let id = id_of(&app, &anna, "/events", series).await;
+    let path = format!("/events/{id}/exdates");
+    let remove =
+        |day: u32| app.api(&anna, "POST", &path, json!({ "occurrence_start": format!("2027-03-{day:02}T12:00:00Z") }));
+    let (a, b, c) = tokio::join!(remove(8), remove(15), remove(22));
+    for r in [a, b, c] {
+        assert_eq!(r.status, 200, "{}", r.body);
+    }
+    let event = app.api(&anna, "GET", &format!("/events/{id}"), Value::Null).await.json();
+    assert_eq!(event["exdates"].as_array().unwrap().len(), 3);
+}

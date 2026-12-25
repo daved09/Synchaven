@@ -102,6 +102,38 @@ test.describe('contacts linked to events', () => {
     expect((await (await api.get(`/api/events/${ev.id}`)).json()).contact_ids).toEqual([])
   })
 
+  test('moving one occurrence of a series keeps its reminders and contacts', async ({ page, api }) => {
+    const dora = await createContact(api, 'Dora', 'Ernst')
+    // The 10th is always in the shown month, with a week row below it to drag into
+    const start = `${berlinDate().slice(0, 8)}10T09:00:00Z`
+    const ev = await createEvent(api, 'Piano lesson', { date: start.slice(0, 10) })
+    const put = await api.put(`/api/events/${ev.id}`, {
+      data: { ...ev, rrule: 'FREQ=MONTHLY;COUNT=2', reminders: [15, 60], contact_ids: [dora] },
+    })
+    expect(put.ok(), await put.text()).toBeTruthy()
+
+    await openCalendar(page)
+    const item = page.getByRole('button', { name: 'Piano lesson' })
+    const box = (await item.boundingBox())!
+    const week = (await page.locator('.week').first().boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + week.height, { steps: 5 })
+    await page.mouse.up()
+    await page.getByRole('dialog').filter({ hasText: 'Move recurring event?' }).getByRole('button', { name: 'Move' }).click()
+    await expect(page.getByText('Event moved')).toBeVisible()
+
+    const range = `start=${berlinDate(-40)}T00:00:00Z&end=${berlinDate(80)}T00:00:00Z`
+    const occurrences: { event_id: string }[] = await (await api.get(`/api/events?${range}`)).json()
+    const detachedId = occurrences.find((o) => o.event_id !== ev.id)!.event_id
+    const detached = await (await api.get(`/api/events/${detachedId}`)).json()
+    expect(detached.rrule).toBeNull()
+    expect(detached.reminders).toEqual([15, 60])
+    expect(detached.contact_ids).toEqual([dora])
+    const series = await (await api.get(`/api/events/${ev.id}`)).json()
+    expect(series.exdates.map((d: string) => Date.parse(d))).toEqual([Date.parse(start)])
+  })
+
   test('deleting a contact removes it from its events', async ({ api }) => {
     const carla = await createContact(api, 'Carla', 'Diaz')
     const ev = await createEvent(api, 'Dinner')

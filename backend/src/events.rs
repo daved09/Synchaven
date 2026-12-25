@@ -3,7 +3,7 @@
 use chrono::{DateTime, Duration, Utc};
 
 use crate::{
-    db::{self, Access, Db},
+    db::{self, Access, Tx},
     error::{AppError, AppResult},
     i18n::tr,
     models::EventInput,
@@ -122,8 +122,8 @@ pub async fn check_contacts(on: impl Into<Access<'_>>, user_id: &str, ids: &[Str
 }
 
 /// Replaces the contacts linked to an event (checked with `check_contacts` beforehand).
-pub async fn set_contacts(db: &Db, event_id: &str, ids: &[String]) -> AppResult<()> {
-    Ok(db::events::set_contacts(db, event_id, ids).await?)
+pub async fn set_contacts(tx: &mut Tx, event_id: &str, ids: &[String]) -> AppResult<()> {
+    Ok(db::events::set_contacts(tx, event_id, ids).await?)
 }
 
 pub fn new_uid() -> String {

@@ -71,9 +71,7 @@ export function fmt(d: Date, opts: Intl.DateTimeFormatOptions): string {
   return f.format(d)
 }
 export const fmtTime = (d: Date) => fmt(d, { hour: '2-digit', minute: '2-digit' })
-export const fmtDate = (d: Date) => fmt(d, { day: 'numeric', month: 'long', year: 'numeric' })
 export const fmtDateShort = (d: Date) => fmt(d, { day: '2-digit', month: '2-digit', year: 'numeric' })
-export const fmtWeekdayLong = (d: Date) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })
 
 export function weekdayNames(weekStartsOn: number, style: 'short' | 'narrow' | 'long' = 'short'): string[] {
   const base = startOfWeek(new Date(2026, 0, 7), weekStartsOn)

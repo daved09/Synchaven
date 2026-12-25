@@ -113,3 +113,16 @@ fn recurring_and_all_day_in_local_time() {
     assert_eq!(due(&ev, None, &[-540], berlin, at - Duration::seconds(30), at).len(), 1);
     assert_eq!(due(&ev, None, &[-540], chrono_tz::UTC, at - Duration::seconds(30), at), []);
 }
+
+#[test]
+fn ended_series_are_skipped() {
+    let start = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let from = Utc.with_ymd_and_hms(2026, 3, 10, 0, 0, 0).unwrap();
+    assert!(series_over("FREQ=DAILY;UNTIL=20260301T120000Z", start, from));
+    // Within the slack, open-ended, counted or unreadable: keep
+    for rule in ["FREQ=DAILY;UNTIL=20260309T000000Z", "FREQ=DAILY", "FREQ=DAILY;COUNT=2", "FREQ=DAILY;UNTIL=20260301"] {
+        assert!(!series_over(rule, start, from), "{rule}");
+    }
+    // Ending before its own start: the start still counts
+    assert!(!series_over("FREQ=DAILY;UNTIL=20260101T000000Z", from, from));
+}

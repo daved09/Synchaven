@@ -79,6 +79,10 @@ books, contacts, task lists and tasks, whichever way it is made (REST API, CardD
 calendar). Only compare it for equality: when it differs from the last value, reload the data. The web UI asks for it
 every 15 seconds while it is visible, so changes from other devices show up without reloading the page.
 
+The lists `GET /addressbooks`, `/contacts`, `/events`, `/task-lists` and `/tasks` carry an `ETag` made from this counter
+(`Cache-Control: private, no-cache`): a request with a matching `If-None-Match` is answered with `304` and no body.
+Browsers do this by themselves. `GET /calendars` has none, since a subscription's `synced_at` doesn't count as a change.
+
 ## Account
 
 ### `POST /auth/register` → `201`
@@ -523,6 +527,9 @@ If `addressbook_id` changes, the contact is moved.
 
 Optional `photo`: new photo as a data: URL (`data:image/jpeg;base64,…`), `""` removes the photo. If the field is missing (or
 `null`), the photo stays unchanged.
+
+The server stores large photos scaled down (JPEG, PNG and WebP over 720 pixels or 400 kB, also from vCard import and
+CardDAV), so the `photo` returned can differ from the one sent. A CardDAV `PUT` is then answered without an `ETag`.
 
 `categories`: the contact's categories (vCard `CATEGORIES`, taken over by DAVx⁵ as contact groups), at most 100
 with up to 100 characters each. Leading/trailing whitespace and duplicates (case-insensitive) are removed. If the

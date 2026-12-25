@@ -78,10 +78,18 @@ pub(super) fn validate_contact(mut data: ContactData) -> AppResult<ContactData> 
     Ok(data)
 }
 
+/// Checks the size of a new photo and scales it down if it is large.
+pub(super) async fn prepare_photo(photo: Option<String>) -> AppResult<Option<String>> {
+    let Some(url) = photo else { return Ok(None) };
+    if url.len() > MAX_PHOTO {
+        return Err(AppError::BadRequest(tr!("contacts.photo_too_large")));
+    }
+    Ok(Some(super::photo::shrink_url(url.trim().to_string()).await.unwrap_or(url)))
+}
+
 /// Sets or removes the photo (`None` keeps it, see [`vcard::set_photo`]).
 pub(super) fn apply_photo(card: &mut Card, photo: Option<&str>) -> AppResult<()> {
     match photo {
-        Some(p) if p.len() > MAX_PHOTO => Err(AppError::BadRequest(tr!("contacts.photo_too_large"))),
         Some(p) if !vcard::set_photo(card, p) => Err(AppError::BadRequest(tr!("contacts.photo_format"))),
         _ => Ok(()),
     }

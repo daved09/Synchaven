@@ -449,7 +449,7 @@ class OfflineSync(
                     lastSync = Instant.now().toString(),
                 ).withPending()
             }
-            store.prunePhotos(contacts.map { it.id }.toSet() + store.data.value.contacts.orEmpty().map { it.id })
+            store.prunePhotos(token, contacts.map { it.id }.toSet())
         }
     }
 

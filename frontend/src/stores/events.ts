@@ -90,6 +90,9 @@ export const useEventsStore = defineStore('events', () => {
         timezone: full.timezone,
         rrule: full.rrule,
         exdates: full.exdates,
+        // A detached occurrence keeps the series' reminders and contacts
+        reminders: full.reminders,
+        contact_ids: full.contact_ids,
       }
       if (ev.recurring) {
         // Create first, then exclude: if something fails, a duplicate is more likely than a loss

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/check-i18n.mjs && vite build",
+    "build": "node scripts/check-i18n.mjs && node scripts/check-vuetify.mjs && vite build",
     "typecheck": "vue-tsc --noEmit && tsc -p e2e/tsconfig.json",
     "gen:api": "node scripts/generate-api-types.mjs",
     "check:api": "node scripts/generate-api-types.mjs --check",

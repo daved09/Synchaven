@@ -6,7 +6,7 @@ use super::{Access, DbResult};
 use crate::i18n::Language;
 
 /// A subscription as the reminder service needs it.
-#[derive(FromRow)]
+#[derive(Clone, FromRow)]
 pub struct SubRow {
     pub id: String,
     pub user_id: String,

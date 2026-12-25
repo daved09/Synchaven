@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, QueryBuilder, Sqlite};
 
-use super::{Access, Db, DbError, DbResult};
+use super::{Access, DbError, DbResult, Tx};
 use crate::{events::EventData, time};
 
 #[derive(Debug, Clone, FromRow)]
@@ -234,9 +234,8 @@ pub async fn count_own_contacts(on: impl Into<Access<'_>>, user_id: &str, ids: &
     Ok(found)
 }
 
-/// Replaces the contacts linked to an event, in one transaction.
-pub async fn set_contacts(db: &Db, event_id: &str, ids: &[String]) -> DbResult<()> {
-    let mut tx = db.begin_write().await?;
+/// Replaces the contacts linked to an event.
+pub async fn set_contacts(tx: &mut Tx, event_id: &str, ids: &[String]) -> DbResult<()> {
     sqlx::query("DELETE FROM event_contacts WHERE event_id = ?").bind(event_id).execute(tx.conn()).await?;
     for (position, contact_id) in (0_i64..).zip(ids) {
         sqlx::query("INSERT INTO event_contacts (event_id, contact_id, position) VALUES (?, ?, ?)")
@@ -246,7 +245,6 @@ pub async fn set_contacts(db: &Db, event_id: &str, ids: &[String]) -> DbResult<(
             .execute(tx.conn())
             .await?;
     }
-    tx.commit().await?;
     Ok(())
 }
 

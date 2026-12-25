@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::support::{TestApp, TestUser};
+use super::support::{Reply, TestApp, TestUser};
 
 async fn book(app: &TestApp, user: &TestUser, name: &str) -> String {
     let r = app.api(user, "POST", "/addressbooks", json!({ "name": name })).await;
@@ -235,4 +235,56 @@ async fn create_with_client_id_is_idempotent() {
     let r =
         app.api(&user, "POST", "/contacts", json!({ "id": "nope", "addressbook_id": home, "given_name": "X" })).await;
     assert_eq!(r.status, 400);
+}
+
+#[tokio::test]
+async fn large_photos_are_stored_scaled_down() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let app = TestApp::start().await;
+    let user = app.user("anna@example.org").await;
+    let book_id = book(&app, &user, "B").await;
+    let mut png = Vec::new();
+    image::RgbImage::from_fn(1000, 1000, |x, y| {
+        image::Rgb([(x * y).to_le_bytes()[0], x.to_le_bytes()[0], y.to_le_bytes()[0]])
+    })
+    .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+    .unwrap();
+    let data = STANDARD.encode(png);
+    let photo = format!("data:image/png;base64,{data}");
+    let side = |r: &Reply| {
+        let url = r.json()["photo"].as_str().unwrap().to_string();
+        image::load_from_memory(&STANDARD.decode(url.split_once(',').unwrap().1).unwrap()).unwrap().width()
+    };
+
+    // REST: create and change
+    let input = json!({ "addressbook_id": book_id, "given_name": "Rest", "photo": photo });
+    let r = app.api(&user, "POST", "/contacts", input.clone()).await;
+    assert_eq!((r.status.as_u16(), side(&r)), (201, 720), "{}", r.body);
+    let id = r.json()["id"].as_str().unwrap().to_string();
+    let r = app.api(&user, "PUT", &format!("/contacts/{id}"), input).await;
+    assert_eq!((r.status.as_u16(), side(&r)), (200, 720), "{}", r.body);
+    let too_large = json!({ "addressbook_id": book_id, "given_name": "X", "photo": "A".repeat(5_000_001) });
+    assert_eq!(app.api(&user, "POST", "/contacts", too_large).await.status, 400);
+
+    // Import; the same file again changes nothing
+    let card = |uid: &str| {
+        format!(
+            "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{uid}\r\nX-KEEP:1\r\nPHOTO;ENCODING=b;TYPE=PNG:{data}\r\nEND:VCARD\r\n"
+        )
+    };
+    let import = format!("/addressbooks/{book_id}/import");
+    assert_eq!(app.api_raw(&user, "POST", &import, &card("imported")).await.json()["created"], 1);
+    assert_eq!(app.api_raw(&user, "POST", &import, &card("imported")).await.json()["unchanged"], 1);
+
+    // CardDAV: no ETag, as the card is not stored as sent
+    let url = format!("/dav/addressbooks/{}/{book_id}/dav.vcf", user.id);
+    let r = app.dav(&user, "PUT", &url, &[], &card("dav")).await;
+    assert_eq!((r.status.as_u16(), r.header("etag")), (201, None), "{}", r.body);
+    let stored = app.dav(&user, "GET", &url, &[], "").await;
+    assert!(stored.header("etag").is_some());
+    assert!(stored.body.contains("X-KEEP:1") && stored.body.len() < data.len() / 2);
+
+    let list = app.api(&user, "GET", "/contacts", Value::Null).await.json();
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    assert!(list.as_array().unwrap().iter().all(|c| c["has_photo"] == json!(true)));
 }

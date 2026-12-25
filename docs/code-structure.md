@@ -40,7 +40,8 @@ The backend serves everything from one port: REST API under `/api`, CardDAV unde
   `ALLOW_REGISTRATION`, `CORS_ORIGINS`, `ADMIN_EMAILS`, `SUBSCRIPTIONS_ALLOW_PRIVATE`, `VAPID_SUBJECT`, `JWT_SECRET`.
 - `src/state.rs` – `AppState` (cloned into every handler): `db` (a `Db`, see below), config, JWT keys, CardDAV auth cache, login
   throttle, Web Push, admin settings, log buffer, secret box (TOTP encryption), setup token, subscription fetcher.
-- `src/server.rs` – the axum router (`/api`, `/dav`, SPA fallback), middleware (cache headers, security headers,
+- `src/server.rs` – the axum router (`/api`, `/dav`, SPA fallback), middleware (gzip, `ETag`s of the lists, see
+  `routes::revalidate`, cache headers, security headers,
   language detection, 10 MiB body limit, tracing), starts the background tasks (`reminders::spawn`,
   `subscriptions::spawn`), graceful shutdown.
 
@@ -57,7 +58,7 @@ A REST request goes **route handler → domain module → `db` module**:
    - `tasks/` – `mod.rs` (operations used by the routes, owns the transactions), `rules.rs` (validation, recurrence,
      completion, order).
    - `contacts/` – same split: `mod.rs` (also `insert_contact`/`update_contact`, shared with CardDAV), `rules.rs`
-     (validation, derived columns, ETags).
+     (validation, derived columns, ETags), `photo.rs` (scales large photos down before they are stored).
    - `events.rs` – validation of events (shared by REST, iCal import and subscriptions).
    - `subscriptions/` – subscribed calendars: `fetch.rs` (HTTP; refuses private/loopback addresses), `feed.rs` (parse),
      periodic background refresh.
@@ -107,7 +108,8 @@ applied on start). Add a new numbered file; never edit an existing one. Tables: 
 `task_lists`, `tasks`, `push_subscriptions`, `app_passwords`, `server_state`, `settings`.
 
 `users.data_rev` (migration 0007) is a change counter maintained by **SQL triggers** on the data tables. New tables
-or columns that clients display need matching triggers there, otherwise live sync will not notice the change. Keep
+or columns that clients display need matching triggers there, otherwise live sync will not notice the change and
+the lists' `ETag`s stay the same, so browsers keep showing old data. Keep
 the SQL in `db/` such that the triggers still fire (no `INSERT OR REPLACE`, which deletes and re-inserts the row).
 
 ### Tests
@@ -147,8 +149,10 @@ Tests are in `backend/test/`, not next to the code: each source module includes 
   `eventActions.ts`, `taskActions.ts`, `taskDrag.ts`, `contactImport.ts`, `contactRoute.ts`.
 - `src/utils/` – `date.ts`, `rrule.ts`, `layout.ts` (event overlap layout), `reminders.ts`, `push.ts`, `drag.ts`,
   `draft.ts`, `contact.ts`, `files.ts`, `updates.ts`, `favicon.ts`, `standalone.ts`.
-- `src/plugins/` – `vuetify.ts`, `theme.ts` (dynamic Material 3 colours from a base colour).
-- `src/locales/{en,de}.json` + `src/i18n.ts`; `scripts/check-i18n.mjs` fails the build when keys differ.
+- `src/plugins/` – `vuetify.ts` (registers only the Vuetify components in use: add new ones there, directives too),
+  `theme.ts` (dynamic Material 3 colours from a base colour).
+- `src/locales/{en,de}.json` + `src/i18n.ts`; `scripts/check-i18n.mjs` fails the build when keys differ,
+  `scripts/check-vuetify.mjs` when a `<v-…>` tag is not registered.
 - `public/sw.js` + `manifest.webmanifest` – PWA / push notifications.
 - `e2e/` – Playwright: `tests/*.spec.ts`, `support/server.mjs` starts a real backend.
 
@@ -167,6 +171,8 @@ session/settings.
   `OfflineSync`. `Subtasks.kt` mirrors the backend's subtask rules.
 - `data/offline/` – offline mode: `OfflineData` (mirror + pending changes), `OfflineStore` (per-account cache on
   disk), `PendingOp` (queued changes, temp IDs), `OfflineSync` (transfers them when online).
+  `OfflineFiles` stores it: events, contacts and tasks in files of their own (`events-<n>.json`), only rewritten when
+  changed; replacing `data.json`, which names them, is the commit point.
 - `data/local/` – "local mode" without a server: `LocalApi` implements the API on the local cache; `ICal.kt`,
   `VCard.kt`, `Birthdays.kt` are Kotlin counterparts of the backend modules.
 - `data/store/` – DataStore: `SessionStore`, `SettingsStore`, `AppDataStore`.

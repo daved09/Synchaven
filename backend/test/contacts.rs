@@ -51,7 +51,6 @@ fn photos_are_checked() {
     assert!(apply_photo(&mut card, Some("data:image/png;base64,iVBO")).is_ok());
     assert!(card.get("PHOTO").is_some());
     assert!(apply_photo(&mut card, Some("http://example.org/x.png")).is_err());
-    assert!(apply_photo(&mut card, Some(&"A".repeat(5_000_001))).is_err());
     assert!(apply_photo(&mut card, Some("")).is_ok());
     assert!(card.get("PHOTO").is_none());
 }

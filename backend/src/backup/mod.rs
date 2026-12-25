@@ -169,6 +169,8 @@ pub async fn import_db(db: &Db, export: &Export, replace: bool) -> Result<Import
 async fn import_rows(tx: &mut Tx, export: &Export, replace: bool) -> Result<ImportReport, ImportError> {
     let mut warnings = Vec::new();
     db::backup::defer_foreign_keys(tx).await?;
+    // Read before anything is deleted, see the end of the function
+    let served_rev = db::users::max_data_rev(tx).await?;
     let target_tables = db::backup::tables(tx).await?;
 
     let mut non_empty = Vec::new();
@@ -233,6 +235,9 @@ async fn import_rows(tx: &mut Tx, export: &Export, replace: bool) -> Result<Impo
     }
     let birthdays = db::birthdays::count_events(&mut *tx).await?;
     summary.push(tr!("backup.birthdays_summary", count = birthdays));
+
+    // The import may rewind the change counters; ETags must not repeat. After everything that fires triggers.
+    db::users::raise_data_revs(tx, served_rev + 1).await?;
 
     Ok(ImportReport { summary, warnings })
 }

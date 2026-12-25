@@ -1,4 +1,11 @@
-use axum::{Json, Router, routing::get};
+use axum::{
+    Json, Router,
+    extract::{FromRequestParts, Request, State},
+    http::{HeaderValue, Method, StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+    routing::get,
+};
 use serde::Serialize;
 use std::sync::Arc;
 use utoipa::{
@@ -9,6 +16,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppState,
+    auth::AuthUser,
+    db,
     error::{AppError, AppResult, ErrorBody},
 };
 
@@ -83,6 +92,50 @@ pub fn api_router() -> Router<AppState> {
     documented
         .route("/openapi.json", get(move || async move { Json(spec.as_ref().clone()) }))
         .fallback(|| async { AppError::NotFound })
+}
+
+/// Lists whose whole content is covered by the change counter. Not `/calendars`: a subscription's `synced_at`
+/// deliberately doesn't count as a change (see migration 0007).
+const REVALIDATED: &[&str] = &["/addressbooks", "/contacts", "/events", "/task-lists", "/tasks"];
+
+/// Middleware of the API: the lists in [`REVALIDATED`] carry an `ETag` made of the user's change counter, and a
+/// request with a matching `If-None-Match` is answered `304` without loading anything.
+pub async fn revalidate(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    if req.method() != Method::GET || !REVALIDATED.contains(&req.uri().path()) {
+        return next.run(req).await;
+    }
+    let (mut parts, body) = req.into_parts();
+    // Sign-in first: a revoked token gets `401`, whatever it sends along
+    let user = match AuthUser::from_request_parts(&mut parts, &state).await {
+        Ok(user) => user,
+        Err(e) => return e.into_response(),
+    };
+    // Read before the data, so the tag can only be too old, never too new
+    let rev = match db::users::data_rev(&state.db, &user.id).await {
+        Ok(rev) => rev,
+        Err(e) => return AppError::from(e).into_response(),
+    };
+    let tag = format!("\"{}-{}-{rev}\"", env!("SYNCHAVEN_VERSION"), user.id);
+    let unchanged = parts
+        .headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == tag));
+    let mut res = if unchanged {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        let res = next.run(Request::from_parts(parts, body)).await;
+        if !res.status().is_success() {
+            return res;
+        }
+        res
+    };
+    let headers = res.headers_mut();
+    let etag = HeaderValue::from_str(&format!("W/{tag}")).expect("version, ID and number are ASCII");
+    headers.insert(header::ETAG, etag);
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    headers.append(header::VARY, HeaderValue::from_static("authorization, accept-encoding"));
+    res
 }
 
 #[derive(Serialize, ToSchema)]

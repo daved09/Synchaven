@@ -166,6 +166,17 @@ pub async fn data_rev(on: impl Into<Access<'_>>, id: &str) -> DbResult<i64> {
     Ok(sqlx::query_scalar("SELECT data_rev FROM users WHERE id = ?").bind(id).fetch_one(&mut *c).await?)
 }
 
+/// The highest change counter of all accounts, 0 without accounts.
+pub async fn max_data_rev(tx: &mut Tx) -> DbResult<i64> {
+    Ok(sqlx::query_scalar("SELECT COALESCE(MAX(data_rev), 0) FROM users").fetch_one(tx.conn()).await?)
+}
+
+/// Raises the change counter of every account by `by`.
+pub async fn raise_data_revs(tx: &mut Tx, by: i64) -> DbResult<()> {
+    sqlx::query("UPDATE users SET data_rev = data_rev + ?").bind(by).execute(tx.conn()).await?;
+    Ok(())
+}
+
 /// A new account.
 pub struct NewUser<'a> {
     pub id: &'a str,

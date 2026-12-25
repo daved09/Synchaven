@@ -1,5 +1,7 @@
 //! Methods on single resources: GET of cards and books, PUT and DELETE of cards, MKCOL and PROPPATCH of books.
 
+use std::borrow::Cow;
+
 use axum::{
     body::Body,
     http::{HeaderMap, StatusCode, header},
@@ -171,7 +173,10 @@ pub(super) async fn put_object(
     if cards.len() != 1 {
         return Ok(precondition(StatusCode::FORBIDDEN, "<C:valid-address-data/>"));
     }
-    let card = cards.remove(0);
+    let mut card = cards.remove(0);
+    let shrunk = contacts::shrink_photo(&mut card).await;
+    // Otherwise stored exactly as sent
+    let text = if shrunk { Cow::Owned(card.serialize()) } else { Cow::Borrowed(text) };
     let stem = percent_decode(name);
     let stem = stem.strip_suffix(".vcf").unwrap_or(&stem);
     let idx = contacts::index(&card, stem);
@@ -191,14 +196,18 @@ pub(super) async fn put_object(
     }
     let created = existing.is_none();
     match &existing {
-        Some(row) => contacts::update_contact(&mut tx, row, text, &idx).await?,
+        Some(row) => contacts::update_contact(&mut tx, row, &text, &idx).await?,
         None => {
-            contacts::insert_contact(&mut tx, &book.id, name, text, &idx, None).await?;
+            contacts::insert_contact(&mut tx, &book.id, name, &text, &idx, None).await?;
         }
     }
     tx.commit().await?;
     let code = if created { StatusCode::CREATED } else { StatusCode::NO_CONTENT };
-    Ok((code, [etag_header(&contacts::etag_of(text))], Body::empty()).into_response())
+    if shrunk {
+        // No ETag: the client must fetch the card again, as it isn't stored as sent (RFC 6352, 6.3.2.3)
+        return Ok(code.into_response());
+    }
+    Ok((code, [etag_header(&contacts::etag_of(&text))], Body::empty()).into_response())
 }
 
 pub(super) async fn delete_object(

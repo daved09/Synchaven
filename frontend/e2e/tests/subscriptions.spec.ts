@@ -56,7 +56,11 @@ test.describe('calendar subscriptions', () => {
     const details = page.getByRole('dialog').filter({ hasText: 'Founders Day' })
     await expect(details).toBeVisible()
     await expect(details.getByTitle('Edit')).toHaveCount(0)
-    await page.keyboard.press('Escape')
+    // Right after opening, the dialog may still ignore Escape
+    await expect(async () => {
+      await page.keyboard.press('Escape')
+      await expect(details).toBeHidden({ timeout: 1000 })
+    }).toPass()
 
     // Refreshing picks up changes of the file
     title = 'Founders Day (observed)'

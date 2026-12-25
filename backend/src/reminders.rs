@@ -9,9 +9,10 @@
 //! tasks on the due date at [`TASK_ALL_DAY_MINUTE`] in the recipient's time zone.
 
 use crate::i18n::{Language, tr};
-use std::{collections::HashMap, time::Duration as StdDuration};
+use std::{collections::HashMap, sync::Arc, time::Duration as StdDuration};
+use tokio::task::JoinSet;
 
-use chrono::{DateTime, Datelike, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDateTime, Utc};
 use chrono_tz::Tz;
 use serde_json::json;
 
@@ -62,6 +63,8 @@ pub const TASK_ALL_DAY_MINUTE: i64 = 9 * 60;
 const INTERVAL: StdDuration = StdDuration::from_secs(30);
 /// After a restart, missed reminders are sent retroactively at most this far back.
 const MAX_CATCH_UP: Duration = Duration::minutes(15);
+/// Push messages in flight at the same time, so one hanging push service doesn't delay everyone
+const MAX_SENDS: usize = 16;
 const CHECKPOINT_KEY: &str = "reminders_checked_at";
 
 pub fn from_json(s: &str) -> Vec<i32> {
@@ -88,11 +91,21 @@ pub fn validate(mut list: Vec<i32>, all_day: bool) -> Result<Vec<i32>, ReminderE
 
 /// An event's reminders – its own or the default reminders of its calendar.
 pub fn effective(ev: &Event, cal: &CalendarRow) -> Vec<i32> {
-    match &ev.reminders {
-        Some(list) => list.clone(),
-        None if ev.all_day => from_json(&cal.default_all_day_reminders),
-        None => from_json(&cal.default_reminders),
-    }
+    ev.reminders.clone().unwrap_or_else(|| default_of(cal, ev.all_day))
+}
+
+fn default_of(cal: &CalendarRow, all_day: bool) -> Vec<i32> {
+    from_json(if all_day { &cal.default_all_day_reminders } else { &cal.default_reminders })
+}
+
+/// Has the series ended so long before `from` that it cannot remind any more? Only says yes when sure: an all-day
+/// reminder comes up to a day after the start, and time zones shift it too.
+fn series_over(rule: &str, start: DateTime<Utc>, from: DateTime<Utc>) -> bool {
+    rule.split(';')
+        .find_map(|p| p.strip_prefix("UNTIL="))
+        .and_then(|v| NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%SZ").ok())
+        // A rule that ends before its start still has the start itself
+        .is_some_and(|until| until.and_utc().max(start) + Duration::days(2) < from)
 }
 
 /// A due reminder for an occurrence.
@@ -271,6 +284,7 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
     }
 
     let mut sent = 0usize;
+    let mut sends = JoinSet::new();
     for (user_id, subs) in by_user {
         let calendars: HashMap<String, CalendarRow> =
             db::calendars::all_of_user(&state.db, user_id).await?.into_iter().map(|c| (c.id.clone(), c)).collect();
@@ -304,36 +318,50 @@ async fn run(state: &AppState, from: DateTime<Utc>, to: DateTime<Utc>) -> anyhow
             let mut dues = Vec::new();
             for row in &rows {
                 let Some(cal) = calendars.get(&row.calendar_id) else { continue };
-                let birth_year = row.birth_year;
-                let ev: Event = row.clone().into();
-                let list = effective(&ev, cal);
+                // Checked before cloning and expanding the event
+                if row.rrule.as_deref().is_some_and(|r| series_over(r, row.start_at, from)) {
+                    continue;
+                }
+                let list = row.reminders.as_deref().map_or_else(|| default_of(cal, row.all_day), from_json);
                 if !list.is_empty() {
-                    dues.extend(due(&ev, birth_year, &list, tz, from, to));
+                    let ev: Event = row.clone().into();
+                    dues.extend(due(&ev, row.birth_year, &list, tz, from, to));
                 }
             }
             for d in &dues {
-                let body = payload(d, lang).to_string();
+                let body: Arc<str> = payload(d, lang).to_string().into();
                 let ttl = (d.end - to).num_seconds().clamp(60, 86_400).unsigned_abs();
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {
-                    deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl)).await;
+                    send(&mut sends, state, sub, &body, StdDuration::from_secs(ttl)).await;
                 }
                 sent += 1;
             }
             for d in tasks.iter().filter_map(|t| task_due(t, tz, from, to)) {
-                let body = task_payload(&d, lang).to_string();
+                let body: Arc<str> = task_payload(&d, lang).to_string().into();
                 // Deliverable until the end of the due date, at least one hour
                 let ttl = 86_400 - (to - d.at).num_seconds().clamp(0, 86_400 - 3_600);
                 for sub in subs.iter().filter(|s| s.timezone == tz_name) {
-                    deliver(state, sub, body.as_bytes(), StdDuration::from_secs(ttl.unsigned_abs())).await;
+                    send(&mut sends, state, sub, &body, StdDuration::from_secs(ttl.unsigned_abs())).await;
                 }
                 sent += 1;
             }
         }
     }
+    // All sends are done before the checkpoint moves on
+    while sends.join_next().await.is_some() {}
     if sent > 0 {
         tracing::debug!("Sent {sent} reminder(s) via push");
     }
     Ok(())
+}
+
+/// Starts a [`deliver`], waiting first while [`MAX_SENDS`] are under way.
+async fn send(sends: &mut JoinSet<()>, state: &AppState, sub: &db::push::SubRow, body: &Arc<str>, ttl: StdDuration) {
+    while sends.len() >= MAX_SENDS {
+        sends.join_next().await;
+    }
+    let (state, sub, body) = (state.clone(), sub.clone(), Arc::clone(body));
+    sends.spawn(async move { deliver(&state, &sub, body.as_bytes(), ttl).await });
 }
 
 async fn deliver(state: &AppState, sub: &db::push::SubRow, body: &[u8], ttl: StdDuration) {

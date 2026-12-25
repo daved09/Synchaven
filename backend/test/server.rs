@@ -7,6 +7,8 @@ mod admin;
 mod auth;
 #[path = "server/calendars.rs"]
 mod calendars;
+#[path = "server/compression.rs"]
+mod compression;
 #[path = "server/contacts.rs"]
 mod contacts;
 #[path = "server/dav.rs"]
@@ -15,6 +17,8 @@ mod dav;
 mod events;
 #[path = "server/openapi.rs"]
 mod openapi;
+#[path = "server/revalidate.rs"]
+mod revalidate;
 #[path = "server/subscriptions.rs"]
 mod subscriptions;
 #[path = "server/support.rs"]

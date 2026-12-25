@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import type { Contact } from '@/api/types'
+import ContactAvatar from '@/components/contacts/ContactAvatar.vue'
 import { useContactsStore } from '@/stores/contacts'
 import {
-  avatarColor, displayName, formatAddress, formatBirthday, initials, mailHref, mapsUrl, realName, smsHref, telHref, typeLabel,
+  formatAddress, formatBirthday, mailHref, mapsUrl, realName, smsHref, telHref, typeLabel,
   websiteUrl,
 } from '@/utils/contact'
 
@@ -11,21 +12,6 @@ const props = defineProps<{ contact: Contact; closable?: boolean }>()
 defineEmits<{ edit: []; delete: []; close: [] }>()
 
 const contacts = useContactsStore()
-const photo = ref<string | undefined>()
-
-watch(
-  () => [props.contact.id, props.contact.updated_at, props.contact.has_photo] as const,
-  async ([id, , hasPhoto]) => {
-    photo.value = hasPhoto ? contacts.photos.get(id) : undefined
-    if (hasPhoto && !photo.value) {
-      try {
-        const p = await contacts.fetchPhoto(id)
-        if (props.contact.id === id) photo.value = p
-      } catch { /* photo is optional */ }
-    }
-  },
-  { immediate: true },
-)
 
 const c = computed(() => props.contact)
 const job = computed(() => [c.value.title, c.value.department, c.value.organization].filter(Boolean).join(' · '))
@@ -45,10 +31,7 @@ const empty = computed(
     </div>
 
     <div class="d-flex flex-column align-center text-center px-6 pb-4">
-      <v-avatar size="112" :color="photo ? undefined : avatarColor(c)" class="mb-4">
-        <v-img v-if="photo" :src="photo" cover :alt="displayName(c)" @error="photo = undefined" />
-        <span v-else class="text-headline-medium text-white">{{ initials(c) }}</span>
-      </v-avatar>
+      <ContactAvatar :contact="c" :size="112" class="mb-4" />
       <div class="text-headline-small">{{ realName(c) }}</div>
       <div v-if="c.nickname && c.nickname.trim() !== realName(c)" class="text-body-medium text-medium-emphasis">„{{ c.nickname }}“</div>
       <div v-if="job" class="text-body-medium text-medium-emphasis mt-1">{{ job }}</div>

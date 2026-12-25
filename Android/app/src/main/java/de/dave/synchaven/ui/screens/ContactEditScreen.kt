@@ -1,5 +1,8 @@
 package de.dave.synchaven.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
@@ -62,6 +65,7 @@ import de.dave.synchaven.toUiText
 import de.dave.synchaven.ui.common.ErrorBox
 import de.dave.synchaven.ui.common.LoadingBox
 import de.dave.synchaven.ui.common.appViewModel
+import de.dave.synchaven.ui.contacts.Avatar
 import de.dave.synchaven.util.OTHER_TYPES
 import de.dave.synchaven.util.PHONE_TYPES
 import de.dave.synchaven.util.TypeOption
@@ -72,9 +76,12 @@ import de.dave.synchaven.ui.viewmodels.TypedField
 
 @Composable
 fun ContactEditScreen(onClose: () -> Unit, onCreated: (String) -> Unit) {
-    val vm = appViewModel { ContactEditViewModel(it.contactRepository, createSavedStateHandle()) }
+    val vm = appViewModel { ContactEditViewModel(it.contactRepository, it.fileTransfer, createSavedStateHandle()) }
     val s by vm.state.collectAsStateWithLifecycle()
     val c = s.contact
+    val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.setPhoto(uri)
+    }
 
     LaunchedEffect(s.savedId) {
         val id = s.savedId ?: return@LaunchedEffect
@@ -87,7 +94,7 @@ fun ContactEditScreen(onClose: () -> Unit, onCreated: (String) -> Unit) {
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel)) } },
                 title = { Text(stringResource(if (s.isNew) R.string.contacts_new else R.string.contact_edit)) },
                 actions = {
-                    Button(onClick = vm::save, enabled = !s.loading && !s.saving, modifier = Modifier.padding(end = 8.dp)) {
+                    Button(onClick = vm::save, enabled = !s.loading && !s.saving && !s.photoLoading, modifier = Modifier.padding(end = 8.dp)) {
                         if (s.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Text(stringResource(R.string.action_save))
                     }
@@ -110,6 +117,18 @@ fun ContactEditScreen(onClose: () -> Unit, onCreated: (String) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 s.error?.let { Text(it.asString(), color = MaterialTheme.colorScheme.error) }
+
+                // ---------- Photo ----------
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Avatar(c, 72, s.photo)
+                    TextButton(
+                        onClick = { photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        enabled = !s.photoLoading,
+                    ) { Text(stringResource(if (c.hasPhoto) R.string.contact_photo_change else R.string.contact_photo_add)) }
+                    if (c.hasPhoto) {
+                        TextButton(onClick = vm::removePhoto, enabled = !s.photoLoading) { Text(stringResource(R.string.contact_photo_remove)) }
+                    }
+                }
 
                 // ---------- Name ----------
                 if (s.showAllNameFields) {

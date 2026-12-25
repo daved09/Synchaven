@@ -1,6 +1,9 @@
 package de.dave.synchaven.ui.viewmodels
 
+import android.graphics.Bitmap
+import android.media.ThumbnailUtils
 import android.net.Uri
+import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.dave.synchaven.R
@@ -15,6 +18,7 @@ import de.dave.synchaven.pluralText
 import de.dave.synchaven.ui.common.UiMessages
 import de.dave.synchaven.uiText
 import de.dave.synchaven.util.LOCALE
+import de.dave.synchaven.util.decodePhoto
 import de.dave.synchaven.util.realName
 import de.dave.synchaven.util.groupLetter
 import de.dave.synchaven.util.matches
@@ -26,6 +30,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Side of the photos in the list in pixels */
+private const val THUMBNAIL_SIZE = 160
 
 data class ContactGroup(val letter: String, val contacts: List<Contact>)
 
@@ -103,6 +110,17 @@ class ContactsViewModel(
             loading.value = false
         }
     }
+
+    private val thumbnails = LruCache<String, Bitmap>(200)
+
+    /** Last loaded photo, shown until [loadThumbnail] is done */
+    fun thumbnail(c: Contact): Bitmap? = if (c.hasPhoto) thumbnails[c.id] else null
+
+    /** Small photo for the list, `null` without one or if it can't be loaded */
+    suspend fun loadThumbnail(c: Contact): Bitmap? = runCatching { repo.photo(c) }.getOrNull()
+        ?.let { decodePhoto(it) }
+        ?.let { ThumbnailUtils.extractThumbnail(it, THUMBNAIL_SIZE, THUMBNAIL_SIZE) }
+        ?.also { thumbnails.put(c.id, it) }
 
     fun onQueryChange(q: String) {
         query.value = q

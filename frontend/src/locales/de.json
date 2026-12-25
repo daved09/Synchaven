@@ -371,6 +371,11 @@
     "movedTo": "In „{name}“ verschoben"
   },
   "contactDialog": {
+    "photo": "Foto",
+    "addPhoto": "Foto hinzufügen",
+    "changePhoto": "Foto ändern",
+    "removePhoto": "Foto entfernen",
+    "photoUnreadable": "Das Bild kann nicht gelesen werden. Bitte ein JPEG oder PNG wählen.",
     "birthdayFormat": "Format: TT.MM.JJJJ oder TT.MM.",
     "nameRequired": "Bitte einen Namen, eine Firma, E-Mail-Adresse oder Telefonnummer angeben",
     "fewerNameFields": "Weniger Namensfelder",

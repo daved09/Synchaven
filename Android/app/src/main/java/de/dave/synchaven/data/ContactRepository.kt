@@ -81,6 +81,15 @@ class ContactRepository(
         return if (c.photo != null) c else c.copy(photo = cachedPhoto(c))
     }
 
+    /** Photo of a contact from the list; only asks the server if it isn't cached for the current state. */
+    suspend fun photo(c: Contact): String? {
+        if (!c.hasPhoto) return null
+        cachedPhoto(c)?.let { return it }
+        return sync.read(preferCache = isLocalId(c.id) || sync.hasPending(c.id), cached = { c }) {
+            apiCall { api.contact(c.id) }.also { store.savePhoto(it.id, it.etag, it.photo) }
+        }.photo
+    }
+
     /** Photo from a change not yet transferred, otherwise the cached one for the current state */
     private suspend fun cachedPhoto(c: Contact): String? {
         val pending = store.data.value.outbox.lastOrNull { op ->

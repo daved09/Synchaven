@@ -58,6 +58,62 @@ test.describe('contacts', () => {
     await expect(page.getByText('No contacts yet')).toBeVisible()
   })
 
+  test('add and remove a photo', async ({ page, user }) => {
+    void user
+    await page.goto('/contacts')
+    await page.getByRole('button', { name: 'Create contact' }).click()
+    const dialog = page.getByRole('dialog').filter({ hasText: 'New contact' })
+    await dialog.getByLabel('First name').fill('Grace')
+
+    // Noise doesn't compress: larger than the server accepts, so it has to be scaled down first
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 2000
+      canvas.height = 1000
+      const ctx = canvas.getContext('2d')!
+      const data = ctx.createImageData(2000, 1000)
+      for (let i = 0; i < data.data.length; i++) data.data[i] = i % 4 === 3 ? 255 : Math.random() * 256
+      ctx.putImageData(data, 0, 0)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    expect(png.length).toBeGreaterThan(5_000_000)
+    let chooser = page.waitForEvent('filechooser')
+    await dialog.getByRole('button', { name: 'Add photo' }).click()
+    await (await chooser).setFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('no image') })
+    await expect(page.getByText('The image cannot be read')).toBeVisible()
+
+    chooser = page.waitForEvent('filechooser')
+    await dialog.getByRole('button', { name: 'Add photo' }).click()
+    await (await chooser).setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await expect(dialog.getByRole('button', { name: 'Change photo' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Contact created')).toBeVisible()
+
+    await page.reload()
+    const main = page.getByRole('main')
+    const entry = main.locator('.v-list-item', { hasText: 'Grace' })
+    await expect(entry.locator('.v-avatar img')).toBeVisible()
+    await entry.click()
+    const photo = main.locator('.details .v-avatar img')
+    await expect(photo).toBeVisible()
+    expect(await photo.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([720, 360])
+
+    // Saving without touching the photo keeps it
+    await main.getByTitle('Edit').click()
+    const editor = page.getByRole('dialog').filter({ hasText: 'Edit contact' })
+    await editor.getByLabel('Last name').fill('Hopper')
+    await editor.getByRole('button', { name: 'Save' }).click()
+    await expect(main.getByText('Grace Hopper').first()).toBeVisible()
+    await expect(photo).toBeVisible()
+
+    await main.getByTitle('Edit').click()
+    await editor.getByRole('button', { name: 'Remove photo' }).click()
+    await editor.getByRole('button', { name: 'Save' }).click()
+    await expect(editor).toBeHidden()
+    await expect(photo).toHaveCount(0)
+    await expect(entry.locator('.v-avatar img')).toHaveCount(0)
+  })
+
   test('import a vCard file and see the birthday in the calendar', async ({ page, user }) => {
     void user
     await page.goto('/contacts')

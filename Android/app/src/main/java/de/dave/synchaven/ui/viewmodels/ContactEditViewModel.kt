@@ -1,5 +1,7 @@
 package de.dave.synchaven.ui.viewmodels
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,6 +9,7 @@ import androidx.navigation.toRoute
 import de.dave.synchaven.R
 import de.dave.synchaven.UiText
 import de.dave.synchaven.data.ContactRepository
+import de.dave.synchaven.data.FileTransfer
 import de.dave.synchaven.data.model.AddressBook
 import de.dave.synchaven.data.model.Contact
 import de.dave.synchaven.data.model.PostalAddress
@@ -18,6 +21,7 @@ import de.dave.synchaven.util.birthdayFromInput
 import de.dave.synchaven.util.birthdayToInput
 import de.dave.synchaven.util.cleanCategories
 import de.dave.synchaven.util.sameCategory
+import de.dave.synchaven.util.decodePhoto
 import de.dave.synchaven.util.derivedName
 import de.dave.synchaven.util.isBlank
 import de.dave.synchaven.util.ownName
@@ -38,6 +42,12 @@ data class ContactEditUiState(
      * otherwise empty: the display name is always built from the nickname or name parts.
      */
     val contact: Contact = Contact(),
+    /** Photo shown on the screen */
+    val photo: Bitmap? = null,
+    /** Changed photo as a data: URL, `""` removes it, `null` leaves it unchanged */
+    val newPhoto: String? = null,
+    /** A chosen photo is being read */
+    val photoLoading: Boolean = false,
     /** Birthday as entered (DD.MM.YYYY or DD.MM.) */
     val birthdayInput: String = "",
     /** Input of a new category */
@@ -56,6 +66,7 @@ data class ContactEditUiState(
 
 class ContactEditViewModel(
     private val repo: ContactRepository,
+    private val files: FileTransfer,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val route = savedStateHandle.toRoute<ContactEditRoute>()
@@ -74,14 +85,15 @@ class ContactEditViewModel(
                         emails = listOf(TypedValue("home", "")),
                         categories = listOfNotNull(route.category),
                     )
-                books to contact
-            }.onSuccess { (books, contact) ->
+                Triple(books, contact, contact.photo?.let { decodePhoto(it) })
+            }.onSuccess { (books, contact, photo) ->
                 _state.update {
                     it.copy(
                         loading = false, addressBooks = books,
                         allCategories = cleanCategories(repo.contacts.value.orEmpty().flatMap { c -> c.categories })
                             .sortedWith(String.CASE_INSENSITIVE_ORDER),
                         contact = contact.copy(photo = null, fullName = if (contact.ownName().isEmpty()) contact.fullName else ""),
+                        photo = photo,
                         birthdayInput = birthdayToInput(contact.birthday),
                         showAllNameFields = listOf(contact.prefix, contact.additionalNames, contact.suffix, contact.nickname)
                             .any { s -> s.isNotBlank() },
@@ -96,6 +108,25 @@ class ContactEditViewModel(
     fun onBirthdayChange(v: String) = _state.update { it.copy(birthdayInput = v, error = null) }
 
     fun showAllNameFields() = _state.update { it.copy(showAllNameFields = true) }
+
+    // ---------- Photo ----------
+
+    fun setPhoto(uri: Uri) {
+        _state.update { it.copy(photoLoading = true, error = null) }
+        viewModelScope.launch {
+            runCatching { files.readPhoto(uri).let { it to decodePhoto(it) } }
+                .onSuccess { (url, bitmap) ->
+                    _state.update {
+                        it.copy(photoLoading = false, photo = bitmap, newPhoto = url, contact = it.contact.copy(hasPhoto = true))
+                    }
+                }
+                .onFailure { e -> _state.update { it.copy(photoLoading = false, error = e.userMessage()) } }
+        }
+    }
+
+    fun removePhoto() = _state.update {
+        it.copy(photo = null, newPhoto = "", contact = it.contact.copy(hasPhoto = false), error = null)
+    }
 
     // ---------- Categories ----------
 
@@ -175,7 +206,8 @@ class ContactEditViewModel(
         viewModelScope.launch {
             runCatching {
                 val id = route.id
-                if (id == null) repo.createContact(c.toInput()) else repo.updateContact(id, c.toInput())
+                val input = c.toInput().copy(photo = s.newPhoto)
+                if (id == null) repo.createContact(input) else repo.updateContact(id, input)
             }
                 .onSuccess { saved -> _state.update { it.copy(saving = false, savedId = saved.id) } }
                 .onFailure { e -> _state.update { it.copy(saving = false, error = e.userMessage()) } }

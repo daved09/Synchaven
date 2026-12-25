@@ -2,6 +2,7 @@ package de.dave.synchaven.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -215,7 +217,8 @@ fun ContactsScreen(
                                         )
                                     }
                                     items(group.contacts, key = { it.id }) { c ->
-                                        ContactRow(c) { onOpenContact(c.id) }
+                                        val photo by produceState(vm.thumbnail(c), c.id, c.etag, c.hasPhoto) { value = vm.loadThumbnail(c) }
+                                        ContactRow(c, photo) { onOpenContact(c.id) }
                                     }
                                 }
                             }
@@ -294,13 +297,13 @@ private fun ContactFilter(
 }
 
 @Composable
-private fun ContactRow(c: Contact, onClick: () -> Unit) {
+private fun ContactRow(c: Contact, photo: Bitmap?, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(c.realNameText().asString(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = c.subtitle().takeIf { it.isNotBlank() }?.let {
             { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
-        leadingContent = { Avatar(c, 40) },
+        leadingContent = { Avatar(c, 40, photo) },
         modifier = Modifier.clickable(onClick = onClick),
     )
 }

@@ -10,6 +10,7 @@ import {
   birthdayFromInput, birthdayToInput, derivedName, emptyAddress, ownName, emptyContact, OTHER_TYPES, PHONE_TYPES,
   sameCategory,
 } from '@/utils/contact'
+import { photoDataUrl, pickFiles } from '@/utils/files'
 
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ contactId: string | null; bookId: string | null; category?: string | null }>()
@@ -32,6 +33,12 @@ const showMore = ref(false)
 const birthdayText = ref('')
 let initialBirthdayText = ''
 let initialBirthday = ''
+const hasPhoto = ref(false)
+/** Photo shown in the dialog (data: URL) */
+const photo = ref<string>()
+/** Changed photo for the server: `''` removes it, `undefined` keeps it */
+const newPhoto = ref<string>()
+const photoLoading = ref(false)
 
 watch(open, (v) => {
   if (!v) return
@@ -54,7 +61,35 @@ watch(open, (v) => {
   showMore.value = !!(f.prefix || f.additional_names || f.suffix || f.nickname)
   initialBirthday = f.birthday
   birthdayText.value = initialBirthdayText = birthdayToInput(f.birthday)
+  hasPhoto.value = !!c?.has_photo
+  photo.value = newPhoto.value = undefined
+  if (c?.has_photo) void loadPhoto(c.id)
 })
+
+async function loadPhoto(id: string) {
+  try {
+    const p = await contacts.fetchPhoto(id)
+    if (props.contactId === id && newPhoto.value === undefined) photo.value = p
+  } catch { /* only the preview is missing */ }
+}
+
+function setPhoto(url: string) {
+  photo.value = newPhoto.value = url
+  hasPhoto.value = !!url
+}
+
+async function choosePhoto() {
+  const [file] = await pickFiles('image/*')
+  if (!file) return
+  photoLoading.value = true
+  try {
+    setPhoto(await photoDataUrl(file))
+  } catch {
+    notify.fail(new Error(t('contactDialog.photoUnreadable')))
+  } finally {
+    photoLoading.value = false
+  }
+}
 
 const autoName = computed(() => derivedName(form.value))
 const bookItems = computed(() => contacts.books.map((b) => ({ title: b.name, value: b.id })))
@@ -79,6 +114,7 @@ function addAddress() {
 }
 
 async function save() {
+  if (photoLoading.value) return
   const { valid } = await formRef.value.validate()
   if (!valid) return
   if (!keptName.value && !autoName.value) {
@@ -86,7 +122,7 @@ async function save() {
     return
   }
   const birthday = birthdayText.value === initialBirthdayText ? initialBirthday : birthdayFromInput(birthdayText.value) ?? ''
-  const input = { ...form.value, full_name: keptName.value, birthday, addressbook_id: bookId.value }
+  const input = { ...form.value, full_name: keptName.value, birthday, addressbook_id: bookId.value, photo: newPhoto.value }
   saving.value = true
   try {
     const c = props.contactId ? await contacts.update(props.contactId, input) : await contacts.create(input)
@@ -107,10 +143,22 @@ async function save() {
       <v-toolbar color="transparent" density="comfortable">
         <v-btn icon="mdi-close" :title="$t('common.close')" @click="open = false" />
         <v-toolbar-title>{{ contactId ? $t('contact.edit') : $t('contact.new') }}</v-toolbar-title>
-        <v-btn color="primary" variant="flat" class="mr-3" :loading="saving" @click="save">{{ $t('common.save') }}</v-btn>
+        <v-btn color="primary" variant="flat" class="mr-3" :loading="saving || photoLoading" @click="save">{{ $t('common.save') }}</v-btn>
       </v-toolbar>
       <v-card-text class="pt-2">
         <v-form ref="formRef" @submit.prevent="save">
+          <!-- Photo -->
+          <div class="d-flex align-center ga-2 mb-4">
+            <v-avatar size="72" color="surface-variant">
+              <v-img v-if="photo" :src="photo" cover :alt="$t('contactDialog.photo')" @error="photo = undefined" />
+              <v-icon v-else icon="mdi-account-outline" size="36" />
+            </v-avatar>
+            <v-btn variant="text" size="small" prepend-icon="mdi-camera-outline" @click="choosePhoto">
+              {{ hasPhoto ? $t('contactDialog.changePhoto') : $t('contactDialog.addPhoto') }}
+            </v-btn>
+            <v-btn v-if="hasPhoto" variant="text" size="small" @click="setPhoto('')">{{ $t('contactDialog.removePhoto') }}</v-btn>
+          </div>
+
           <!-- Name -->
           <div class="d-flex ga-2 align-start">
             <v-icon icon="mdi-account-outline" class="mt-4 field-icon" />

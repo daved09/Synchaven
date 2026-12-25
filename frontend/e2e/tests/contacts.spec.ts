@@ -91,7 +91,9 @@ test.describe('contacts', () => {
 
     await page.reload()
     const main = page.getByRole('main')
-    await main.locator('.v-list-item', { hasText: 'Grace' }).click()
+    const entry = main.locator('.v-list-item', { hasText: 'Grace' })
+    await expect(entry.locator('.v-avatar img')).toBeVisible()
+    await entry.click()
     const photo = main.locator('.details .v-avatar img')
     await expect(photo).toBeVisible()
     expect(await photo.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([720, 360])
@@ -109,6 +111,7 @@ test.describe('contacts', () => {
     await editor.getByRole('button', { name: 'Save' }).click()
     await expect(editor).toBeHidden()
     await expect(photo).toHaveCount(0)
+    await expect(entry.locator('.v-avatar img')).toHaveCount(0)
   })
 
   test('import a vCard file and see the birthday in the calendar', async ({ page, user }) => {

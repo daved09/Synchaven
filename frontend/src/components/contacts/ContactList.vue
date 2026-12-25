@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Contact } from '@/api/types'
+import ContactAvatar from '@/components/contacts/ContactAvatar.vue'
 import { useContactRoute } from '@/composables/contactRoute'
 import { useContactsStore } from '@/stores/contacts'
-import { avatarColor, groupLetter, initials, realName, subtitle } from '@/utils/contact'
+import { groupLetter, realName, subtitle } from '@/utils/contact'
 
 /** Contacts grouped by initial letter, or a hint if there are none */
 const props = defineProps<{
@@ -68,9 +69,7 @@ const rows = computed<Row[]>(() => {
         lines="two" @click="select(item.contact)"
       >
         <template #prepend>
-          <v-avatar :color="avatarColor(item.contact)" size="40">
-            <span class="text-label-large text-white">{{ initials(item.contact) }}</span>
-          </v-avatar>
+          <ContactAvatar :contact="item.contact" :size="40" />
         </template>
         <v-list-item-title>{{ realName(item.contact) }}</v-list-item-title>
         <v-list-item-subtitle>{{ subtitle(item.contact) }}</v-list-item-subtitle>

@@ -40,7 +40,7 @@ Material 3 design** (Vuetify), a **REST API** for custom clients such as an Andr
   tasks** (daily, weekly, monthly, yearly or any RRULE – checking one off moves it to its next date and reopens its
   subtasks; *Undo* in the message after checking off brings back the old state); open tasks remind when due (all-day ones at 09:00)
 * **Contacts:** multiple address books, search, phone/email/addresses/websites with types and custom labels,
-  birthday (also without year), notes, categories (for filtering, renamable; contact groups in DAVx⁵), photos from imported or synced contacts
+  birthday (also without year), notes, categories (for filtering, renamable; contact groups in DAVx⁵), photos
 * **Birthday calendar:** birthdays of all contacts automatically appear as yearly events in a separate
   birthday calendar (with age, if the birth year is known) – also for contacts synced via DAVx⁵
 * vCard import and export (.vcf, also via drag & drop) – vCard 2.1, 3.0 and 4.0, e.g. from Android, iPhone,

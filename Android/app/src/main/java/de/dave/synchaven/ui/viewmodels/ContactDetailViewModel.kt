@@ -1,8 +1,6 @@
 package de.dave.synchaven.ui.viewmodels
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,13 +11,12 @@ import de.dave.synchaven.data.model.Contact
 import de.dave.synchaven.data.userMessage
 import de.dave.synchaven.ui.common.UiMessages
 import de.dave.synchaven.ui.navigation.ContactDetailRoute
-import kotlinx.coroutines.Dispatchers
+import de.dave.synchaven.util.decodePhoto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class ContactDetailUiState(
     val loading: Boolean = true,
@@ -69,14 +66,5 @@ class ContactDetailViewModel(
                 .onSuccess { _state.update { it.copy(deleted = true) } }
                 .onFailure { messages.send(it.userMessage()) }
         }
-    }
-
-    /** `data:image/jpeg;base64,…` → Bitmap */
-    private suspend fun decodePhoto(dataUrl: String): Bitmap? = withContext(Dispatchers.Default) {
-        runCatching {
-            val base64 = dataUrl.substringAfter("base64,", "")
-            val bytes = Base64.decode(base64, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        }.getOrNull()
     }
 }

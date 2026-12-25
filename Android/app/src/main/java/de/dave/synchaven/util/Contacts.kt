@@ -1,5 +1,8 @@
 package de.dave.synchaven.util
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import de.dave.synchaven.R
 import de.dave.synchaven.UiText
 import de.dave.synchaven.data.model.Contact
@@ -10,6 +13,8 @@ import de.dave.synchaven.uiText
 import java.text.Normalizer
 import java.time.LocalDate
 import java.time.Period
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Helpers for contacts (like utils/contact.ts on the web).
 
@@ -193,3 +198,12 @@ fun formatBirthday(b: String, today: LocalDate = LocalDate.now()): UiText {
 /** Numbers for text messages: mobile numbers first */
 fun mobileFirst(phones: List<TypedValue>): List<TypedValue> =
     phones.filter { it.type == "mobile" } + phones.filterNot { it.type == "mobile" }
+
+/** `data:image/jpeg;base64,…` → Bitmap */
+suspend fun decodePhoto(dataUrl: String): Bitmap? = withContext(Dispatchers.Default) {
+    runCatching {
+        val base64 = dataUrl.substringAfter("base64,", "")
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }.getOrNull()
+}

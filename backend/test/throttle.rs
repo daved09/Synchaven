@@ -60,3 +60,10 @@ fn minutes_round_up() {
     assert_eq!(minutes(Duration::from_secs(60)), 1);
     assert_eq!(minutes(Duration::from_secs(61)), 2);
 }
+
+#[test]
+fn long_addresses_are_not_kept() {
+    let t = Throttle::default();
+    let _ = t.try_attempt(&"a".repeat(1_000_000));
+    assert!(t.entries.lock().unwrap().keys().all(|k| size_of_val(k) == 32));
+}

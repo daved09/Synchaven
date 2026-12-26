@@ -85,7 +85,7 @@ impl WebPush {
         let url = reqwest::Url::parse(sub.endpoint).context("Invalid push endpoint")?;
         let audience = url.origin().ascii_serialization();
         let body = encrypt(payload, sub.p256dh, sub.auth, &random_secret(), &random_salt())?;
-        let res = self
+        let mut res = self
             .client
             .post(url)
             .header("TTL", ttl.as_secs().to_string())
@@ -103,7 +103,9 @@ impl WebPush {
         if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE {
             return Ok(Outcome::Gone);
         }
-        let text = res.text().await.unwrap_or_default();
+        // Only the first chunk: the endpoint comes from a user, it could send without end
+        let text = res.chunk().await.ok().flatten().unwrap_or_default();
+        let text = String::from_utf8_lossy(&text);
         // The body is not part of the error: it is shown to the user and must not leak remote content.
         tracing::warn!("Push service responded with {status}: {}", text.chars().take(300).collect::<String>());
         anyhow::bail!("Push service responded with {status}")

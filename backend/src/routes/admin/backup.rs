@@ -3,7 +3,7 @@
 use axum::{
     Json,
     body::Bytes,
-    extract::{Query, State},
+    extract::{FromRequest, Query, Request, State},
     http::{HeaderMap, header},
     response::IntoResponse,
 };
@@ -113,9 +113,12 @@ pub async fn import(
     auth: AuthUser,
     Query(q): Query<ImportQuery>,
     headers: HeaderMap,
-    body: Bytes,
+    req: Request,
 ) -> AppResult<Json<ImportReport>> {
     require_admin(&state, &auth).await?;
+    // Only now: other accounts must not be able to fill the memory with bodies of this size
+    let body =
+        Bytes::from_request(req, &state).await.map_err(|_| AppError::BadRequest(tr!("error.request_too_large")))?;
     let body = if crate::export_crypto::is_encrypted(&body) {
         let passphrase = headers
             .get(PASSPHRASE_HEADER)

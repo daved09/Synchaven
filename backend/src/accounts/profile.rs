@@ -5,11 +5,11 @@ use utoipa::ToSchema;
 
 use super::{
     MAX_NAME_CHARS, app_passwords, check_password, email_taken, hash_password, load, normalize_email,
-    remove_push_subscriptions, verify_password,
+    remove_push_subscriptions, require_password,
 };
 use crate::{
-    auth,
-    db::{self, Db, users::ProfileChange},
+    AppState, auth,
+    db::{self, users::ProfileChange},
     error::{AppError, AppResult},
     i18n::{self, tr},
     models::ViewMode,
@@ -37,7 +37,8 @@ pub struct ProfileUpdate {
 /// password. A new password ends all sessions, push subscriptions and app passwords of the account; a new language
 /// rewrites the texts of the birthday events. Returns whether the password changed (the caller then issues a new
 /// token for the current session).
-pub async fn update_profile(db: &Db, user_id: &str, input: ProfileUpdate) -> AppResult<bool> {
+pub async fn update_profile(state: &AppState, user_id: &str, input: ProfileUpdate) -> AppResult<bool> {
+    let db = &state.db;
     let user = load(db, user_id).await?;
     let mut name = user.name.clone();
     let mut email = user.email.clone();
@@ -51,11 +52,7 @@ pub async fn update_profile(db: &Db, user_id: &str, input: ProfileUpdate) -> App
     let new_email = input.email.as_deref().filter(|e| e.trim().to_lowercase() != user.email);
     let new_password = input.new_password.as_deref().filter(|p| !p.is_empty());
     if new_email.is_some() || new_password.is_some() {
-        let current = input.current_password.as_deref().unwrap_or("");
-        if !verify_password(current, &user.password_hash).await {
-            tracing::warn!("Account {}: rejected email/password change with wrong password", user.id);
-            return Err(AppError::Unauthorized(tr!("auth.current_password_wrong")));
-        }
+        require_password(state, &user, input.current_password.as_deref()).await?;
     }
     if let Some(e) = new_email {
         email = normalize_email(e)?;

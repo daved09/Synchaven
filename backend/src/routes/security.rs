@@ -81,13 +81,14 @@ pub struct TotpSetup {
         (status = 200, body = TotpSetup),
         (status = 401, body = ErrorBody, description = "Not signed in, or `current_password` is wrong"),
         (status = 409, body = ErrorBody, description = "Two-factor authentication is already on"),
+        (status = 429, body = ErrorBody, description = "Too many wrong passwords"),
     ))]
 pub async fn setup(
     State(state): State<AppState>,
     auth: AuthUser,
     Json(input): Json<PasswordInput>,
 ) -> AppResult<Json<TotpSetup>> {
-    let s = two_factor::start_setup(&state.db, &state.secrets, &auth.id, input.current_password.as_deref()).await?;
+    let s = two_factor::start_setup(&state, &auth.id, input.current_password.as_deref()).await?;
     let qr_code = format!("data:image/svg+xml;base64,{}", base64::engine::general_purpose::STANDARD.encode(s.qr_svg));
     Ok(Json(TotpSetup { secret: s.secret, otpauth_uri: s.otpauth_uri, qr_code }))
 }
@@ -138,7 +139,7 @@ pub struct PasswordCodeInput {
         (status = 400, body = ErrorBody, description = "Two-factor authentication is off"),
         (status = 401, body = ErrorBody,
             description = "Not signed in, `current_password` is wrong, or `totp_required` / `totp_invalid`"),
-        (status = 429, body = ErrorBody, description = "Too many wrong codes"),
+        (status = 429, body = ErrorBody, description = "Too many wrong passwords or codes"),
     ))]
 pub async fn disable(
     State(state): State<AppState>,
@@ -158,7 +159,7 @@ pub async fn disable(
         (status = 400, body = ErrorBody, description = "Two-factor authentication is off"),
         (status = 401, body = ErrorBody,
             description = "Not signed in, `current_password` is wrong, or `totp_required` / `totp_invalid`"),
-        (status = 429, body = ErrorBody, description = "Too many wrong codes"),
+        (status = 429, body = ErrorBody, description = "Too many wrong passwords or codes"),
     ))]
 pub async fn regenerate_recovery_codes(
     State(state): State<AppState>,
@@ -222,13 +223,14 @@ pub struct CreateAppPasswordInput {
         (status = 201, body = AppPassword),
         (status = 400, body = ErrorBody, description = "Empty name, or too many app passwords"),
         (status = 401, body = ErrorBody, description = "Not signed in, or `current_password` is wrong"),
+        (status = 429, body = ErrorBody, description = "Too many wrong passwords"),
     ))]
 pub async fn create_app_password(
     State(state): State<AppState>,
     auth: AuthUser,
     Json(input): Json<CreateAppPasswordInput>,
 ) -> AppResult<(StatusCode, Json<AppPassword>)> {
-    let new = app_passwords::create(&state.db, &auth.id, &input.name, input.current_password.as_deref()).await?;
+    let new = app_passwords::create(&state, &auth.id, &input.name, input.current_password.as_deref()).await?;
     Ok((
         StatusCode::CREATED,
         Json(AppPassword {

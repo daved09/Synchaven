@@ -330,3 +330,12 @@ EMAIL;TYPE=WORK:ben@work.example\r\nTEL;TYPE=WORK:0221 5\r\nEND:VCARD\r\n";
     assert_eq!(r.status, 403);
     assert!(r.body.contains("<C:supported-collation/>"));
 }
+
+/// Deeply nested XML is refused; freeing such a tree recursively would overflow the stack and end the server.
+#[tokio::test]
+async fn deeply_nested_xml_is_refused() {
+    let app = TestApp::start().await;
+    let user = app.user("anna@example.org").await;
+    let body = format!("{}{}", "<a>".repeat(60_000), "</a>".repeat(60_000));
+    assert_eq!(app.dav(&user, "PROPFIND", "/dav/", &[], &body).await.status, 400);
+}

@@ -30,6 +30,20 @@ services:
       # For a bind mount (e.g. ./data:/data) enter your own IDs: `id -u` / `id -g`
       # PUID: "1000"
       # PGID: "1000"
+    # If someone breaks into the server: no way to gain rights, nothing to change outside /data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      # Only for the entrypoint script, which gives /data to PUID/PGID and then drops root
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /tmp
     volumes:
       - synchaven-data:/data
       # Alternatively a directory on the host (then set PUID/PGID):

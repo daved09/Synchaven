@@ -73,13 +73,22 @@ pub fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_public_v4(v4),
         IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_public_v4(v4);
+            let seg = v6.segments();
+            let seg0 = seg[0];
+            // Addresses that carry an IPv4 address, which is where the connection may end up
+            let v4 = |hi: u16, lo: u16| Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo));
+            match seg {
+                // Mapped ::ffff:0:0/96, NAT64 64:ff9b::/96
+                [0, 0, 0, 0, 0, 0xffff, hi, lo] | [0x64, 0xff9b, 0, 0, 0, 0, hi, lo] => {
+                    return is_public_v4(v4(hi, lo));
+                }
+                // 6to4 2002::/16
+                [0x2002, hi, lo, ..] => return is_public_v4(v4(hi, lo)),
+                // IPv4-compatible ::/96 (deprecated, includes ::1 and ::), local NAT64 64:ff9b:1::/48
+                [0, 0, 0, 0, 0, 0, ..] | [0x64, 0xff9b, 1, ..] => return false,
+                _ => {}
             }
-            let seg0 = v6.segments()[0];
-            !(v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
+            !(v6.is_multicast()
                 || (seg0 & 0xfe00) == 0xfc00 // unique local fc00::/7
                 || (seg0 & 0xffc0) == 0xfe80 // link-local fe80::/10
                 || (seg0 & 0xffc0) == 0xfec0 // site-local (deprecated) fec0::/10

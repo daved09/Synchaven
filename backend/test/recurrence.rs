@@ -130,3 +130,29 @@ fn count_is_reduced_and_series_ends() {
     );
     assert!(next_task_due("FREQ=NEVER", due, chrono_tz::UTC, true, due).is_none());
 }
+
+/// Rules with billions of occurrences before the range, or (almost) none at all, must not keep the server busy.
+#[test]
+fn hostile_rules_are_given_up_quickly() {
+    let start = Utc.with_ymd_and_hms(1900, 1, 1, 0, 0, 0).unwrap();
+    let from = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let begun = std::time::Instant::now();
+    for rule in
+        ["FREQ=SECONDLY", "FREQ=SECONDLY;BYMONTH=2;BYMONTHDAY=30", "FREQ=SECONDLY;BYHOUR=0;BYMINUTE=0;BYSECOND=0"]
+    {
+        let ev = event(start, start + Duration::hours(1), "UTC", rule);
+        assert!(occurrences(&ev, from, from + Duration::days(1)).is_empty(), "{rule}");
+        assert!(next_task_due(rule, start, chrono_tz::UTC, false, from).is_none(), "{rule}");
+    }
+    assert!(begun.elapsed() < std::time::Duration::from_secs(10), "{:?}", begun.elapsed());
+}
+
+#[test]
+fn until_beyond_every_calendar_does_not_panic() {
+    let start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    for until in ["+2621421231", "+2621421231T235959", "+2621421231T235959Z"] {
+        for all_day in [true, false] {
+            let _ = normalize(&format!("FREQ=DAILY;UNTIL={until}"), start, chrono_tz::America::New_York, all_day);
+        }
+    }
+}

@@ -1,6 +1,6 @@
 //! Helper functions for timestamps and time zones.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, SubsecRound, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, SubsecRound, TimeZone, Utc};
 use chrono_tz::Tz;
 
 /// Storage format for timestamps in the database (lexicographically sortable).
@@ -13,6 +13,11 @@ pub fn to_db(dt: DateTime<Utc>) -> String {
 /// other values (e.g. the JSON list of exception dates).
 pub fn from_db(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s).map(|d| d.with_timezone(&Utc)).ok()
+}
+
+/// Can the storage format hold this timestamp? Other years are written with a sign, sort wrongly and can't be read back.
+pub fn storable(dt: DateTime<Utc>) -> bool {
+    (1..=9999).contains(&dt.year())
 }
 
 pub fn now() -> DateTime<Utc> {
@@ -33,9 +38,10 @@ pub fn midnight_utc(date: NaiveDate) -> DateTime<Utc> {
 pub fn local_to_utc(local: NaiveDateTime, tz: Tz) -> DateTime<Utc> {
     match tz.from_local_datetime(&local) {
         chrono::LocalResult::Single(d) | chrono::LocalResult::Ambiguous(d, _) => d.with_timezone(&Utc),
-        chrono::LocalResult::None => tz
-            .from_local_datetime(&(local + Duration::hours(1)))
-            .earliest()
+        // Also returned at the very end of chrono's range, where the hour can't be added
+        chrono::LocalResult::None => local
+            .checked_add_signed(Duration::hours(1))
+            .and_then(|l| tz.from_local_datetime(&l).earliest())
             .map_or_else(|| Utc.from_utc_datetime(&local), |d| d.with_timezone(&Utc)),
     }
 }

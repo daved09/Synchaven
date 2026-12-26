@@ -279,3 +279,29 @@ async fn app_passwords() {
     assert_eq!(app.api(&user, "DELETE", &format!("/auth/app-passwords/{id}"), Value::Null).await.status, 404);
     assert_eq!(app.dav(&phone, "PROPFIND", "/dav/", &[], "").await.status, 401);
 }
+
+/// A stolen session must not allow guessing the password through the endpoints that ask for it again.
+#[tokio::test]
+async fn confirming_the_password_is_throttled() {
+    let app = TestApp::start().await;
+    let password = uuid::Uuid::new_v4().to_string();
+    let user = app.user_with_password("anna@example.org", &password).await;
+    let wrong = |i: u32| json!({ "name": "x", "email": "new@example.org", "current_password": format!("wrong-{i}") });
+    for (i, (method, path)) in (0..).zip([
+        ("PUT", "/auth/me"),
+        ("POST", "/auth/app-passwords"),
+        ("POST", "/auth/totp/setup"),
+        ("PUT", "/auth/me"),
+        ("POST", "/auth/app-passwords"),
+    ]) {
+        assert_eq!(app.api(&user, method, path, wrong(i)).await.status, 401, "{path}");
+    }
+    let right = json!({ "name": "x", "email": "new@example.org", "current_password": password });
+    for (method, path) in [("PUT", "/auth/me"), ("POST", "/auth/app-passwords"), ("POST", "/auth/totp/setup")] {
+        assert_eq!(app.api(&user, method, path, right.clone()).await.status, 429, "{path}");
+    }
+    // Changes that don't need the password, and signing in, still work
+    assert_eq!(app.api(&user, "PUT", "/auth/me", json!({ "name": "Anna" })).await.status, 200);
+    let login = json!({ "email": "anna@example.org", "password": password });
+    assert_eq!(app.api(&user, "POST", "/auth/login", login).await.status, 200);
+}

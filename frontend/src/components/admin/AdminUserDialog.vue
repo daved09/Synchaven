@@ -55,12 +55,15 @@ async function save() {
   try {
     let saved: AdminUser
     if (props.user) {
-      const data: AdminUserInput = { name: name.value, email: email.value }
+      const data: AdminUserInput = { name: name.value }
+      if (!isOwn.value) {
+        data.email = email.value
+        data.is_admin = isAdmin.value
+      }
       if (password.value) data.password = password.value
-      if (!isOwn.value) data.is_admin = isAdmin.value
       if (resetTotp.value) data.reset_totp = true
       saved = await api.updateAdminUser(props.user.id, data)
-      notify.info(password.value && !isOwn.value ? t('userDialog.savedSignedOut') : t('userDialog.saved'))
+      notify.info(password.value ? t('userDialog.savedSignedOut') : t('userDialog.saved'))
     } else {
       saved = await api.createAdminUser({
         name: name.value, email: email.value, password: password.value, is_admin: isAdmin.value,
@@ -86,13 +89,14 @@ async function save() {
           <v-text-field v-model="name" :label="$t('common.name')" prepend-inner-icon="mdi-account-outline" :hint="isNew ? $t('userDialog.nameHint') : ''" />
           <v-text-field
             v-model="email" :label="$t('common.email')" type="email" prepend-inner-icon="mdi-email-outline" :rules="[rules.email]"
-            autocomplete="off"
+            autocomplete="off" :disabled="isOwn"
           />
+          <div v-if="isOwn" class="text-body-small text-medium-emphasis">{{ $t('userDialog.ownSignIn') }}</div>
           <v-text-field
-            v-model="password" :label="isNew ? $t('common.password') : $t('profile.newPassword')"
+            v-else v-model="password" :label="isNew ? $t('common.password') : $t('profile.newPassword')"
             :type="showPassword ? 'text' : 'password'" autocomplete="new-password" prepend-inner-icon="mdi-lock-outline"
             :rules="[rules.password]" persistent-hint
-            :hint="isNew ? $t('userDialog.passwordHintNew') : isOwn ? $t('userDialog.passwordHintOwn') : $t('userDialog.passwordHintChange')"
+            :hint="isNew ? $t('userDialog.passwordHintNew') : $t('userDialog.passwordHintChange')"
           >
             <template #append-inner>
               <v-icon
@@ -113,7 +117,7 @@ async function save() {
           <div class="text-body-small text-medium-emphasis">
             {{ $t('userDialog.adminHint') }}
           </div>
-          <template v-if="user?.totp_enabled">
+          <template v-if="user?.totp_enabled && !isOwn">
             <v-checkbox v-model="resetTotp" :label="$t('userDialog.resetTotp')" color="error" hide-details class="mt-2" />
             <div class="text-body-small text-medium-emphasis">{{ $t('userDialog.resetTotpHint') }}</div>
           </template>

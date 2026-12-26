@@ -4,6 +4,7 @@
   "admin.cannot_disable_self": "You cannot disable your own account",
   "admin.name_empty": "The name must not be empty",
   "admin.only_admins": "Administrators only",
+  "admin.own_sign_in": "Change your own email address, password and two-factor authentication under Account, where your current password is required",
   "admin.sign_out_self": "For your own account, please sign out normally",
   "admin.token_ttl_range": "The session lifetime must be between %{min} and %{max} days",
   "auth.account_disabled": "This account is disabled",
@@ -115,6 +116,7 @@
   "validation.id_taken": "This ID cannot be used",
   "validation.invalid_id": "The ID must be a valid UUID",
   "validation.name_length": "The name must be 1–100 characters long",
+  "validation.date_range": "Dates must be between the years 1 and 9999",
   "validation.title_length": "The title must be 1–500 characters long",
   "validation.unsupported_language": "Unsupported language: %{language}"
 }

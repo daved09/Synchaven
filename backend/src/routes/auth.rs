@@ -148,13 +148,14 @@ pub async fn me(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json
         (status = 400, body = ErrorBody),
         (status = 401, body = ErrorBody, description = "Not signed in, or `current_password` is wrong"),
         (status = 409, body = ErrorBody, description = "Email already registered"),
+        (status = 429, body = ErrorBody, description = "Too many wrong passwords"),
     ))]
 pub async fn update_me(
     State(state): State<AppState>,
     auth: AuthUser,
     Json(input): Json<ProfileUpdate>,
 ) -> AppResult<Json<UpdateMeResponse>> {
-    let password_changed = accounts::update_profile(&state.db, &auth.id, input).await?;
+    let password_changed = accounts::update_profile(&state, &auth.id, input).await?;
     let user = accounts::load(&state.db, &auth.id).await?;
     let (token, expires_at) = if password_changed {
         let (token, exp) = issue(&state, &user.id)?;

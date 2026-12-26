@@ -44,7 +44,7 @@ pub(super) fn parse_dt_value(value: &str, prop: &Prop, default_tz: Tz) -> Option
     let value = value.trim();
     let is_date = prop.param("VALUE").is_some_and(|v| v.eq_ignore_ascii_case("DATE")) || value.len() == 8;
     if is_date {
-        let d = NaiveDate::parse_from_str(&value[..8.min(value.len())], "%Y%m%d").ok()?;
+        let d = NaiveDate::parse_from_str(value.get(..8)?, "%Y%m%d").ok()?;
         return Some((time::midnight_utc(d), true, default_tz));
     }
     if let Some(v) = value.strip_suffix('Z') {
@@ -82,11 +82,11 @@ pub(super) fn parse_duration(s: &str) -> Option<Duration> {
         } else {
             let n: i64 = num.parse().ok()?;
             num.clear();
-            total += match c {
-                'W' => Duration::weeks(n),
-                'D' => Duration::days(n),
+            total = total.checked_add(&match c {
+                'W' => Duration::try_weeks(n)?,
+                'D' => Duration::try_days(n)?,
                 _ => return None,
-            };
+            })?;
         }
     }
     for c in time.chars() {
@@ -95,12 +95,12 @@ pub(super) fn parse_duration(s: &str) -> Option<Duration> {
         } else {
             let n: i64 = num.parse().ok()?;
             num.clear();
-            total += match c {
-                'H' => Duration::hours(n),
-                'M' => Duration::minutes(n),
-                'S' => Duration::seconds(n),
+            total = total.checked_add(&match c {
+                'H' => Duration::try_hours(n)?,
+                'M' => Duration::try_minutes(n)?,
+                'S' => Duration::try_seconds(n)?,
                 _ => return None,
-            };
+            })?;
         }
     }
     Some(total)

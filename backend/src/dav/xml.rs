@@ -42,6 +42,10 @@ impl El {
     }
 }
 
+/// Deepest nesting accepted. The tree is searched and freed recursively: a few 10,000 levels would overflow the
+/// stack, which ends the whole server.
+const MAX_DEPTH: usize = 100;
+
 pub(super) fn parse_xml(body: &[u8]) -> Option<El> {
     let text = std::str::from_utf8(body).ok()?;
     let mut reader = NsReader::from_str(text);
@@ -65,6 +69,7 @@ pub(super) fn parse_xml(body: &[u8]) -> Option<El> {
     };
     loop {
         match reader.read_resolved_event().ok()? {
+            (_, Event::Start(_)) if stack.len() > MAX_DEPTH => return None,
             (ns, Event::Start(e)) => stack.push(element(ns, &e)),
             (ns, Event::Empty(e)) => {
                 let el = element(ns, &e);

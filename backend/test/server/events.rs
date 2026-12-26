@@ -117,3 +117,28 @@ async fn parallel_exdates_are_all_kept() {
     let event = app.api(&anna, "GET", &format!("/events/{id}"), Value::Null).await.json();
     assert_eq!(event["exdates"].as_array().unwrap().len(), 3);
 }
+
+/// Years the database format can't hold would make every later read of the event fail – also in the reminder
+/// service, which would then stop for all accounts.
+#[tokio::test]
+async fn years_that_cannot_be_stored_are_refused() {
+    let app = TestApp::start().await;
+    let anna = app.user("anna@example.org").await;
+    let calendar = id_of(&app, &anna, "/calendars", json!({ "name": "Privat" })).await;
+    let lists = app.api(&anna, "GET", "/task-lists", Value::Null).await.json();
+    for (start, end, all_day) in [
+        ("2027-03-01T12:00:00Z", "+12027-03-01T13:00:00Z", false),
+        ("-0001-03-01T12:00:00Z", "2027-03-01T13:00:00Z", false),
+        ("9999-12-31T00:00:00Z", "9999-12-31T00:00:00Z", true),
+        ("+262142-12-31T00:00:00Z", "+262142-12-31T00:00:00Z", true),
+    ] {
+        let body = json!({ "calendar_id": calendar, "title": "x", "start": start, "end": end,
+                           "all_day": all_day, "rrule": "FREQ=YEARLY" });
+        let r = app.api(&anna, "POST", "/events", body).await;
+        assert_eq!(r.status, 400, "{start} – {end}: {}", r.body);
+    }
+    let task = json!({ "list_id": lists[0]["id"], "title": "x", "due": "+12027-03-01T13:00:00Z" });
+    assert_eq!(app.api(&anna, "POST", "/tasks", task).await.status, 400);
+    let r = app.api(&anna, "GET", "/events?start=2027-02-01T00:00:00Z&end=2027-04-01T00:00:00Z", Value::Null).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+}

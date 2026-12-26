@@ -502,7 +502,7 @@
     "nameHint": "If empty, the part before the {'@'}",
     "passwordHintNew": "Pass it on to the user; they can change it in their profile.",
     "passwordHintChange": "Signs the account out on all devices and revokes its app passwords. CardDAV clients need the new password or a new app password afterwards.",
-    "passwordHintOwn": "Revokes your app passwords – CardDAV clients need a new one afterwards.",
+    "ownSignIn": "You change your own email address, password and two-factor authentication in your account settings, where your password is asked for.",
     "hide": "Hide",
     "show": "Show",
     "generate": "Generate password",

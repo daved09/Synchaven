@@ -55,6 +55,10 @@ impl EventData {
         let tz = time::parse_tz(tz_name)
             .ok_or_else(|| AppError::BadRequest(tr!("event.unknown_time_zone", tz = tz_name)))?;
 
+        let out_of_range = || AppError::BadRequest(tr!("validation.date_range"));
+        if !time::storable(input.start) || !time::storable(input.end) {
+            return Err(out_of_range());
+        }
         let (start, end) = if input.all_day {
             // All-day: midnight UTC, end exclusive
             let s = time::midnight_utc(input.start.date_naive());
@@ -66,6 +70,10 @@ impl EventData {
             }
             (input.start, input.end)
         };
+        // An all-day event on the last possible day ends a day later
+        if !time::storable(end) {
+            return Err(out_of_range());
+        }
 
         let rrule = match input.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
             Some(r) => Some(recurrence::normalize(r, start, tz, input.all_day)?),

@@ -138,7 +138,10 @@ export function mapsUrl(a: PostalAddress): string {
   return `https://www.openstreetmap.org/search?query=${encodeURIComponent(q)}`
 }
 
-export function websiteUrl(t: TypedValue): string {
+/** Address of a website for a link; `undefined` (no link) for schemes that run code, contacts can come from anywhere */
+export function websiteUrl(t: TypedValue): string | undefined {
+  // Browsers ignore control characters and spaces in and before the scheme
+  if (/^(javascript|data|vbscript):/i.test(t.value.replace(/[\u0000-\u0020]/g, ''))) return undefined
   return /^[a-z][a-z0-9+.-]*:/i.test(t.value) ? t.value : `https://${t.value}`
 }
 

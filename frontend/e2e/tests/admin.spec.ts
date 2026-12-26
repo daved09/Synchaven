@@ -32,6 +32,17 @@ test.describe('administration', () => {
       await ctx.close()
     })
 
+    test('the own sign-in data can only be changed in the account settings', async ({ page }) => {
+      await page.goto('/admin')
+      await page.getByRole('tab', { name: 'Users' }).click()
+      await page.locator('.v-list-item', { hasText: 'admin@e2e.test' }).first().click()
+      const dialog = page.getByRole('dialog').filter({ hasText: 'Edit account' })
+      await expect(dialog.getByLabel('Email')).toBeDisabled()
+      await expect(dialog.locator('input[autocomplete="new-password"]')).toHaveCount(0)
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    })
+
     test('the overview shows the server version', async ({ page, request }) => {
       const info = await (await request.get('/api/info')).json()
       await page.goto('/admin')

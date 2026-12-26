@@ -502,7 +502,7 @@
     "nameHint": "Ohne Angabe der Teil vor dem {'@'}",
     "passwordHintNew": "Gib es dem Benutzer weiter; ändern kann er es im Profil.",
     "passwordHintChange": "Meldet das Konto auf allen Geräten ab und widerruft seine App-Passwörter. CardDAV-Clients brauchen danach das neue Passwort oder ein neues App-Passwort.",
-    "passwordHintOwn": "Widerruft deine App-Passwörter – CardDAV-Clients brauchen danach ein neues.",
+    "ownSignIn": "Deine eigene E-Mail-Adresse, dein Passwort und die Zwei-Faktor-Anmeldung änderst du in deinen Kontoeinstellungen, dort wird dein Passwort abgefragt.",
     "hide": "Verbergen",
     "show": "Anzeigen",
     "generate": "Passwort erzeugen",

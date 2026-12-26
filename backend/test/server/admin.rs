@@ -154,3 +154,38 @@ async fn backup_round_trip() {
 
     assert!(matches!(crate::backup::parse(b"{}"), Err(crate::backup::ImportError::Invalid(_))));
 }
+
+/// Taking over the administrator's account needs its password, not only a (stolen) session.
+#[tokio::test]
+async fn own_sign_in_cannot_be_changed_in_the_admin_page() {
+    let app = TestApp::start().await;
+    let boss = admin(&app).await;
+    let path = format!("/admin/users/{}", boss.id);
+    for change in
+        [json!({ "password": "a-new-password" }), json!({ "email": "x@example.org" }), json!({ "reset_totp": true })]
+    {
+        assert_eq!(app.api(&boss, "PUT", &path, change.clone()).await.status, 400, "{change}");
+    }
+    // The dialog sends the unchanged address along with a new name
+    let r = app.api(&boss, "PUT", &path, json!({ "name": "Boss", "email": "admin@example.org" })).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+}
+
+/// The import accepts 512 MiB: other accounts are refused before the body is read.
+#[tokio::test]
+async fn import_refuses_others_before_reading_the_body() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let app = TestApp::start().await;
+    let user = app.user("anna@example.org").await;
+    let host = app.url("").replace("http://", "");
+    let mut stream = tokio::net::TcpStream::connect(&host).await.unwrap();
+    let head = format!(
+        "POST /api/admin/import HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {}\r\nContent-Length: 500000000\r\n\r\n",
+        user.token
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    // The announced body is never sent
+    let mut buf = [0u8; 12];
+    tokio::time::timeout(std::time::Duration::from_secs(5), stream.read_exact(&mut buf)).await.unwrap().unwrap();
+    assert_eq!(&buf, b"HTTP/1.1 403");
+}

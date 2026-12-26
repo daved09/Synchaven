@@ -138,12 +138,18 @@ pub async fn create(
 
 // ---------- Confirming the identity ----------
 
-/// Checks the account password again – changes to the sign-in need it, not only the session.
-pub async fn require_password(user: &UserRow, password: Option<&str>) -> AppResult<()> {
+/// Checks the account password again – changes to the sign-in need it, not only the session. Throttled, so a stolen
+/// session can't be used to guess the password.
+pub async fn require_password(state: &AppState, user: &UserRow, password: Option<&str>) -> AppResult<()> {
+    if let Err(wait) = state.login_throttle.try_attempt(&user.id) {
+        tracing::warn!("Account {}: security change refused, too many wrong passwords", user.id);
+        return Err(AppError::TooManyRequests(tr!("auth.too_many_attempts", minutes = crate::throttle::minutes(wait))));
+    }
     if !verify_password(password.unwrap_or(""), &user.password_hash).await {
         tracing::warn!("Account {}: rejected security change with wrong password", user.id);
         return Err(AppError::Unauthorized(tr!("auth.current_password_wrong")));
     }
+    state.login_throttle.success(&user.id);
     Ok(())
 }
 
@@ -154,7 +160,7 @@ pub async fn require_password_and_code(
     password: Option<&str>,
     code: Option<&str>,
 ) -> AppResult<()> {
-    require_password(user, password).await?;
+    require_password(state, user, password).await?;
     if let Some(secret) = &user.totp_secret {
         let code = code.map(str::trim).filter(|c| !c.is_empty());
         let Some(code) = code else { return Err(AppError::TotpRequired(tr!("auth.totp_required"))) };

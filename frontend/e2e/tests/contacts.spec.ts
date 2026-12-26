@@ -140,4 +140,21 @@ test.describe('contacts', () => {
     await page.getByPlaceholder(/Search/).fill('Ada Lovelace')
     await expect(page.getByText(/Ada Lovelace/).first()).toBeVisible()
   })
+
+  test('an imported website that would run code is not a link', async ({ page, user }) => {
+    void user
+    const card = [
+      'BEGIN:VCARD', 'VERSION:3.0', 'N:Mallory;Eve;;;', 'FN:Eve Mallory', 'URL:JavaScript:alert(1)', 'URL:example.org',
+      'END:VCARD', '',
+    ].join('\r\n')
+    await page.goto('/contacts')
+    const chooser = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: 'Import .vcf' }).click()
+    await (await chooser).setFiles({ name: 'eve.vcf', mimeType: 'text/vcard', buffer: Buffer.from(card) })
+    const main = page.getByRole('main')
+    await main.getByText('Eve Mallory').first().click()
+    await expect(main.locator('a[href="https://example.org"]')).toBeVisible()
+    await expect(main.getByText('JavaScript:alert(1)')).toBeVisible()
+    await expect(page.locator('a[href*="alert" i]')).toHaveCount(0)
+  })
 })

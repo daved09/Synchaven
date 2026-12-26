@@ -3,6 +3,7 @@
 use crate::i18n::tr;
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use rrule::{RRule, RRuleSet, Tz as RTz, Unvalidated};
+use std::time::Instant;
 
 use crate::{error::AppError, models::Event, time};
 
@@ -24,7 +25,12 @@ impl From<RecurrenceError> for AppError {
 }
 
 /// Maximum number of occurrences per event and query.
-const MAX_OCCURRENCES: u16 = 3000;
+const MAX_OCCURRENCES: usize = 3000;
+/// Occurrences of a series looked at from its start on (a daily rule reaches ~270 years), so that a rule like
+/// "every second since 1900" can't keep the server busy.
+const MAX_STEPS: usize = 100_000;
+/// Time spent on one series; rules that rarely match ("every second, but only at midnight") take long per occurrence.
+const MAX_TIME: std::time::Duration = std::time::Duration::from_millis(500);
 /// Last second of a day, for UNTIL values given as a plain date.
 const END_OF_DAY: NaiveTime = NaiveTime::from_hms_opt(23, 59, 59).expect("valid time of day");
 
@@ -96,6 +102,18 @@ fn build(rule: &str, start: DateTime<Utc>, tz: chrono_tz::Tz, all_day: bool) -> 
     parsed.build(dtstart(start, tz, all_day)).map_err(|e| RecurrenceError::Invalid(format!("{e}")))
 }
 
+/// The occurrences of a series from its start on, with an end even for hostile rules.
+/// shortcut: a series ends after `MAX_STEPS` occurrences (hourly: 11 years), skip ahead to the range if that is too few
+fn bounded(set: RRuleSet) -> impl Iterator<Item = DateTime<Utc>> {
+    let begun = Instant::now();
+    // `limit` ends the search for a next occurrence that never comes, e.g. February 30
+    set.limit()
+        .into_iter()
+        .take(MAX_STEPS)
+        .take_while(move |_| begun.elapsed() < MAX_TIME)
+        .map(|d| d.with_timezone(&Utc))
+}
+
 /// Returns the start times of all occurrences that touch the range [from, to).
 pub fn occurrences(ev: &Event, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<DateTime<Utc>> {
     let duration = ev.end - ev.start;
@@ -113,20 +131,13 @@ pub fn occurrences(ev: &Event, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Da
         }
     };
 
-    let after = (from - duration).with_timezone(&RTz::UTC);
-    let before = to.with_timezone(&RTz::UTC);
-    set.after(after)
-        .before(before)
-        .all(MAX_OCCURRENCES)
-        .dates
-        .into_iter()
-        .map(|d| d.with_timezone(&Utc))
-        .filter(|d| overlaps(*d) && !ev.exdates.contains(d))
+    bounded(set)
+        .take_while(|d| *d < to)
+        .filter(|d| overlaps(*d))
+        .take(MAX_OCCURRENCES)
+        .filter(|d| !ev.exdates.contains(d))
         .collect()
 }
-
-/// Upper bound when searching a task's next occurrence (a daily rule reaches ~270 years).
-const MAX_TASK_STEPS: usize = 100_000;
 
 /// Next due date of a recurring task that is checked off at `now`, with the rule to keep (COUNT reduced by the
 /// occurrences used up, so the series still ends where it did). `None` if the series has ended or the rule is invalid.
@@ -144,12 +155,7 @@ pub fn next_task_due(
     let set = build(rule, due, tz, all_day).ok()?;
     let threshold =
         if all_day { due.max(time::midnight_utc(now.with_timezone(&tz).date_naive())) } else { due.max(now) };
-    let (index, next) = set
-        .into_iter()
-        .take(MAX_TASK_STEPS)
-        .map(|d| d.with_timezone(&Utc))
-        .enumerate()
-        .find(|(_, d)| *d > threshold)?;
+    let (index, next) = bounded(set).enumerate().find(|(_, d)| *d > threshold)?;
     let rule = rule
         .split(';')
         .map(|part| match part.split_once('=') {

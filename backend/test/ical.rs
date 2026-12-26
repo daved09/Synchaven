@@ -54,3 +54,23 @@ fn export_roundtrip() {
     assert_eq!(back[0].rrule.as_deref(), Some("FREQ=DAILY;COUNT=2"));
     assert_eq!(back[0].reminders, Some(vec![-540, 0, 15, 2880]));
 }
+
+/// Subscribed files are parsed in a background task that serves all accounts: nothing in them may panic.
+#[test]
+fn hostile_values_are_ignored() {
+    for line in [
+        "DURATION:P99999999999999999W",
+        "DURATION:P106751991167D",
+        "DURATION:P106751991167DT9999999999999999S",
+        "DURATION:P90000000D",
+        "DTSTART;VALUE=DATE:2026122é",
+        "DTEND;VALUE=DATE:2026122é",
+        "DTEND;TZID=America/New_York:+2621421231T235959",
+        "RRULE:FREQ=DAILY;UNTIL=+2621421231",
+    ] {
+        let text = format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20260101T100000Z\r\n{line}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        assert!(parse(&text, chrono_tz::UTC).is_ok(), "{line}");
+    }
+}

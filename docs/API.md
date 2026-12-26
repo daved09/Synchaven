@@ -43,7 +43,7 @@ This also applies when an administrator has disabled the account, signed it out 
 | 401  | `totp_required` | Correct password, but the account has two-factor authentication: send `code` as well |
 | 401  | `totp_invalid` | The code of the second factor is wrong or was already used |
 | 409  | `conflict`     | Email already registered                   |
-| 429  | `too_many_requests` | Too many failed sign-ins for this email address, or too many wrong codes of the second factor (5 within 5 minutes per account) |
+| 429  | `too_many_requests` | Too many failed sign-ins for this email address, too many wrong current passwords (counted per account like failed sign-ins), or too many wrong codes of the second factor (5 within 5 minutes per account) |
 | 500  | `internal`     | Server error                               |
 
 ## Time model
@@ -128,6 +128,9 @@ that each attempt has to wait 30 seconds, doubling up to 15 minutes; earlier att
 the `message` says how many minutes). A correct password resets the count, failures are forgotten after an hour without
 attempts. Existing sessions, app passwords and CardDAV clients that signed in successfully during the last 15 minutes
 are not affected.
+
+Requests that ask a signed-in user for the current password again (profile, app passwords, two-factor authentication)
+are limited in the same way, but counted separately per account: they can't lock anyone out of signing in.
 
 ### `POST /auth/refresh` → like login
 Returns a new token (same response as `/auth/login`) for a session that is still valid. The Android app uses this
@@ -586,10 +589,11 @@ account with its initial data in `language` (optional, like for registration), e
 ### `PUT /admin/users/{id}`
 Optional `name`, `email`, `password`, `is_admin`, `disabled`, `reset_totp`; only the given fields are changed.
 `reset_totp: true` turns two-factor authentication off, e.g. when the phone with the authenticator app is lost. A new password
-invalidates all tokens of the account (except for your own account) and deletes its app passwords and push
+invalidates all tokens of the account and deletes its app passwords and push
 subscriptions; disabling it deletes the push subscriptions as well. Disabled accounts (`disabled: true`) can neither
 sign in nor sync via CardDAV; their tokens are rejected. Your own account cannot be disabled
-or demoted (`400`).
+or demoted, and its email address, password and two-factor authentication cannot be changed here (`400`): use
+`PUT /auth/me` and the endpoints for two-factor authentication, which ask for the current password.
 
 ### `POST /admin/users/{id}/logout`
 Invalidates all tokens issued so far for the account and deletes its push subscriptions. CardDAV clients sign in

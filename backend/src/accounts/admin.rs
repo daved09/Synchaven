@@ -34,7 +34,9 @@ pub struct AdminUpdate {
 }
 
 /// Applies an administrator's changes to the account `id`. An administrator cannot demote or disable themselves
-/// (that might lock everyone out). A new password also ends the account's other sessions, push subscriptions
+/// (that might lock everyone out), nor change their own email address, password or two-factor authentication here:
+/// that needs the current password ([`super::update_profile`], [`two_factor::disable`]), so a stolen session is not
+/// enough to take the account over. A new password also ends the account's other sessions, push subscriptions
 /// and app passwords; disabling ends its push subscriptions.
 pub async fn update_by_admin(db: &Db, admin_id: &str, id: &str, input: AdminUpdate) -> AppResult<()> {
     let user = load(db, id).await?;
@@ -61,15 +63,19 @@ pub async fn update_by_admin(db: &Db, admin_id: &str, id: &str, input: AdminUpda
         }
         None => user.email.clone(),
     };
-    let new_hash = match input.password.as_deref().filter(|p| !p.is_empty()) {
+    let new_password = input.password.as_deref().filter(|p| !p.is_empty());
+    if own && (email != user.email || new_password.is_some() || input.reset_totp) {
+        return Err(AppError::BadRequest(tr!("admin.own_sign_in")));
+    }
+    let new_hash = match new_password {
         Some(pw) => {
             check_password(pw)?;
             Some(hash_password(pw).await?)
         }
         None => None,
     };
-    // New password: other devices must sign in again – your own stays signed in.
-    let revoke = new_hash.is_some() && !own;
+    // New password: all devices must sign in again
+    let revoke = new_hash.is_some();
 
     let change = AdminChange {
         name: &name,

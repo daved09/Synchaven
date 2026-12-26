@@ -112,7 +112,7 @@ impl Builder {
         let (start, all_day, tz) = self.start?;
         let end = match (self.end, self.duration) {
             (Some((e, _, _)), _) if e >= start => e,
-            (_, Some(d)) => start + d,
+            (_, Some(d)) => start.checked_add_signed(d)?,
             _ if all_day => start + Duration::days(1),
             _ => start,
         };

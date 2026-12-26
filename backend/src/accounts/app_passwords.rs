@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 
 use super::{load, require_password};
 use crate::{
+    AppState,
     db::{self, Access, Db},
     error::{AppError, AppResult},
     i18n::tr,
@@ -33,13 +34,14 @@ pub async fn list(db: &Db, user_id: &str) -> AppResult<Vec<AppPasswordRow>> {
 }
 
 /// Creates an app password. Needs the account password.
-pub async fn create(db: &Db, user_id: &str, name: &str, password: Option<&str>) -> AppResult<NewAppPassword> {
+pub async fn create(state: &AppState, user_id: &str, name: &str, password: Option<&str>) -> AppResult<NewAppPassword> {
+    let db = &state.db;
     let user = load(db, user_id).await?;
     let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
     if name.is_empty() {
         return Err(AppError::BadRequest(tr!("auth.app_password_name_empty")));
     }
-    require_password(&user, password).await?;
+    require_password(state, &user, password).await?;
     let count = db::app_passwords::count(db, &user.id).await?;
     if count >= MAX_PER_ACCOUNT {
         return Err(AppError::BadRequest(tr!("auth.app_password_limit", max = MAX_PER_ACCOUNT)));

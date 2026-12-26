@@ -8,12 +8,17 @@
 //! Counting per account rather than per IP address works behind a reverse proxy (all requests then come from the
 //! proxy). The price is that someone can slow down another person's sign-ins – but only new ones: sessions,
 //! app passwords and CardDAV sign-ins confirmed recently (see `dav::AuthCache`) are not affected.
+//!
+//! Asking for the password again within a session (`accounts::require_password`) is counted the same way, but under
+//! the account's ID: guessing with a stolen session doesn't block the owner's sign-in, and the other way round.
 
 use std::{
     collections::HashMap,
     sync::Mutex,
     time::{Duration, Instant},
 };
+
+use sha2::{Digest, Sha256};
 
 /// Failed attempts without any waiting time
 pub const FREE_ATTEMPTS: u32 = 5;
@@ -44,12 +49,13 @@ impl Entry {
 
 #[derive(Default)]
 pub struct Throttle {
-    entries: Mutex<HashMap<String, Entry>>,
+    entries: Mutex<HashMap<[u8; 32], Entry>>,
 }
 
-/// Key of an email address: the same for every spelling the sign-in accepts
-fn key(email: &str) -> String {
-    email.trim().to_lowercase()
+/// Key of an email address: the same for every spelling the sign-in accepts. A hash, so that megabytes sent as an
+/// "email address" don't stay in memory.
+fn key(email: &str) -> [u8; 32] {
+    Sha256::digest(email.trim().to_lowercase().as_bytes()).into()
 }
 
 impl Throttle {

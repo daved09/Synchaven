@@ -30,14 +30,14 @@ pub struct Setup {
 
 /// Starts the setup with a new secret (stored encrypted as pending). Two-factor authentication is only on after
 /// [`enable`] confirmed a code of it. Needs the account password.
-pub async fn start_setup(db: &Db, secrets: &SecretBox, user_id: &str, password: Option<&str>) -> AppResult<Setup> {
-    let user = load(db, user_id).await?;
+pub async fn start_setup(state: &AppState, user_id: &str, password: Option<&str>) -> AppResult<Setup> {
+    let user = load(&state.db, user_id).await?;
     if user.totp_secret.is_some() {
         return Err(AppError::Conflict(tr!("auth.totp_already_enabled")));
     }
-    require_password(&user, password).await?;
+    require_password(state, &user, password).await?;
     let secret = totp::generate_secret();
-    db::users::set_pending_totp_secret(db, &user.id, &secrets.encrypt(&user.id, &secret)).await?;
+    db::users::set_pending_totp_secret(&state.db, &user.id, &state.secrets.encrypt(&user.id, &secret)).await?;
     let otpauth_uri = totp::otpauth_uri(&secret, &user.email);
     let qr_svg = totp::qr_svg(&otpauth_uri)?;
     Ok(Setup { secret, otpauth_uri, qr_svg })

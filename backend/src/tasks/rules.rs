@@ -54,6 +54,9 @@ pub(super) fn validate_task(input: TaskInput) -> AppResult<TaskData> {
     // Without a date there is no time
     let all_day = input.all_day || input.due.is_none();
     let due = input.due.map(|d| if all_day { time::midnight_utc(d.date_naive()) } else { d });
+    if due.is_some_and(|d| !time::storable(d)) {
+        return Err(AppError::BadRequest(tr!("validation.date_range")));
+    }
     let timezone = match input.timezone.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         Some(name) => {
             Some(time::parse_tz(name).ok_or_else(|| AppError::BadRequest(tr!("event.unknown_time_zone", tz = name)))?)

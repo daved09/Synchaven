@@ -28,10 +28,14 @@ fn private_addresses_are_not_public() {
         "fd00::1",
         "fe80::1",
         "::ffff:192.168.0.1",
+        "::127.0.0.1",
+        "64:ff9b::a9fe:a9fe",
+        "64:ff9b:1::1",
+        "2002:c0a8:0001::1",
     ] {
         assert!(!is_public(ip.parse().unwrap()), "{ip}");
     }
-    for ip in ["142.250.185.78", "1.1.1.1", "2a00:1450:4001:82b::200e"] {
+    for ip in ["142.250.185.78", "1.1.1.1", "2a00:1450:4001:82b::200e", "64:ff9b::101:101"] {
         assert!(is_public(ip.parse().unwrap()), "{ip}");
     }
 }

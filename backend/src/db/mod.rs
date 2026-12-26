@@ -30,7 +30,11 @@ pub mod tasks;
 mod types;
 pub mod users;
 
-use std::{path::Path, str::FromStr, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    str::FromStr,
+    time::Duration,
+};
 
 use anyhow::Context;
 use sqlx::{
@@ -133,15 +137,34 @@ impl std::ops::DerefMut for Handle<'_> {
 }
 
 /// Connection settings shared by the server and the command line tools: foreign keys on, write-ahead log.
+/// The files become readable for their owner only; SQLite creates new `-wal`/`-shm` files with the mode of the database.
 fn options(path: &Path) -> anyhow::Result<SqliteConnectOptions> {
+    for suffix in ["", "-wal", "-shm"] {
+        let file = PathBuf::from(format!("{}{suffix}", path.display()));
+        if file.exists()
+            && let Err(e) = crate::fsutil::restrict(&file)
+        {
+            // Not fatal: some file systems and bind mounts have no permissions
+            tracing::warn!("Cannot restrict the permissions of {}: {e}", file.display());
+        }
+    }
     Ok(SqliteConnectOptions::from_str(&format!("sqlite://{}", path.display()))?
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal))
 }
 
+/// Creates the database file if it is missing (an empty file is an empty database), readable for its owner only.
+fn create_private(path: &Path) -> anyhow::Result<()> {
+    if !path.exists() {
+        crate::fsutil::write_private(path, b"").with_context(|| format!("Cannot create {}", path.display()))?;
+    }
+    Ok(())
+}
+
 /// Opens (and creates if needed) the server's database and brings its schema up to date.
 pub async fn open_for_server(path: &Path) -> anyhow::Result<Db> {
-    let options = options(path)?.create_if_missing(true).busy_timeout(Duration::from_secs(5));
+    create_private(path)?;
+    let options = options(path)?.busy_timeout(Duration::from_secs(5));
     let pool =
         SqlitePoolOptions::new().max_connections(8).connect_with(options).await.context("Cannot open database")?;
     let db = Db { pool };
@@ -153,7 +176,10 @@ pub async fn open_for_server(path: &Path) -> anyhow::Result<Db> {
 /// Opens the database for a command line tool (one connection, a longer busy timeout because the server may be
 /// writing). Without `create` the database must already exist.
 pub async fn open_for_cli(path: &Path, create: bool) -> anyhow::Result<Db> {
-    let options = options(path)?.create_if_missing(create).busy_timeout(Duration::from_secs(10));
+    if create {
+        create_private(path)?;
+    }
+    let options = options(path)?.busy_timeout(Duration::from_secs(10));
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
         .connect_with(options)

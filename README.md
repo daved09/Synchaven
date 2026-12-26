@@ -147,7 +147,8 @@ Administrators find the admin page under *Account → Administration*:
 * **Users:** create accounts (also with registration closed), change name/email, reset password,
   turn off two-factor authentication (e.g. after losing the phone), grant admin rights, disable and enable accounts, sign out on all devices and delete. A disabled
   account can neither sign in nor sync via CardDAV. Your own account cannot be disabled, deleted
-  or demoted – so there is always an administrator left.
+  or demoted – so there is always an administrator left. You change your own email, password and two-factor
+  authentication under *Account*, where the current password is asked for.
 * **Settings:** open/close registration and session lifetime. Stored values take precedence over
   `ALLOW_REGISTRATION` and `TOKEN_TTL_DAYS`; as long as nothing is stored, the environment variables apply.
 * **Backup:** export and import of the whole database (see below)
